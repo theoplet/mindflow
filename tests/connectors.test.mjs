@@ -7,7 +7,7 @@ const { Renderer } = await import(new URL('renderer.js', source));
 const { MindMap } = await import(new URL('mindmap.js', source));
 
 function renderer() {
-  return Object.assign(Object.create(Renderer.prototype), { connectorRoutes: new Map() });
+  return Object.create(Renderer.prototype);
 }
 
 function endpoints(route) {
@@ -31,43 +31,52 @@ test('new free links default to dashed and forward; saved styles survive a round
   assert.deepEqual([old.lineDash, old.lineArrow], ['solid', 'none']);
 });
 
-test('branches use the middle of the facing edges in each direction', () => {
+test('nodes aligned horizontally or vertically meet their facing edges in each direction', () => {
   for (const [x, y, expected] of [
-    [200, 30, [100, 20, 200, 55]], [-200, 30, [0, 20, -140, 55]],
-    [10, 200, [50, 40, 40, 200]], [10, -200, [50, 0, 40, -150]]
+    [200, -5, [100, 20, 200, 20]], [-200, -5, [0, 20, -140, 20]],
+    [20, 200, [50, 40, 50, 200]], [20, -200, [50, 0, 50, -150]]
   ]) {
-    const actual = renderer().getConnectorPath('ab', from, { ...to, x, y }, false);
+    const actual = renderer().getConnectorPath(from, { ...to, x, y });
     assert.deepEqual(endpoints(actual), expected);
   }
 });
 
-test('a free arrow meets the facing rounded corner in all four quadrants', () => {
-  const inset = 12 * (1 - Math.SQRT1_2);
+test('a diagonal line points through both centers and ends on the rounded outlines', () => {
+  const node = { x: 0, y: 0, width: 80, height: 80 };
+  const edge = 40 - 12 * (1 - Math.SQRT1_2);
   for (const x of [-200, 200]) {
-    for (const y of [-150, 150]) {
-      const route = renderer().getConnectorPath('free', from, { ...to, x, y }, true);
-      const expected = [x > 0 ? 100-inset : inset, y > 0 ? 40-inset : inset,
-        x > 0 ? x+inset : x+60-inset, y > 0 ? y+inset : y+50-inset];
+    for (const y of [-200, 200]) {
+      const route = renderer().getConnectorPath(node, { ...node, x, y });
+      const dx = Math.sign(x) * edge;
+      const dy = Math.sign(y) * edge;
+      const expected = [40 + dx, 40 + dy, 40 + x - dx, 40 + y - dy];
       endpoints(route).forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1e-8));
     }
   }
 });
 
-test('touch or pointer jitter around an aligned column keeps the same corners', () => {
+test('a line follows the centers smoothly as a node moves across an aligned column', () => {
   const r = renderer();
   for (const offset of [-5, 3, -2, 8]) {
-    const route = r.getConnectorPath('free', from, { ...from, x: offset, y: 200 }, true);
-    assert.ok(endpoints(route)[0] < 10);
+    const [startX, startY, endX, endY] = endpoints(r.getConnectorPath(from, { ...from, x: offset, y: 200 }));
+    assert.ok(Math.abs(startX - (50 + offset * 0.1)) < 1e-8);
+    assert.ok(Math.abs(endX - (50 + offset * 0.9)) < 1e-8);
+    assert.ok(Math.abs(startY - 40) < 1e-8);
+    assert.ok(Math.abs(endY - 200) < 1e-8);
   }
-  const switched = r.getConnectorPath('free', from, { ...from, x: 60, y: 200 }, true);
-  assert.ok(endpoints(switched)[0] > 90);
+});
+
+test('a connector collapses when nodes overlap without reversing its arrows', () => {
+  const r = renderer();
+  assert.deepEqual(endpoints(r.getConnectorPath(from, from)), [50, 20, 50, 20]);
+  assert.deepEqual(endpoints(r.getConnectorPath(from, { ...from, x: 30 })), [65, 20, 65, 20]);
 });
 
 test('dragged branches, free links, hit targets and labels match a render at the drop coordinates', () => {
   const r = renderer();
   const attributes = () => new class extends Map { setAttribute(k, v) { this.set(k, v); } }();
-  const edges = [false, true].map(free => ({
-    key: free ? 'free' : 'branch', free, from, to, path: attributes(), hit: attributes(),
+  const edges = [from, { ...from, x: -180, y: -80 }].map(source => ({
+    from: source, to, path: attributes(), hit: attributes(),
     text: attributes(), rect: attributes(), halfWidth: 20
   }));
   const node = { style: {} };
@@ -75,7 +84,7 @@ test('dragged branches, free links, hit targets and labels match a render at the
   for (const [dx, dy] of [[4, -2], [-30, 90], [-300, 50]]) {
     r.updateLiveConnectors(dx, dy);
     for (const edge of edges) {
-      const expected = r.getConnectorPath(edge.key, from, { ...to, x: to.x+dx, y: to.y+dy }, edge.free);
+      const expected = r.getConnectorPath(edge.from, { ...to, x: to.x+dx, y: to.y+dy });
       assert.equal(edge.path.get('d'), expected.d);
       assert.equal(edge.hit.get('d'), expected.d);
       assert.equal(edge.text.get('x'), expected.midX);

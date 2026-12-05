@@ -58,6 +58,47 @@ test('zoom and free-link controls work on the visible canvas', async ({ page, ha
   await expect(page.locator('path.connector-path')).toHaveCount(3);
 });
 
+test('the line and both arrows keep the saved color when reselected', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+
+  const box = page.locator('#line-context-box');
+  const red = box.locator('[data-line-color="#EF4444"]');
+  const branch = page.locator('path.connector-path').last();
+  const free = page.locator('path.free-connector-path');
+  for (const line of [free, branch]) {
+    const selectLine = async () => {
+      const { x, y } = await line.evaluate(path => {
+        const point = path.getPointAtLength(path.getTotalLength() / 2);
+        const screen = point.matrixTransform(path.getScreenCTM());
+        return { x: screen.x, y: screen.y };
+      });
+      if (hasTouch) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await expect(line).toHaveClass(/\bselected-connector\b/);
+    };
+    await selectLine();
+    await activate(red, hasTouch);
+    await activate(box.locator('[data-arrow="both"]'), hasTouch);
+    await activate(box.locator('#line-box-close'), hasTouch);
+    await expect(line).not.toHaveClass(/\bselected-connector\b/);
+    await selectLine();
+    await expect(red).toHaveClass(/\bactive\b/);
+    await expect(line).toHaveCSS('stroke', 'rgb(239, 68, 68)');
+    for (const direction of ['start', 'end']) {
+      await expect.poll(() => line.evaluate((path, end) => {
+        const marker = path.getAttribute('marker-' + end);
+        const tip = path.ownerDocument.getElementById(marker?.slice(5, -1))?.querySelector('path');
+        return tip ? getComputedStyle(tip).fill : null;
+      }, direction)).toBe('rgb(239, 68, 68)');
+    }
+    await activate(box.locator('#line-box-close'), hasTouch);
+  }
+});
+
 test('Save during image paste preserves the insertion point after reload', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');

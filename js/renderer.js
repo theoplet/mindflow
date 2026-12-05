@@ -4,6 +4,22 @@ import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
 import { addImageResizeHandle } from './image_resize.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
+const NODE_CORNER_RADIUS = 12;
+
+function getNodeEdgeDistance(halfWidth, halfHeight, unitX, unitY) {
+  const x = Math.abs(unitX);
+  const y = Math.abs(unitY);
+  const wallDistance = 1 / Math.max(x / halfWidth, y / halfHeight);
+  const radius = Math.min(NODE_CORNER_RADIUS, halfWidth, halfHeight);
+  const cornerX = halfWidth - radius;
+  const cornerY = halfHeight - radius;
+  if (x * wallDistance <= cornerX || y * wallDistance <= cornerY) return wallDistance;
+
+  // The ray reaches a rounded corner. Intersect it with that corner's circle.
+  const projection = x * cornerX + y * cornerY;
+  const perpendicular = x * cornerY - y * cornerX;
+  return projection + Math.sqrt(Math.max(0, radius * radius - perpendicular * perpendicular));
+}
 
 export class Renderer {
   constructor(canvasElement, svgElement, i18n) {
@@ -14,7 +30,6 @@ export class Renderer {
     this.nodeElements = new Map();
     this.renderedNodeText = new WeakMap();
     this.connectorElements = new Map();
-    this.connectorRoutes = new Map();
     
     // Callbacks
     this.onNodeClick = null;
@@ -68,12 +83,13 @@ export class Renderer {
   /**
    * Full render of entire mindmap tree(s)
    */
-  renderTree(rootNode, layoutData, globalLineStyle = {}, allLinesSelected = false, connections = []) {
+  renderTree(rootNode, layoutData, globalLineStyle = {}, allLinesSelected = false, connections = [], selectedLineChildId = null) {
     if (!layoutData) return;
     this.currentRootNode = rootNode;
     this.currentLayoutData = layoutData;
     this.globalLineStyle = globalLineStyle;
     this.allLinesSelected = allLinesSelected;
+    this.selectedLineChildId = selectedLineChildId;
     this.currentConnections = connections || [];
 
     // A dense map would otherwise rewrite every connector on every animation frame.
@@ -865,7 +881,7 @@ export class Renderer {
         activePaths.add(pathId);
         activePaths.add(hitPathId);
         
-        const connectorInfo = this.getConnectorPath(pathId, parentInfo, childInfo, false);
+        const connectorInfo = this.getConnectorPath(parentInfo, childInfo);
         const pathData = connectorInfo.d;
         const midX = connectorInfo.midX;
         const midY = connectorInfo.midY;
@@ -912,7 +928,8 @@ export class Renderer {
         const lineD = child.lineDash || gStyle.dash || 'solid';
         const lineColor = child.lineColor || gStyle.color || node.color || 'var(--color-border)';
 
-        pathElement.setAttribute('stroke', lineColor);
+        pathElement.style.color = lineColor;
+        pathElement.setAttribute('stroke', 'currentColor');
         pathElement.setAttribute('stroke-width', `${lineW}`);
         pathElement.setAttribute('opacity', `${lineOp}`);
 
@@ -924,7 +941,8 @@ export class Renderer {
           pathElement.removeAttribute('stroke-dasharray');
         }
 
-        pathElement.setAttribute('class', `connector-path ${lineD} ${this.allLinesSelected ? 'selected-connector' : ''}`);
+        const isSelected = this.allLinesSelected || this.selectedLineChildId === child.id;
+        pathElement.setAttribute('class', `connector-path ${lineD}${isSelected ? ' selected-connector' : ''}`);
 
         const arrowDir = child.lineArrow || gStyle.arrow || 'none';
         if (arrowDir === 'none') {
@@ -1015,7 +1033,6 @@ export class Renderer {
       if (!activePaths.has(pathId)) {
         element.remove();
         this.connectorElements.delete(pathId);
-        this.connectorRoutes.delete(pathId);
       }
     }
   }
@@ -1036,7 +1053,7 @@ export class Renderer {
       activePaths.add(pathId);
       activePaths.add(hitPathId);
 
-      const connectorInfo = this.getConnectorPath(pathId, fromInfo, toInfo, true);
+      const connectorInfo = this.getConnectorPath(fromInfo, toInfo);
       const pathData = connectorInfo.d;
       const midX = connectorInfo.midX;
       const midY = connectorInfo.midY;
@@ -1078,7 +1095,8 @@ export class Renderer {
       const lineD = conn.lineDash || 'solid';
       const lineColor = conn.lineColor || '#38BDF8';
 
-      pathElement.setAttribute('stroke', lineColor);
+      pathElement.style.color = lineColor;
+      pathElement.setAttribute('stroke', 'currentColor');
       pathElement.setAttribute('stroke-width', `${lineW}`);
       pathElement.setAttribute('opacity', `${lineOp}`);
 
@@ -1167,10 +1185,7 @@ export class Renderer {
     });
   }
 
-  /**
-   * Calculate cubic Bezier path
-   */
-  getConnectorPath(key, from, to, free, offsetX = 0, offsetY = 0, moveFrom = false, moveTo = false) {
+  getConnectorPath(from, to, offsetX = 0, offsetY = 0, moveFrom = false, moveTo = false) {
     const fromHalfW = (from.width || 100) / 2;
     const fromHalfH = (from.height || 40) / 2;
     const toHalfW = (to.width || 100) / 2;
@@ -1181,28 +1196,20 @@ export class Renderer {
     const toY = to.y + toHalfH + (moveTo ? offsetY : 0);
     const dx = toX - fromX;
     const dy = toY - fromY;
-    const gapX = Math.abs(dx) - fromHalfW - toHalfW;
-    const gapY = Math.abs(dy) - fromHalfH - toHalfH;
-
-    // A small dead band keeps the same ports when the pointer hovers on a boundary.
-    const previous = this.connectorRoutes.get(key);
-    const horizontal = previous && Math.abs(gapX - gapY) <= 12 ? previous.horizontal : gapX >= gapY;
-    const signX = previous && Math.abs(dx) <= 12 ? previous.signX : (dx < 0 ? -1 : 1);
-    const signY = previous && Math.abs(dy) <= 12 ? previous.signY : (dy < 0 ? -1 : 1);
-    this.connectorRoutes.set(key, { horizontal, signX, signY });
-
-    // A free link meets the visible arc of the 12px rounded corner at 45 degrees.
-    const fromInset = free ? Math.min(12, fromHalfW, fromHalfH) * (1 - Math.SQRT1_2) : 0;
-    const toInset = free ? Math.min(12, toHalfW, toHalfH) * (1 - Math.SQRT1_2) : 0;
-    const startX = fromX + (free || horizontal ? signX * (fromHalfW - fromInset) : 0);
-    const startY = fromY + (free || !horizontal ? signY * (fromHalfH - fromInset) : 0);
-    const endX = toX - (free || horizontal ? signX * (toHalfW - toInset) : 0);
-    const endY = toY - (free || !horizontal ? signY * (toHalfH - toInset) : 0);
-    const bend = Math.max(8, Math.abs(horizontal ? endX - startX : endY - startY) / 2);
-    const bendX = horizontal ? signX * bend : 0;
-    const bendY = horizontal ? 0 : signY * bend;
+    const distance = Math.hypot(dx, dy);
+    const unitX = distance ? dx / distance : 1;
+    const unitY = distance ? dy / distance : 0;
+    const startDistance = getNodeEdgeDistance(fromHalfW, fromHalfH, unitX, unitY);
+    const endDistance = distance - getNodeEdgeDistance(toHalfW, toHalfH, unitX, unitY);
+    // During overlap the visible segment collapses inside the nodes.
+    const start = startDistance < endDistance ? startDistance : distance / 2;
+    const end = startDistance < endDistance ? endDistance : start;
+    const startX = fromX + unitX * start;
+    const startY = fromY + unitY * start;
+    const endX = fromX + unitX * end;
+    const endY = fromY + unitY * end;
     return {
-      d: `M ${startX} ${startY} C ${startX + bendX} ${startY + bendY}, ${endX - bendX} ${endY - bendY}, ${endX} ${endY}`,
+      d: `M ${startX} ${startY} L ${endX} ${endY}`,
       midX: (startX + endX) / 2,
       midY: (startY + endY) / 2
     };
@@ -1270,7 +1277,7 @@ export class Renderer {
     const edges = [];
     const internalLines = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     this.svg.append(internalLines);
-    const addEdge = (fromId, toId, key, free = false) => {
+    const addEdge = (fromId, toId, key) => {
       const from = layout.get(fromId);
       const to = layout.get(toId);
       const path = this.connectorElements.get(key);
@@ -1282,7 +1289,7 @@ export class Renderer {
         return;
       }
       const rect = label?.querySelector('rect');
-      edges.push({ key, free, from, to, path, hit,
+      edges.push({ from, to, path, hit,
         rect, text: label?.querySelector('text'), halfWidth: Number(rect?.getAttribute('width')) / 2 });
     };
     const visit = (node, parent, inherited) => {
@@ -1301,7 +1308,7 @@ export class Renderer {
     const roots = Array.isArray(this.currentRootNode) ? this.currentRootNode : [this.currentRootNode];
     roots.forEach(root => visit(root, null, false));
     for (const conn of this.currentConnections || []) {
-      if (moving.has(conn.fromId) || moving.has(conn.toId)) addEdge(conn.fromId, conn.toId, 'free-' + conn.id, true);
+      if (moving.has(conn.fromId) || moving.has(conn.toId)) addEdge(conn.fromId, conn.toId, 'free-' + conn.id);
     }
     this.dragGeometry = { moving, edges, internalLines };
 
@@ -1422,7 +1429,7 @@ export class Renderer {
       const moveFrom = moving.has(from.id);
       const moveTo = moving.has(to.id);
       const { d, midX, midY } = this.getConnectorPath(
-        edge.key, from, to, edge.free, dx, dy, moveFrom, moveTo
+        from, to, dx, dy, moveFrom, moveTo
       );
       edge.path.setAttribute('d', d);
       edge.hit?.setAttribute('d', d);
@@ -1794,7 +1801,6 @@ export class Renderer {
     document.removeEventListener('mouseup', this.handleMouseUp);
     this.nodeElements.clear();
     this.connectorElements.clear();
-    this.connectorRoutes.clear();
     this.nodesContainer.innerHTML = '';
     this.svg.innerHTML = '';
   }

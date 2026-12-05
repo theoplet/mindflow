@@ -92,11 +92,6 @@
   pointer-events: auto;
 }
 
-.connector-path.active {
-  stroke: var(--color-primary);
-  opacity: 0.8;
-}
-
 /* 3. Mindmap nodes */
 :root { --node-color-strength: 45%; }
 [data-theme='light'] { --node-color-strength: 26%; }
@@ -505,19 +500,22 @@
 }
 
 /* 9. SVG Connectors & Path Customization */
-.connector-path {
+:is(.connector-path, .free-connector-path) {
   fill: none;
   stroke-linecap: round;
-  transition: stroke 0.2s, opacity 0.2s;
+  transition: filter 0.2s;
   pointer-events: stroke;
   cursor: pointer;
 }
 
-.connector-path:hover,
-.connector-path.selected-connector {
-  stroke: var(--color-secondary) !important;
-  opacity: 1 !important;
-  filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.6));
+:is(.connector-path, .free-connector-path):hover,
+.connector-path:has(+ .connector-hit-area:hover),
+.free-connector-path:has(+ .free-connector-hit-area:hover) {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+:is(.connector-path, .free-connector-path).selected-connector {
+  filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 2px currentColor);
 }
 
 /* 10. Connecting Node Mode Highlight */
@@ -737,27 +735,6 @@
 #right-editor-content img[data-editor-image-selected] {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
-}
-
-/* Free Connector Path (independent line connecting any two nodes) */
-.free-connector-path {
-  stroke-linecap: round;
-  fill: none;
-  cursor: pointer;
-  transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
-  pointer-events: stroke;
-}
-
-.free-connector-path:hover {
-  stroke: #60A5FA !important;
-  stroke-width: 3.5 !important;
-  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.75));
-}
-
-.free-connector-path.selected-connector {
-  stroke: #38BDF8 !important;
-  stroke-width: 3 !important;
-  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.9));
 }
 
 .free-connector-hit-area {

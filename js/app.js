@@ -463,7 +463,7 @@ export class App {
     // Pass 1: Compute layout & render DOM elements
     let { nodes, bounds } = this.layout.computeLayout(this.mindmap.roots);
     let layoutArray = this._buildLayoutArray(nodes);
-    this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections);
+    this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections, this.selectedLineChildId);
 
     // Skip Pass 2 measurement during active dragging or text editing to guarantee zero reflow & keep selection intact!
     if (this.renderer && this.renderer.dragState && this.renderer.dragState.isDragging) return;
@@ -487,7 +487,7 @@ export class App {
       nodes = result.nodes;
       bounds = result.bounds;
       layoutArray = this._buildLayoutArray(nodes);
-      this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections);
+      this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections, this.selectedLineChildId);
     }
 
     this.lastBounds = bounds;
@@ -742,9 +742,9 @@ export class App {
         b.classList.toggle('active', b.dataset.dash === dash);
       });
 
-      const color = childNode.lineColor || 'inherit';
+      const color = (childNode.lineColor || 'inherit').toLowerCase();
       box.querySelectorAll('.line-swatch').forEach(s => {
-        s.classList.toggle('active', s.dataset.lineColor === color);
+        s.classList.toggle('active', s.dataset.lineColor.toLowerCase() === color);
       });
 
       const arrow = childNode.lineArrow || 'none';
@@ -794,9 +794,9 @@ export class App {
         b.classList.toggle('active', b.dataset.dash === dash);
       });
 
-      const color = conn.lineColor || '#38BDF8';
+      const color = (conn.lineColor || 'inherit').toLowerCase();
       box.querySelectorAll('.line-swatch').forEach(s => {
-        s.classList.toggle('active', s.dataset.lineColor === color);
+        s.classList.toggle('active', s.dataset.lineColor.toLowerCase() === color);
       });
 
       const arrow = conn.lineArrow || 'none';
