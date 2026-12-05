@@ -135,7 +135,12 @@ export class Storage {
         try {
           const tx = this.db.transaction('maps', 'readonly');
           const req = tx.objectStore('maps').get(id);
-          req.onsuccess = () => resolve(req.result || this.loadMap(id));
+          req.onsuccess = () => {
+            const stored = req.result;
+            const local = this.loadMap(id);
+            // Reload can arrive before the latest IndexedDB write commits.
+            resolve(!stored || (local?.updatedAt && local.updatedAt > (stored.updatedAt || '')) ? local : stored);
+          };
           req.onerror = () => resolve(this.loadMap(id));
         } catch (e) {
           resolve(this.loadMap(id));

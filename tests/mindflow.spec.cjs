@@ -87,7 +87,10 @@ test('Save during image paste preserves the insertion point after reload', async
 
   const image = page.locator('.root-node .node-text img');
   await expect(image).toHaveCount(1);
-  const neighbors = img => [img.previousSibling?.textContent, img.nextSibling?.textContent];
+  const neighbors = img => {
+    const inlineImage = img.closest('.inline-image-frame') || img;
+    return [inlineImage.previousSibling?.textContent, inlineImage.nextSibling?.textContent];
+  };
   expect(await image.evaluate(neighbors)).toEqual(['A', 'B']);
   // Wait for the local autosave before exercising the actual reload path.
   await expect.poll(() => page.evaluate(async () => {

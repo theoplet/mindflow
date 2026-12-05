@@ -21,6 +21,17 @@
   cursor: grabbing;
 }
 
+.canvas-background-image {
+  position: absolute;
+  inset: calc(-2 * var(--background-blur, 0px));
+  width: calc(100% + 4 * var(--background-blur, 0px));
+  height: calc(100% + 4 * var(--background-blur, 0px));
+  object-fit: cover;
+  opacity: var(--background-opacity, 1);
+  filter: blur(var(--background-blur, 0px));
+  pointer-events: none;
+}
+
 /* 2. Canvas transform layer */
 #canvas-transform {
   width: 100%;
@@ -87,7 +98,11 @@
 }
 
 /* 3. Mindmap nodes */
+:root { --node-color-strength: 45%; }
+[data-theme='light'] { --node-color-strength: 26%; }
+
 .mindmap-node {
+  --node-text-base-color: var(--color-text);
   pointer-events: auto;
   position: absolute;
   background-color: var(--color-surface);
@@ -98,7 +113,7 @@
   max-width: none;
   box-sizing: border-box;
   font-size: var(--text-base);
-  color: var(--color-text);
+  color: var(--node-text-base-color);
   cursor: pointer;
   user-select: none;
   box-shadow: var(--shadow-sm);
@@ -165,13 +180,24 @@
 }
 
 .mindmap-node.root-node {
+  --node-text-base-color: #fff;
   font-size: var(--text-xl);
   font-weight: 700;
   background: var(--color-gradient);
-  color: #FFFFFF;
   padding: 8px 20px;
   border: none;
   box-shadow: var(--shadow-md);
+}
+
+.mindmap-node[data-node-color] {
+  --node-text-base-color: var(--color-text);
+  background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--color-surface));
+  border-left: none;
+}
+
+.mindmap-node:is([data-node-color='#000000'], [data-node-color='#000'], [data-node-color='black']) {
+  --node-text-base-color: #f8fafc;
+  background: #000;
 }
 
 .node-header {
@@ -366,6 +392,97 @@
   color: #FFFFFF;
   border-color: var(--color-primary);
   transform: translateY(-50%) scale(1.25);
+}
+
+.hide-node-toggle,
+.hidden-node-control > summary {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.hide-node-toggle {
+  position: absolute;
+  right: 3px;
+  top: -10px;
+  font-size: 15px;
+  line-height: 1;
+  z-index: 1;
+}
+
+.mindmap-node:has(.node-notes-badge) .hide-node-toggle {
+  right: 15px;
+}
+
+.hidden-node-control {
+  position: absolute;
+  left: 12px;
+  bottom: -10px;
+  z-index: 2;
+}
+
+.hidden-node-control > summary {
+  padding-inline: 6px;
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.hidden-node-control > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hide-node-toggle:hover,
+.hidden-node-control > summary:hover,
+.hidden-node-control[open] > summary {
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.mindmap-node:has(.hidden-node-control[open]) {
+  z-index: calc(var(--z-nodes) + 20);
+}
+
+.hidden-node-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 190px;
+  max-height: 180px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.hidden-node-list button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.hidden-node-list button:hover {
+  background: var(--color-surface-hover);
 }
 
 /* 8. Child count badge */
@@ -572,6 +689,7 @@
 }
 
 .node-image-wrapper:hover .img-resize-handle,
+.inline-image-frame:hover .img-resize-handle,
 .img-resize-handle:hover {
   opacity: 1;
   transform: scale(1.35);
@@ -596,6 +714,29 @@
 .node-text img:hover,
 .inline-editor-image:hover {
   outline: 2px solid var(--color-primary, #8B5CF6);
+}
+
+.inline-image-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.node-text .inline-image-frame > img {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  float: none !important;
+}
+
+#right-editor-content img {
+  cursor: grab;
+}
+
+#right-editor-content img[data-editor-image-selected] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 /* Free Connector Path (independent line connecting any two nodes) */

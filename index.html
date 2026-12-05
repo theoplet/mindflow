@@ -20,10 +20,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=85.9">
-  <link rel="stylesheet" href="css/canvas.css?v=85.9">
-  <link rel="stylesheet" href="css/toolbar.css?v=85.9">
-  <link rel="stylesheet" href="css/animations.css?v=85.9">
+  <link rel="stylesheet" href="css/index.css?v=86.9">
+  <link rel="stylesheet" href="css/canvas.css?v=86.9">
+  <link rel="stylesheet" href="css/toolbar.css?v=86.9">
+  <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
     /* Additional inline styles */
@@ -418,10 +418,11 @@
       <button id="btn-theme" class="toolbar-btn" data-tooltip="Toggle Theme" data-i18n-title="toolbar.theme">
         <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
-      <select id="canvas-palette" aria-label="Màu nền sơ đồ" title="Màu nền sơ đồ">
+      <select id="canvas-palette" aria-label="Nền sơ đồ" title="Nền sơ đồ">
         <option value="neutral">Nền trung tính</option>
         <option value="paper">Nền giấy ấm</option>
         <option value="sage">Nền xanh xám</option>
+        <option value="image" data-i18n="background.menu">Ảnh nền…</option>
       </select>
       <button id="btn-lang" class="toolbar-btn" data-tooltip="Language">
         <span class="lang-indicator" id="lang-label">EN</span>
@@ -434,6 +435,7 @@
 
   <!-- ==================== CANVAS ==================== -->
   <div id="mindmap-canvas">
+    <img id="canvas-background-image" class="canvas-background-image" alt="" draggable="false" hidden>
     <div id="canvas-transform">
       <svg id="svg-connectors" xmlns="http://www.w3.org/2000/svg">
         <defs></defs>
@@ -459,62 +461,76 @@
   </div>
 
   <!-- ==================== PROPERTIES PANEL ==================== -->
-  <div id="properties-panel" class="properties-panel">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-      <h3 style="margin: 0; font-size: var(--text-base); font-weight: 600;" data-i18n="props.title">Properties</h3>
-      <button id="btn-close-props" class="toolbar-btn" style="width: 28px; height: 28px;">
+  <aside id="properties-panel" class="properties-panel" aria-labelledby="properties-title" inert>
+    <div class="properties-header">
+      <h3 id="properties-title" data-i18n="props.title">Properties</h3>
+      <button type="button" id="btn-close-props" class="toolbar-btn" data-i18n-title="general.close" title="Close">
         <svg viewBox="0 0 24 24" style="width: 14px; height: 14px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
 
-    <!-- Color picker -->
-    <div class="prop-group">
-      <label data-i18n="props.color">Color</label>
-      <div class="color-picker" id="color-picker">
-        <div class="color-swatch" data-color="" style="background: #1E1E3F; border: 1.5px solid #6C5CE7;" title="Màu ban đầu (Default #1E1E3F)"></div>
-        <div class="color-swatch" data-color="#000000" style="background: #000000; border: 1.5px solid rgba(255, 255, 255, 0.25);" title="Black"></div>
-        <div class="color-swatch" data-color="#6C5CE7" style="background: #6C5CE7;" title="Purple"></div>
-        <div class="color-swatch" data-color="#3B82F6" style="background: #3B82F6;" title="Blue"></div>
-        <div class="color-swatch" data-color="#14B8A6" style="background: #14B8A6;" title="Teal"></div>
-        <div class="color-swatch" data-color="#22C55E" style="background: #22C55E;" title="Green"></div>
-        <div class="color-swatch" data-color="#EAB308" style="background: #EAB308;" title="Yellow"></div>
-        <div class="color-swatch" data-color="#F97316" style="background: #F97316;" title="Orange"></div>
-        <div class="color-swatch" data-color="#EF4444" style="background: #EF4444;" title="Red"></div>
-        <div class="color-swatch" data-color="#EC4899" style="background: #EC4899;" title="Pink"></div>
+    <div class="properties-body">
+      <!-- Color picker -->
+      <div class="prop-group">
+        <h4 id="props-color-title" data-i18n="props.color">Color</h4>
+        <div class="color-picker" id="color-picker" role="group" aria-labelledby="props-color-title">
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="" style="background: #1E1E3F; border: 1.5px solid #6C5CE7;" title="Màu ban đầu (Default #1E1E3F)"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#000000" style="background: #000000; border: 1.5px solid rgba(255, 255, 255, 0.25);" title="Black"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#6C5CE7" style="--custom-node-color: #6C5CE7;" title="Purple"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#3B82F6" style="--custom-node-color: #3B82F6;" title="Blue"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#14B8A6" style="--custom-node-color: #14B8A6;" title="Teal"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#22C55E" style="--custom-node-color: #22C55E;" title="Green"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EAB308" style="--custom-node-color: #EAB308;" title="Yellow"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#F97316" style="--custom-node-color: #F97316;" title="Orange"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EF4444" style="--custom-node-color: #EF4444;" title="Red"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EC4899" style="--custom-node-color: #EC4899;" title="Pink"></button>
+        </div>
+      </div>
+
+      <!-- Icon picker -->
+      <div class="prop-group">
+        <h4 id="props-icon-title" data-i18n="props.icon">Icon</h4>
+        <div class="icon-picker" id="icon-picker" role="group" aria-labelledby="props-icon-title">
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="" data-i18n-title="props.removeIcon" title="Remove icon"><span aria-hidden="true">✖</span></button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="💡">💡</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🎯">🎯</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🔥">🔥</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="⭐">⭐</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="❤️">❤️</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🚀">🚀</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="✅">✅</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="⚡">⚡</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="📌">📌</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🔑">🔑</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="📝">📝</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="💎">💎</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🎨">🎨</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🧠">🧠</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="📊">📊</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🔒">🔒</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🌍">🌍</button>
+        </div>
+      </div>
+
+      <div class="properties-actions">
+        <button type="button" id="props-add-image" class="btn btn-secondary">
+          <span aria-hidden="true">🖼️</span><span data-i18n="props.image">Add image</span>
+        </button>
+        <button type="button" id="props-add-math" class="btn btn-secondary">
+          <span aria-hidden="true">∑</span><span data-i18n="props.math">Insert formula</span>
+        </button>
+        <button type="button" id="props-collapse" class="btn btn-secondary" disabled>
+          <span aria-hidden="true">📁</span><span id="props-collapse-text" data-i18n="context.collapse">Collapse Branch</span>
+        </button>
+      </div>
+
+      <!-- Notes -->
+      <div class="prop-group">
+        <label for="node-notes" data-i18n="props.notes">Notes</label>
+        <textarea id="node-notes" class="ai-prompt-area" data-i18n-placeholder="props.notesPlaceholder" placeholder="Add notes..."></textarea>
       </div>
     </div>
-
-    <!-- Icon picker -->
-    <div class="prop-group">
-      <label data-i18n="props.icon">Icon</label>
-      <div class="icon-picker" id="icon-picker">
-        <div class="icon-option" data-icon="">✖</div>
-        <div class="icon-option" data-icon="💡">💡</div>
-        <div class="icon-option" data-icon="🎯">🎯</div>
-        <div class="icon-option" data-icon="🔥">🔥</div>
-        <div class="icon-option" data-icon="⭐">⭐</div>
-        <div class="icon-option" data-icon="❤️">❤️</div>
-        <div class="icon-option" data-icon="🚀">🚀</div>
-        <div class="icon-option" data-icon="✅">✅</div>
-        <div class="icon-option" data-icon="⚡">⚡</div>
-        <div class="icon-option" data-icon="📌">📌</div>
-        <div class="icon-option" data-icon="🔑">🔑</div>
-        <div class="icon-option" data-icon="📝">📝</div>
-        <div class="icon-option" data-icon="💎">💎</div>
-        <div class="icon-option" data-icon="🎨">🎨</div>
-        <div class="icon-option" data-icon="🧠">🧠</div>
-        <div class="icon-option" data-icon="📊">📊</div>
-        <div class="icon-option" data-icon="🔒">🔒</div>
-        <div class="icon-option" data-icon="🌍">🌍</div>
-      </div>
-    </div>
-
-    <!-- Notes -->
-    <div class="prop-group">
-      <label data-i18n="props.notes">Notes</label>
-      <textarea id="node-notes" class="ai-prompt-area" style="min-height: 60px;" data-i18n-placeholder="props.notesPlaceholder" placeholder="Add notes..."></textarea>
-    </div>
-  </div>
+  </aside>
 
   <!-- ==================== CONTEXT MENU ==================== -->
   <div id="context-menu" class="toolbar-dropdown" style="position: fixed; z-index: 1000;">
@@ -524,12 +540,7 @@
     <div class="dropdown-item" data-action="freeline"><span>↗️</span><span>Vẽ Line tự do (Free Line)</span></div>
     <div class="dropdown-item" data-action="edit"><span>✏️</span><span data-i18n="context.edit">Edit Text</span><span class="shortcut">Space</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
-    <div class="dropdown-item" data-action="color"><span>🎨</span><span data-i18n="context.color">Change Color</span></div>
-    <div class="dropdown-item" data-action="icon"><span>😀</span><span data-i18n="context.icon">Set Icon</span></div>
-    <div class="dropdown-item" data-action="image"><span>🖼️</span><span>Chèn Hình Ảnh (Add Image)</span></div>
-    <div class="dropdown-item" data-action="notes"><span>📝</span><span>Add/Edit Notes</span></div>
-    <div class="dropdown-item" data-action="math"><span>∑</span><span>Chèn Công Thức Math</span></div>
-    <div class="dropdown-item" data-action="collapse"><span>📁</span><span id="ctx-collapse-text" data-i18n="context.collapse">Collapse Branch</span><span class="shortcut">/</span></div>
+    <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="copy"><span>📋</span><span data-i18n="context.copy">Copy Branch</span><span class="shortcut">Ctrl+C</span></div>
     <div class="dropdown-item" data-action="paste"><span>📄</span><span data-i18n="context.paste">Paste Branch</span><span class="shortcut">Ctrl+V</span></div>
@@ -591,7 +602,7 @@
         </div>
 
         <div class="fmt-row">
-          <button id="right-fmt-bold" class="fmt-btn" title="In đậm (Bold)"><b>B</b></button>
+          <button id="right-fmt-bold" class="fmt-btn" title="In đậm (Bold)" aria-pressed="false"><b>B</b></button>
           <button id="right-fmt-italic" class="fmt-btn" title="In nghiêng (Italic)"><i>I</i></button>
           <button id="right-fmt-underline" class="fmt-btn" title="Gạch chân (Underline)"><u>U</u></button>
           <button id="right-fmt-strike" class="fmt-btn" title="Gạch ngang (Strikethrough)"><s>S</s></button>
@@ -629,23 +640,23 @@
 
         <!-- Color Swatch Palettes -->
         <div id="right-color-palette" class="color-palette-dropdown hidden">
-          <div class="palette-swatch" data-color="inherit" style="background: #F8FAFC;" title="Default"></div>
-          <div class="palette-swatch" data-color="#EF4444" style="background: #EF4444;" title="Red"></div>
-          <div class="palette-swatch" data-color="#F97316" style="background: #F97316;" title="Orange"></div>
-          <div class="palette-swatch" data-color="#EAB308" style="background: #EAB308;" title="Yellow"></div>
-          <div class="palette-swatch" data-color="#10B981" style="background: #10B981;" title="Green"></div>
-          <div class="palette-swatch" data-color="#3B82F6" style="background: #3B82F6;" title="Blue"></div>
-          <div class="palette-swatch" data-color="#8B5CF6" style="background: #8B5CF6;" title="Purple"></div>
-          <div class="palette-swatch" data-color="#EC4899" style="background: #EC4899;" title="Pink"></div>
+          <button type="button" class="palette-swatch" data-color="inherit" style="background: #F8FAFC;" title="Default"></button>
+          <button type="button" class="palette-swatch" data-color="#EF4444" style="background: #EF4444;" title="Red"></button>
+          <button type="button" class="palette-swatch" data-color="#F97316" style="background: #F97316;" title="Orange"></button>
+          <button type="button" class="palette-swatch" data-color="#EAB308" style="background: #EAB308;" title="Yellow"></button>
+          <button type="button" class="palette-swatch" data-color="#10B981" style="background: #10B981;" title="Green"></button>
+          <button type="button" class="palette-swatch" data-color="#3B82F6" style="background: #3B82F6;" title="Blue"></button>
+          <button type="button" class="palette-swatch" data-color="#8B5CF6" style="background: #8B5CF6;" title="Purple"></button>
+          <button type="button" class="palette-swatch" data-color="#EC4899" style="background: #EC4899;" title="Pink"></button>
         </div>
 
         <div id="right-highlight-palette" class="color-palette-dropdown hidden">
-          <div class="palette-swatch" data-highlight="none" style="background: transparent; border: 1px dashed #94A3B8;" title="None"></div>
-          <div class="palette-swatch" data-highlight="#FEF08A" style="background: #FEF08A;" title="Yellow"></div>
-          <div class="palette-swatch" data-highlight="#BBF7D0" style="background: #BBF7D0;" title="Green"></div>
-          <div class="palette-swatch" data-highlight="#FBCFE8" style="background: #FBCFE8;" title="Pink"></div>
-          <div class="palette-swatch" data-highlight="#BAE6FD" style="background: #BAE6FD;" title="Blue"></div>
-          <div class="palette-swatch" data-highlight="#FED7AA" style="background: #FED7AA;" title="Orange"></div>
+          <button type="button" class="palette-swatch" data-highlight="none" style="background: transparent; border: 1px dashed #94A3B8;" title="None"></button>
+          <button type="button" class="palette-swatch" data-highlight="#FEF08A" style="background: #FEF08A;" title="Yellow"></button>
+          <button type="button" class="palette-swatch" data-highlight="#BBF7D0" style="background: #BBF7D0;" title="Green"></button>
+          <button type="button" class="palette-swatch" data-highlight="#FBCFE8" style="background: #FBCFE8;" title="Pink"></button>
+          <button type="button" class="palette-swatch" data-highlight="#BAE6FD" style="background: #BAE6FD;" title="Blue"></button>
+          <button type="button" class="palette-swatch" data-highlight="#FED7AA" style="background: #FED7AA;" title="Orange"></button>
         </div>
       </div>
 
@@ -653,11 +664,10 @@
       <div id="right-editor-area-wrapper" class="right-editor-area-wrapper">
         <label class="editor-label" id="node-content-label">Văn bản & Nội dung Node (Hỗ trợ Paste ảnh Ctrl+V):</label>
         <div id="right-attachment-preview" class="node-images-container" hidden></div>
-        <div id="image-layout" hidden aria-label="Bố trí ảnh">
-          <button data-place="left">Trái</button><button data-place="right">Phải</button>
-          <button data-place="top">Trên</button><button data-place="bottom">Dưới</button>
-          <button data-place="caret">Đặt tại con trỏ</button>
-          <label>Rộng (px) <input id="image-width" type="number" min="24" max="1600"></label>
+        <div id="image-controls" hidden>
+          <label for="image-width" data-i18n="editor.imageWidth">Rộng (px)</label>
+          <input id="image-width" type="number" min="24" max="1600">
+          <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
         </div>
         <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
       </div>
@@ -682,6 +692,40 @@
       <button id="btn-cancel-right-editor" class="btn btn-secondary" style="padding: 10px 16px;">
         Hủy
       </button>
+    </div>
+  </div>
+
+  <div id="canvas-background-modal" class="modal-overlay">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="canvas-background-title">
+      <div class="modal-header">
+        <h2 id="canvas-background-title" data-i18n="background.title">Ảnh nền sơ đồ</h2>
+      </div>
+      <div class="background-preview">
+        <img id="background-preview-image" class="canvas-background-image" alt="" draggable="false" hidden>
+        <span class="background-preview-node" data-i18n="node.defaultText">Chủ đề mới</span>
+      </div>
+      <div class="background-actions">
+        <input type="file" id="background-image-input" accept="image/*" hidden>
+        <button type="button" id="background-choose" class="btn btn-secondary" data-i18n="background.choose">Chọn ảnh…</button>
+        <button type="button" id="background-remove" class="btn btn-ghost" data-i18n="background.remove" hidden>Xóa ảnh nền</button>
+      </div>
+      <div id="background-status" role="status"></div>
+      <div class="background-settings">
+        <label class="background-setting" for="background-blur">
+          <span data-i18n="background.blur">Làm mờ</span>
+          <output id="background-blur-value" for="background-blur">8 px</output>
+          <input id="background-blur" type="range" min="0" max="24" value="8" disabled>
+        </label>
+        <label class="background-setting" for="background-opacity">
+          <span data-i18n="background.opacity">Độ đậm của ảnh</span>
+          <output id="background-opacity-value" for="background-opacity">35%</output>
+          <input id="background-opacity" type="range" min="0" max="100" value="35" disabled>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close-btn" data-i18n="export.cancel">Hủy</button>
+        <button type="button" id="background-apply" class="btn btn-primary" data-i18n="background.apply" disabled>Áp dụng</button>
+      </div>
     </div>
   </div>
 
@@ -769,10 +813,10 @@
 
   <!-- ==================== GOOGLE DRIVE MODAL ==================== -->
   <div id="gdrive-modal" class="modal-overlay">
-    <div class="modal-content">
+    <div class="modal-content gdrive-dialog" role="dialog" aria-modal="true" aria-labelledby="gdrive-title">
       <div class="modal-header">
-        <h2 data-i18n="gdrive.title">Google Drive Integration</h2>
-        <button class="toolbar-btn modal-close-btn">
+        <h2 id="gdrive-title" data-i18n="gdrive.title">Google Drive Integration</h2>
+        <button type="button" class="toolbar-btn modal-close-btn" data-i18n-title="general.close" title="Close">
           <svg viewBox="0 0 24 24" style="width: 18px; height: 18px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -790,41 +834,48 @@
       </div>
 
       <!-- User Guide Collapsible -->
-      <details style="margin-bottom: 16px; padding: 10px 12px; background: rgba(108, 92, 231, 0.08); border: 1px solid rgba(108, 92, 231, 0.2); border-radius: var(--radius-md); font-size: var(--text-xs); color: var(--color-text-secondary);">
-        <summary style="font-weight: 600; cursor: pointer; color: var(--color-primary);">📖 Hướng dẫn lấy Client ID hoặc Access Token (Bấm để xem)</summary>
-        <div style="margin-top: 10px; line-height: 1.6;">
-          <strong style="color: var(--color-text);">Cách 1: Lấy OAuth Client ID (Khuyên dùng - Đăng nhập 1-click):</strong>
-          <ol style="margin-left: 18px; margin-top: 4px; margin-bottom: 8px;">
-            <li>Truy cập <a href="https://console.cloud.google.com/" target="_blank" style="color: var(--color-primary); text-decoration: underline;">Google Cloud Console</a>.</li>
-            <li>Tạo một <strong>Project mới</strong> $\rightarrow$ Vào <strong>APIs & Services</strong> $\rightarrow$ <strong>Library</strong> $\rightarrow$ Bật <code>Google Drive API</code>.</li>
-            <li>Vào <strong>Credentials</strong> $\rightarrow$ Bấm <strong>Create Credentials</strong> $\rightarrow$ Chọn <strong>OAuth client ID</strong>.</li>
-            <li>Chọn Application type: <strong>Web application</strong>.</li>
-            <li>Tại <strong>Authorized JavaScript origins</strong>, thêm: <code>http://localhost:3000</code>.</li>
-            <li>Sao chép mã <strong>Client ID</strong> thu được dán vào ô "OAuth Client ID" bên dưới và bấm <strong>Save</strong>.</li>
-          </ol>
-          <strong style="color: var(--color-text);">Cách 2: Lấy Access Token Nhanh (Dùng ngay trong 1 phút):</strong>
-          <ol style="margin-left: 18px; margin-top: 4px;">
-            <li>Truy cập <a href="https://developers.google.com/oauthplayground/" target="_blank" style="color: var(--color-primary); text-decoration: underline;">Google OAuth 2.0 Playground</a>.</li>
-            <li>Ở danh sách bên trái, chọn <strong>Drive API v3</strong> $\rightarrow$ Đánh dấu chọn <code>https://www.googleapis.com/auth/drive.file</code>.</li>
-            <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
-            <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
-            <li>Sao chép mã <strong>Access Token</strong> dán vào ô "Access Token (Direct)" bên dưới và bấm <strong>Use</strong>.</li>
-          </ol>
+      <details class="gdrive-guide" lang="vi">
+        <summary>Hướng dẫn kết nối Google Drive</summary>
+        <div class="gdrive-guide-body">
+          <section aria-labelledby="gdrive-client-guide-title">
+            <h3 id="gdrive-client-guide-title">Cách 1 · OAuth Client ID <span>(khuyên dùng)</span></h3>
+            <ol>
+              <li>Mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> và chọn hoặc tạo một dự án.</li>
+              <li>Trong <strong>APIs &amp; Services → Library</strong>, tìm và bật <strong>Google Drive API</strong>.</li>
+              <li>Mở trang <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients</a> trong Google Auth Platform. Chọn <strong>Create client</strong> rồi chọn loại <strong>Web application</strong>.</li>
+              <li>Thêm địa chỉ Mindflow đang mở vào <strong>Authorized JavaScript origins</strong>.
+                <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
+              </li>
+              <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong>.</li>
+            </ol>
+          </section>
+          <section aria-labelledby="gdrive-token-guide-title">
+            <h3 id="gdrive-token-guide-title">Cách 2 · Access Token</h3>
+            <ol>
+              <li>Mở <a href="https://developers.google.com/oauthplayground/" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
+              <li>Trong <strong>Drive API v3</strong>, chọn hoặc nhập phạm vi quyền sau.
+                <code class="gdrive-code-block">https://www.googleapis.com/auth/drive.file</code>
+              </li>
+              <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
+              <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
+              <li>Dán <strong>Access Token</strong> vào ô tương ứng bên dưới rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
+            </ol>
+          </section>
         </div>
       </details>
 
       <!-- Settings / Tokens -->
-      <div class="prop-group">
-        <label data-i18n="gdrive.clientId">OAuth Client ID</label>
-        <div style="display: flex; gap: 8px;">
+      <div class="gdrive-field">
+        <label for="gdrive-client-id" data-i18n="gdrive.clientId">OAuth Client ID</label>
+        <div class="gdrive-field-row">
           <input type="text" id="gdrive-client-id" class="input" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
           <button id="btn-save-gdrive-client-id" class="btn btn-secondary" data-i18n="gdrive.saveClientId">Save</button>
         </div>
       </div>
 
-      <div class="prop-group">
-        <label>Access Token (Direct)</label>
-        <div style="display: flex; gap: 8px;">
+      <div class="gdrive-field">
+        <label for="gdrive-access-token">Access Token</label>
+        <div class="gdrive-field-row">
           <input type="password" id="gdrive-access-token" class="input" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Or paste Access Token directly...">
           <button id="btn-save-gdrive-token" class="btn btn-secondary" data-i18n="gdrive.saveToken">Use</button>
         </div>
@@ -1178,7 +1229,7 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=85.9"></script>
+  <script type="module" src="js/app.js?v=86.9"></script>
 </body>
 </html>
 

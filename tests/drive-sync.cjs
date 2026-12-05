@@ -98,10 +98,24 @@ test('two maps with the same name retain independent Drive identities', async ()
   assert.equal(files.get('remote-1').content.map, 'new');
 });
 
-test('editing a filename preserves a blank draft, spaces and IME composition; one blur commits', async () => {
+test('editing a filename preserves a blank draft, spaces and IME composition; one blur commits', async t => {
   const { App } = await import(moduleUrl('app.js'));
   const app = Object.create(App.prototype);
   const commits = [];
+  const toolbar = document.querySelector('#toolbar');
+  const toolbarGroup = { offsetLeft: 0, offsetWidth: 100 };
+  Object.assign(toolbar, {
+    lastElementChild: toolbarGroup,
+    children: [toolbarGroup],
+    clientWidth: 100,
+    classList: { toggle() {} }
+  });
+  global.getComputedStyle = () => ({ paddingRight: '0px' });
+  global.ResizeObserver = class { observe() {} };
+  t.after(() => {
+    delete global.getComputedStyle;
+    delete global.ResizeObserver;
+  });
   const input = document.querySelector('#map-name');
   input.blur = () => input.dispatchEvent(new Event('blur'));
   app.triggerAutoSave = () => {};
@@ -126,6 +140,25 @@ test('editing a filename preserves a blank draft, spaces and IME composition; on
   input.value = '';
   input.blur();
   assert.deepEqual(commits, ['Ôn  tập', 'Untitled Map']);
+});
+
+test('reload reads the latest local save while IndexedDB still holds an older map', async () => {
+  const { Storage } = await import(moduleUrl('storage.js'));
+  const storage = new Storage();
+  const previous = { id: 'A', name: 'Untitled', updatedAt: '2000-01-01T00:00:00.000Z', tree: {} };
+  storage.saveMap('A', { ...previous, name: 'Điện HVDC' });
+  storage.db = {
+    transaction: () => ({
+      objectStore: () => ({
+        get: () => {
+          const request = { result: previous };
+          queueMicrotask(() => request.onsuccess());
+          return request;
+        }
+      })
+    })
+  };
+  assert.equal((await storage.loadMapAsync('A')).name, 'Điện HVDC');
 });
 
 test('older local draft cannot overwrite a committed map or cancel another map’s save', async () => {

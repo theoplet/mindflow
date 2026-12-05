@@ -1,12 +1,18 @@
 import { $, createElement, createBezierEasing } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
+import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
+import { addImageResizeHandle } from './image_resize.js';
+
+const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
 
 export class Renderer {
-  constructor(canvasElement, svgElement) {
+  constructor(canvasElement, svgElement, i18n) {
     this.canvas = canvasElement;
+    this.i18n = i18n;
     this.nodesContainer = document.getElementById('nodes-container') || canvasElement;
     this.svg = svgElement;
     this.nodeElements = new Map();
+    this.renderedNodeText = new WeakMap();
     this.connectorElements = new Map();
     this.connectorRoutes = new Map();
     
@@ -19,6 +25,7 @@ export class Renderer {
     this.onNodeDragEnd = null;
     this.onNodeTextChange = null;
     this.onCollapseToggle = null;
+    this.onNodeVisibilityToggle = null;
     this.onNodeResize = null;
     this.onNodeImagesUpdate = null;
     this.onLineClick = null;
@@ -177,10 +184,7 @@ export class Renderer {
       element.style.height = 'auto';
     }
 
-    if (node.color) {
-      element.style.background = node.color;
-      element.style.borderLeft = 'none';
-    }
+    this.updateNodeColor(element, node.color);
 
     // Top-Left Icon Badge
     if (node.icon) {
@@ -234,7 +238,7 @@ export class Renderer {
     const textSpan = document.createElement('div');
     textSpan.className = 'node-text';
     textSpan.contentEditable = 'false';
-    textSpan.innerHTML = this.formatNodeText(node.text);
+    this.renderNodeText(textSpan, node);
 
     if (this.containsRealMath(node.text)) {
       element.classList.add('has-math');
@@ -256,15 +260,8 @@ export class Renderer {
       } else {
         textSpan.style.textShadow = '';
       }
-    } else if (node.color) {
-      const contrastColor = this.getContrastTextColor(node.color);
-      textSpan.style.color = contrastColor;
-      if (contrastColor === '#FFFFFF') {
-        textSpan.style.textShadow = '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000';
-      } else {
-        textSpan.style.textShadow = 'none';
-      }
     }
+    textSpan.style.setProperty('--node-text-base-color', textSpan.style.color);
     if (node.fontWeight) textSpan.style.fontWeight = node.fontWeight;
     if (node.fontStyle) textSpan.style.fontStyle = node.fontStyle;
     if (node.textDecoration) textSpan.style.textDecoration = node.textDecoration;
@@ -273,28 +270,7 @@ export class Renderer {
     header.appendChild(textSpan);
     element.appendChild(header);
 
-    // Collapse toggle (Outset)
-    if (node.children && node.children.length > 0) {
-      const toggle = document.createElement('button');
-      toggle.className = 'collapse-toggle';
-      toggle.textContent = node.collapsed ? '+' : '-';
-      toggle.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-      toggle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this.onCollapseToggle) this.onCollapseToggle(node.id);
-      });
-      element.appendChild(toggle);
-
-      if (node.collapsed) {
-        const badge = document.createElement('span');
-        badge.className = 'child-count';
-        badge.textContent = node.children.length.toString();
-        element.appendChild(badge);
-      }
-    }
+    this.updateCollapseControls(node, element, isRoot);
 
     // Resize Handle
     const resizeHandle = document.createElement('div');
@@ -369,7 +345,7 @@ export class Renderer {
     let lastTapTime = 0;
 
     element.addEventListener('touchstart', (e) => {
-      if (e.target.closest('.collapse-toggle') || e.target.closest('.resize-handle') || e.target.closest('.node-notes-badge') || textSpan.isContentEditable) return;
+      if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`) || textSpan.isContentEditable) return;
       
       const touch = e.touches[0];
       touchStartX = touch.clientX;
@@ -398,6 +374,7 @@ export class Renderer {
     }, { passive: true });
 
     element.addEventListener('touchend', (e) => {
+      if (e.target.closest(nodeToggleSelector)) return;
       if (this.dragState.isDragging) {
         this.handleMouseUp(e);
         lastTapTime = 0;
@@ -417,6 +394,7 @@ export class Renderer {
 
     element.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (e.target.closest(nodeToggleSelector)) return;
       // Prevent click from putting caret into text if not in editing mode
       if (!textSpan.isContentEditable || textSpan.contentEditable === 'false') {
         window.getSelection()?.removeAllRanges();
@@ -426,7 +404,12 @@ export class Renderer {
 
     element.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      if (e.target.closest(nodeToggleSelector)) return;
       if (this.onNodeDoubleClick) this.onNodeDoubleClick(node.id);
+    });
+
+    element.addEventListener('keydown', (e) => {
+      if (e.target.closest(nodeToggleSelector) && [' ', 'Enter', 'Tab'].includes(e.key)) e.stopPropagation();
     });
 
     element.addEventListener('contextmenu', (e) => {
@@ -443,7 +426,7 @@ export class Renderer {
 
     element.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // Only drag on left click (button 0)
-      if (e.target.closest('.collapse-toggle') || e.target.closest('.resize-handle') || e.target.closest('.node-notes-badge')) return;
+      if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`)) return;
       // If currently editing this node, allow normal text interaction
       if (textSpan.isContentEditable && textSpan.contentEditable !== 'false') return;
       // Prevent browser from placing cursor/selecting text on single click
@@ -465,15 +448,18 @@ export class Renderer {
 
   measureNode(node) {
     const element = this.nodeElements.get(node.id);
+    const isRoot = element.classList.contains('root-node');
     const { width, height, minHeight, transition } = element.style;
     element.style.transition = 'none';
     element.style.minHeight = '0';
     element.style.height = 'auto';
     // Measure the height at the exact width that layout will use.
     element.style.width = node.customWidth ? `${node.customWidth}px` : 'max-content';
-    const measuredWidth = Math.min(element.offsetWidth, node.customWidth ? Infinity : 720);
-    element.style.width = `\${measuredWidth}px`;
-    const measuredHeight = Math.max(element.offsetHeight, node.customHeight || 0);
+    const automaticMinWidth = isRoot ? 0 : BASIC_NODE_MIN_WIDTH;
+    const measuredWidth = node.customWidth ? element.offsetWidth : Math.max(automaticMinWidth, Math.min(element.offsetWidth, 720));
+    element.style.width = `${measuredWidth}px`;
+    const automaticMinHeight = isRoot ? 0 : BASIC_NODE_MIN_HEIGHT;
+    const measuredHeight = Math.max(element.offsetHeight, node.customHeight || automaticMinHeight);
     Object.assign(element.style, { width, height, minHeight });
     // Flush the restored geometry before transitions are re-enabled.
     void element.offsetWidth;
@@ -501,10 +487,7 @@ export class Renderer {
     // Update text & formatting
     const textSpan = element.querySelector('.node-text');
     if (textSpan && !textSpan.isContentEditable) {
-      const formatted = this.formatNodeText(node.text);
-      if (textSpan.innerHTML !== formatted) {
-        textSpan.innerHTML = formatted;
-      }
+      this.renderNodeText(textSpan, node);
       if (this.containsRealMath(node.text)) {
         element.classList.add('has-math');
       } else {
@@ -528,17 +511,6 @@ export class Renderer {
         } else {
           textSpan.style.textShadow = '';
         }
-      } else if (node.color) {
-        textSpan.style.backgroundColor = '';
-        textSpan.style.padding = '';
-        textSpan.style.borderRadius = '';
-        const contrastColor = this.getContrastTextColor(node.color);
-        textSpan.style.color = contrastColor;
-        if (contrastColor === '#FFFFFF') {
-          textSpan.style.textShadow = '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000';
-        } else {
-          textSpan.style.textShadow = 'none';
-        }
       } else {
         textSpan.style.backgroundColor = '';
         textSpan.style.padding = '';
@@ -546,6 +518,7 @@ export class Renderer {
         textSpan.style.color = '';
         textSpan.style.textShadow = '';
       }
+      textSpan.style.setProperty('--node-text-base-color', textSpan.style.color);
       textSpan.style.fontWeight = node.fontWeight || 'normal';
       textSpan.style.fontStyle = node.fontStyle || 'normal';
       textSpan.style.textDecoration = node.textDecoration || 'none';
@@ -622,13 +595,84 @@ export class Renderer {
       imgContainer.remove();
     }
 
-    // Update collapse toggle
+    this.updateCollapseControls(node, element, isRoot);
+
+    // Update colors
+    const wasSelected = element.classList.contains('selected');
+    const wasEditing = element.classList.contains('editing');
+    const hadMath = element.classList.contains('has-math');
+    element.className = `mindmap-node ${isRoot ? 'root-node' : ''}`;
+    if (wasSelected) element.classList.add('selected');
+    if (wasEditing) element.classList.add('editing');
+    if (hadMath) element.classList.add('has-math');
+    this.updateNodeColor(element, node.color);
+  }
+
+  updateNodeColor(element, color) {
+    if (typeof color === 'string' && color.trim()) {
+      element.dataset.nodeColor = color.trim().toLowerCase();
+      element.style.setProperty('--custom-node-color', color);
+    } else {
+      delete element.dataset.nodeColor;
+      element.style.removeProperty('--custom-node-color');
+    }
+  }
+
+  renderNodeText(element, node) {
+    const markup = this.formatNodeText(node.text);
+    if (this.renderedNodeText.get(element) === markup) return;
+    const matchesCurrentText = this.renderedNodeText.has(element) && this.getNodeTextHTML(element) === markup;
+    this.renderedNodeText.set(element, markup);
+    if (matchesCurrentText) return;
+    element.innerHTML = markup;
+
+    const occurrences = new Map();
+    for (const image of element.querySelectorAll('img[src]')) {
+      const source = image.getAttribute('src');
+      const occurrence = occurrences.get(source) || 0;
+      occurrences.set(source, occurrence + 1);
+
+      const frame = document.createElement('span');
+      frame.className = 'inline-image-frame';
+      const oldWidth = parseFloat(image.getAttribute('width'));
+      frame.style.width = image.style.width || (oldWidth > 0 ? `${oldWidth}px` : '');
+      frame.style.display = image.style.display || 'block';
+      frame.style.float = image.style.float;
+      frame.style.verticalAlign = image.style.verticalAlign;
+      frame.style.marginTop = image.style.marginTop || '6px';
+      frame.style.marginBottom = image.style.marginBottom || '6px';
+      image.before(frame);
+      frame.appendChild(image);
+      image.addEventListener('load', () => {
+        if (image.isConnected) this.onImageLoad?.();
+      }, { once: true });
+      addImageResizeHandle(frame, image, {
+        getScale: () => this.getCanvasScale?.() || 1,
+        minWidth: 24,
+        maxWidth: 1600,
+        onResize: width => this.onInlineImageResize?.(node.id, source, occurrence, width)
+      });
+    }
+  }
+
+  getNodeTextHTML(element) {
+    if (!element.querySelector('.inline-image-frame')) return element.innerHTML;
+    const copy = element.cloneNode(true);
+    copy.querySelectorAll('.inline-image-frame').forEach(frame => {
+      const image = frame.querySelector('img');
+      if (image) frame.replaceWith(image);
+    });
+    return copy.innerHTML;
+  }
+
+  updateCollapseControls(node, element, isRoot) {
     let toggle = element.querySelector('.collapse-toggle');
     let badge = element.querySelector('.child-count');
     
     if (node.children && node.children.length > 0) {
       if (!toggle) {
         toggle = document.createElement('button');
+        toggle.type = 'button';
         toggle.className = 'collapse-toggle';
         toggle.addEventListener('mousedown', (e) => {
           e.preventDefault();
@@ -640,7 +684,10 @@ export class Renderer {
         });
         element.appendChild(toggle);
       }
-      toggle.textContent = node.collapsed ? '+' : '-';
+      toggle.textContent = node.collapsed ? '▸' : '▾';
+      toggle.title = this.i18n.t(node.collapsed ? 'context.expand' : 'context.collapse');
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-expanded', String(!node.collapsed));
       
       if (node.collapsed) {
         if (!badge) {
@@ -657,21 +704,65 @@ export class Renderer {
       if (badge) badge.remove();
     }
 
-    // Update colors
-    const wasSelected = element.classList.contains('selected');
-    const wasEditing = element.classList.contains('editing');
-    const hadMath = element.classList.contains('has-math');
-    element.className = `mindmap-node ${isRoot ? 'root-node' : ''}`;
-    if (wasSelected) element.classList.add('selected');
-    if (wasEditing) element.classList.add('editing');
-    if (hadMath) element.classList.add('has-math');
-    if (node.color) {
-      element.style.background = node.color;
-      element.style.borderLeft = 'none';
+    let hideButton = element.querySelector('.hide-node-toggle');
+    if (isRoot) {
+      hideButton?.remove();
     } else {
-      element.style.background = '';
-      element.style.borderLeft = '';
+      if (!hideButton) {
+        hideButton = document.createElement('button');
+        hideButton.type = 'button';
+        hideButton.className = 'hide-node-toggle node-visibility-control';
+        hideButton.textContent = '−';
+        hideButton.addEventListener('click', () => this.onNodeVisibilityToggle?.(node.id));
+        element.appendChild(hideButton);
+      }
+      hideButton.title = this.i18n.t('node.hide');
+      hideButton.setAttribute('aria-label', hideButton.title);
     }
+
+    this.updateHiddenChildren(node, element);
+  }
+
+  updateHiddenChildren(node, element) {
+    const children = node.children?.filter(child => child.hidden) || [];
+    let details = element.querySelector('.hidden-node-control');
+    if (children.length === 0) {
+      details?.remove();
+      return;
+    }
+    if (!details) {
+      details = document.createElement('details');
+      details.className = 'hidden-node-control node-visibility-control';
+      const summary = document.createElement('summary');
+      const list = document.createElement('div');
+      list.className = 'hidden-node-list';
+      list.addEventListener('wheel', event => event.stopPropagation());
+      details.append(summary, list);
+      element.appendChild(details);
+    }
+
+    const summary = details.firstElementChild;
+    summary.textContent = `+${children.length}`;
+    summary.title = this.i18n.t('node.restoreHidden');
+    summary.setAttribute('aria-label', `${summary.title} (${children.length})`);
+
+    const list = details.lastElementChild;
+    const existing = new Map(Array.from(list.children, button => [button.dataset.hiddenNodeId, button]));
+    children.forEach((child, index) => {
+      let button = existing.get(child.id);
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.hiddenNodeId = child.id;
+        button.addEventListener('click', () => this.onNodeVisibilityToggle?.(child.id));
+      }
+      const label = String(child.text).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      button.textContent = label || this.i18n.t('node.defaultText');
+      button.title = button.textContent;
+      if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
+      existing.delete(child.id);
+    });
+    existing.forEach(button => button.remove());
   }
 
   renderImageWrapper(srcObj, idx, node) {
@@ -692,65 +783,14 @@ export class Renderer {
     img.src = src;
     imgWrapper.appendChild(img);
 
-    // Image Resize Handle at bottom-right corner of image wrapper!
-    const imgResizeHandle = document.createElement('div');
-    imgResizeHandle.className = 'img-resize-handle';
-    imgResizeHandle.title = 'Kéo để phóng to / thu nhỏ hình ảnh này';
-    imgWrapper.appendChild(imgResizeHandle);
-
-    imgResizeHandle.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || !img.naturalWidth) return;
-      event.stopPropagation();
-      event.preventDefault();
-      const startWidth = img.getBoundingClientRect().width;
-      const scale = this.getCanvasScale?.() || 1;
-      const startX = event.clientX;
-      let targetWidth = startWidth / scale;
-      const onMove = (move) => {
-        if (move.pointerId !== event.pointerId) return;
-        targetWidth = Math.max(60, Math.min(800, (startWidth + move.clientX - startX) / scale));
-        imgWrapper.style.width = targetWidth + 'px';
-      };
-      const finish = (end) => {
-        if (end.pointerId !== event.pointerId) return;
-        imgResizeHandle.removeEventListener('pointermove', onMove);
-        imgResizeHandle.removeEventListener('pointerup', finish);
-        imgResizeHandle.removeEventListener('pointercancel', finish);
-        if (end.type === 'pointercancel' || end.clientX === startX) {
-          imgWrapper.style.width = width + 'px';
-          return;
-        }
-        onMove(end);
-        this.onImageResize?.(node.id, idx, targetWidth, targetWidth * img.naturalHeight / img.naturalWidth);
-      };
-      imgResizeHandle.setPointerCapture(event.pointerId);
-      imgResizeHandle.addEventListener('pointermove', onMove);
-      imgResizeHandle.addEventListener('pointerup', finish);
-      imgResizeHandle.addEventListener('pointercancel', finish);
+    addImageResizeHandle(imgWrapper, img, {
+      getScale: () => this.getCanvasScale?.() || 1,
+      minWidth: 60,
+      maxWidth: 800,
+      onResize: (width, height) => this.onImageResize?.(node.id, idx, width, height)
     });
-    // Keep the node drag handlers out of touch and compatibility mouse events.
-    for (const type of ['mousedown', 'touchstart', 'touchend', 'click']) {
-      imgResizeHandle.addEventListener(type, event => event.stopPropagation());
-    }
 
     return imgWrapper;
-  }
-
-  /**
-   * Tính toán màu chữ tương phản dựa trên luminance của nền (trắng hoặc tối)
-   */
-  getContrastTextColor(hex) {
-    if (!hex) return '#FFFFFF';
-    let c = String(hex).replace('#', '').trim();
-    if (c.length === 3) c = c.split('').map(x => x + x).join('');
-    if (c.length === 6) {
-      const r = parseInt(c.substr(0, 2), 16) || 0;
-      const g = parseInt(c.substr(2, 2), 16) || 0;
-      const b = parseInt(c.substr(4, 2), 16) || 0;
-      const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-      return yiq >= 165 ? '#0F172A' : '#FFFFFF';
-    }
-    return '#FFFFFF';
   }
 
   /**
@@ -1512,6 +1552,7 @@ export class Renderer {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/\n/g, '<br>');
+      this.renderedNodeText.delete(textSpan);
       textSpan.innerHTML = safeHtml;
     }
 

@@ -1,4 +1,9 @@
 import { generateId, deepClone } from './utils.js';
+import { normalizeBackground } from './background.js';
+
+export function getVisibleChildren(node) {
+  return !node || node.collapsed ? [] : (node.children || []).filter(child => !child.hidden);
+}
 
 export class MindMap {
   constructor() {
@@ -14,6 +19,7 @@ export class MindMap {
     };
     this.smartAutoLayout = true;
     this.connections = [];
+    this.background = null;
   }
 
   get root() {
@@ -390,6 +396,31 @@ export class MindMap {
     return false;
   }
 
+  setBackground(background) {
+    const next = normalizeBackground(background);
+    const current = this.background;
+    if (next?.image === current?.image && next?.blur === current?.blur && next?.opacity === current?.opacity) return;
+
+    this.background = next;
+    this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  toggleNodeVisibility(nodeId) {
+    const node = this.findNode(nodeId);
+    const parent = this.getParent(nodeId);
+    if (!node || !parent) return false;
+
+    if (!node.hidden && this.getSubtree(nodeId).some(item => item.id === this.selectedNodeId)) {
+      this.selectNode(parent.id);
+    }
+    return this.updateNode(nodeId, { hidden: node.hidden ? undefined : true });
+  }
+
+  isNodeVisible(nodeId) {
+    const containsNode = node => node.id === nodeId || getVisibleChildren(node).some(containsNode);
+    return this.roots.some(containsNode);
+  }
+
   findNode(nodeId) {
     return this.nodeMap.get(nodeId) || null;
   }
@@ -453,35 +484,33 @@ export class MindMap {
   }
 
   getFirstChild(nodeId) {
-    const node = this.findNode(nodeId);
-    return (node && node.children.length > 0) ? node.children[0] : null;
+    return getVisibleChildren(this.findNode(nodeId))[0] || null;
   }
 
   getLastChild(nodeId) {
-    const node = this.findNode(nodeId);
-    return (node && node.children.length > 0) ? node.children[node.children.length - 1] : null;
+    return getVisibleChildren(this.findNode(nodeId)).at(-1) || null;
   }
 
   getPreviousSibling(nodeId) {
-    const parent = this.getParent(nodeId);
-    if (!parent) return null;
-    const index = parent.children.findIndex(c => c.id === nodeId);
-    return index > 0 ? parent.children[index - 1] : null;
+    const siblings = getVisibleChildren(this.getParent(nodeId));
+    const index = siblings.findIndex(node => node.id === nodeId);
+    return index > 0 ? siblings[index - 1] : null;
   }
 
   getNextSibling(nodeId) {
-    const parent = this.getParent(nodeId);
-    if (!parent) return null;
-    const index = parent.children.findIndex(c => c.id === nodeId);
-    return index !== -1 && index < parent.children.length - 1 ? parent.children[index + 1] : null;
+    const siblings = getVisibleChildren(this.getParent(nodeId));
+    const index = siblings.findIndex(node => node.id === nodeId);
+    return index < 0 ? null : siblings[index + 1] || null;
   }
 
   toJSON(dedupeImages = true) {
     if (!this.roots || this.roots.length === 0) return { roots: [] };
+    const background = this.background ? { ...this.background } : undefined;
 
     if (!dedupeImages) {
       return {
         roots: deepClone(this.roots),
+        background,
         connections: deepClone(this.connections || []),
         globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
         smartAutoLayout: this.smartAutoLayout
@@ -523,6 +552,7 @@ export class MindMap {
     const cleanRoots = this.roots.map(processNode);
     return {
       roots: cleanRoots,
+      background,
       connections: deepClone(this.connections || []),
       imagePool: Object.keys(imagePool).length > 0 ? imagePool : undefined,
       globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
@@ -593,6 +623,8 @@ export class MindMap {
         return false;
       }
 
+      this.background = normalizeBackground(data.background);
+
       if (this.roots.length === 0) {
         this.createDefault();
       }
@@ -604,7 +636,7 @@ export class MindMap {
       }
 
       this._rebuildNodeMap();
-      if (!this.selectedNodeId || !this.nodeMap.has(this.selectedNodeId)) {
+      if (!this.selectedNodeId || !this.isNodeVisible(this.selectedNodeId)) {
         this.selectedNodeId = this.roots[0] ? this.roots[0].id : null;
       }
 

@@ -53,6 +53,63 @@ function wrapTextLines(ctx, text, maxWidth) {
   return result.length > 0 ? result : [''];
 }
 
+async function drawBackgroundPhoto(ctx, photo) {
+  if (!photo?.opacity) return;
+
+  const image = new Image();
+  image.src = photo.image;
+  try {
+    await image.decode();
+  } catch {
+    return;
+  }
+
+  const { width, height } = ctx.canvas;
+  const inset = photo.blur * 2;
+  const scale = Math.max((width + inset * 2) / image.naturalWidth, (height + inset * 2) / image.naturalHeight);
+  const photoWidth = image.naturalWidth * scale;
+  const photoHeight = image.naturalHeight * scale;
+  ctx.save();
+  ctx.globalAlpha = photo.opacity / 100;
+  if (photo.blur) ctx.filter = `blur(${photo.blur}px)`;
+  ctx.drawImage(image, (width - photoWidth) / 2, (height - photoHeight) / 2, photoWidth, photoHeight);
+  ctx.restore();
+}
+
+function prependSVGBackground(svg, color, photo, x, y, width, height) {
+  const namespace = svg.namespaceURI;
+  const rect = document.createElementNS(namespace, 'rect');
+  rect.setAttribute('x', x);
+  rect.setAttribute('y', y);
+  rect.setAttribute('width', width);
+  rect.setAttribute('height', height);
+  rect.setAttribute('fill', color);
+  svg.prepend(rect);
+  if (!photo.opacity) return;
+
+  const inset = photo.blur * 2;
+  const image = document.createElementNS(namespace, 'image');
+  image.setAttribute('x', x - inset);
+  image.setAttribute('y', y - inset);
+  image.setAttribute('width', width + inset * 2);
+  image.setAttribute('height', height + inset * 2);
+  image.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+  image.setAttribute('href', photo.image);
+  image.setAttribute('opacity', photo.opacity / 100);
+  rect.after(image);
+
+  if (photo.blur) {
+    const filter = document.createElementNS(namespace, 'filter');
+    filter.id = 'mindflow-background-blur';
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+    const blur = document.createElementNS(namespace, 'feGaussianBlur');
+    blur.setAttribute('stdDeviation', photo.blur);
+    filter.append(blur);
+    svg.prepend(filter);
+    image.setAttribute('filter', `url(#${filter.id})`);
+  }
+}
+
 // A self-contained SVG keeps markers, labels, line dashes and corner geometry
 // identical in the standalone SVG, the PNG and Drive thumbnails.
 function cloneConnectorLayer(svg, x, y, width, height, pixelWidth = width, pixelHeight = height) {
@@ -80,10 +137,11 @@ function cloneConnectorLayer(svg, x, y, width, height, pixelWidth = width, pixel
  * @param {HTMLElement} options.svgEl - Container of .connector-path elements
  * @param {Object} [options.bounds] - { minX, minY, maxX, maxY }
  * @param {string} [options.background] - Background color
+ * @param {Object} [options.backgroundPhoto] - Background image settings
  * @param {number} [options.maxDimension=4096] - Maximum width/height allowed
  * @returns {Promise<HTMLCanvasElement>}
  */
-export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, background = null, maxDimension = 4096 }) {
+export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, background = null, backgroundPhoto = null, maxDimension = 4096 }) {
   if (!canvasEl) {
     throw new Error('renderMapToCanvas: canvasEl is required');
   }
@@ -142,6 +200,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
   const bgColor = background || (isDark ? '#0F0F23' : '#F8F9FC');
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  if (backgroundPhoto) await drawBackgroundPhoto(ctx, backgroundPhoto);
 
   ctx.save();
   ctx.scale(scale, scale);
@@ -174,6 +233,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
     const x = toCanvasX(left);
     const y = toCanvasY(top);
     const isRoot = el.classList.contains('root-node');
+    const customColor = el.hasAttribute('data-node-color') ? getComputedStyle(el) : null;
 
     ctx.save();
 
@@ -183,7 +243,9 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
     ctx.shadowOffsetY = 2;
 
     // Node Background Fill
-    if (isRoot) {
+    if (customColor) {
+      ctx.fillStyle = customColor.backgroundColor;
+    } else if (isRoot) {
       const gradient = ctx.createLinearGradient(x, y, x + width, y + height);
       gradient.addColorStop(0, '#6C5CE7');
       gradient.addColorStop(1, '#A855F7');
@@ -302,7 +364,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
 
     // Fix Bug 1: Node Text Wrapping according to node width
     const textSpan = el.querySelector('.node-text');
-    ctx.fillStyle = isRoot ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#1E293B');
+    ctx.fillStyle = customColor?.color || (isRoot ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#1E293B'));
     ctx.font = isRoot ? 'bold 16px Inter, sans-serif' : '14px Inter, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
@@ -336,14 +398,15 @@ export class Exporter {
    * @param {Array} layoutData - Computed layout positions.
    * @param {Object} bounds - Bounding box { minX, minY, maxX, maxY }.
    */
-  async exportPNG(canvasElement, svgElement, filename = 'mindmap.png', rootNode = null, layoutData = [], bounds = null) {
+  async exportPNG(canvasElement, svgElement, filename = 'mindmap.png', rootNode = null, layoutData = [], bounds = null, photo = null) {
     try {
       const isDark = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark';
       const offscreen = await renderMapToCanvas({
         canvasEl: canvasElement,
         svgEl: svgElement,
         bounds,
-        background: isDark ? '#0F0F23' : '#F8F9FC',
+        background: photo ? getComputedStyle(canvasElement.parentElement).backgroundColor : (isDark ? '#0F0F23' : '#F8F9FC'),
+        backgroundPhoto: photo,
         maxDimension: 4096
       });
 
@@ -368,7 +431,7 @@ export class Exporter {
    * @param {HTMLElement} svgElement - The SVG connectors element.
    * @param {string} filename - Output filename.
    */
-  async exportSVG(canvasElement, svgElement, filename = 'mindmap.svg', rootNode = null, layoutData = [], bounds = null) {
+  async exportSVG(canvasElement, svgElement, filename = 'mindmap.svg', rootNode = null, layoutData = [], bounds = null, photo = null) {
     try {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
@@ -387,6 +450,10 @@ export class Exporter {
       const clonedSvg = cloneConnectorLayer(svgElement, viewBoxX, viewBoxY, width, height);
       clonedSvg.style.background = isDark ? '#0F0F23' : '#F8F9FC';
       clonedSvg.style.fontFamily = 'Inter, sans-serif';
+      if (photo) {
+        const color = getComputedStyle(canvasElement.parentElement).backgroundColor;
+        prependSVGBackground(clonedSvg, color, photo, viewBoxX, viewBoxY, width, height);
+      }
 
       // Create group for nodes
       const nodesGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -399,6 +466,7 @@ export class Exporter {
         const nodeW = el.offsetWidth || 140;
         const nodeH = el.offsetHeight || 44;
         const isRoot = el.classList.contains('root-node');
+        const customColor = el.hasAttribute('data-node-color') ? getComputedStyle(el) : null;
 
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         g.setAttribute('class', 'mindmap-node-svg');
@@ -410,7 +478,7 @@ export class Exporter {
         rect.setAttribute('height', `${nodeH}`);
         rect.setAttribute('rx', '12');
         rect.setAttribute('ry', '12');
-        rect.setAttribute('fill', isRoot ? '#6C5CE7' : (isDark ? '#1E1E3F' : '#FFFFFF'));
+        rect.setAttribute('fill', customColor?.backgroundColor || (isRoot ? '#6C5CE7' : (isDark ? '#1E1E3F' : '#FFFFFF')));
         rect.setAttribute('stroke', isRoot ? '#A855F7' : (isDark ? '#2D2D5E' : '#CBD5E1'));
         rect.setAttribute('stroke-width', '1.5');
         g.appendChild(rect);
@@ -436,7 +504,7 @@ export class Exporter {
         const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         textEl.setAttribute('x', '16');
         textEl.setAttribute('y', lines.length > 1 ? '18' : `${nodeH / 2 + 5}`);
-        textEl.setAttribute('fill', isRoot ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#1E293B'));
+        textEl.setAttribute('fill', customColor?.color || (isRoot ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#1E293B')));
         textEl.setAttribute('font-size', isRoot ? '16' : '14');
         textEl.setAttribute('font-weight', isRoot ? 'bold' : 'normal');
 
