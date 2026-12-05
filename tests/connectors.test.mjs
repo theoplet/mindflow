@@ -84,3 +84,21 @@ test('dragged branches, free links, hit targets and labels match a render at the
     assert.equal(node.style.translate, dx + 'px ' + dy + 'px');
   }
 });
+
+test('opening a saved map preserves cross-root links as node IDs are regenerated', async () => {
+  const { Importer } = await import(new URL('import.js', source));
+  const importer = new Importer();
+  const saved = JSON.stringify({ tree: {
+    roots: [{ id: 'a', text: 'A', children: [{ id: 'b', text: 'B' }] }, { id: 'c', text: 'C' }],
+    connections: [{ id: 'link', fromId: 'b', toId: 'c', lineArrow: 'end', lineDash: 'dashed' }]
+  } });
+  for (const method of ['importJSON', 'importJSONAsync']) {
+    const { tree } = await importer[method](saved);
+    const [link] = tree.connections;
+    assert.notEqual(link.fromId, 'b');
+    assert.equal(link.fromId, tree.roots[0].children[0].id);
+    assert.equal(link.toId, tree.roots[1].id);
+    assert.equal(link.lineArrow, 'end');
+    assert.equal(link.lineDash, 'dashed');
+  }
+});
