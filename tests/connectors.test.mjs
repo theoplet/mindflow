@@ -10,9 +10,13 @@ function renderer() {
   return Object.create(Renderer.prototype);
 }
 
+function pathCoordinates(route) {
+  return route.d.match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi).map(Number);
+}
+
 function endpoints(route) {
-  const coordinates = route.d.match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi).map(Number);
-  return [...coordinates.slice(0, 2), ...coordinates.slice(-2)];
+  const coords = pathCoordinates(route);
+  return [...coords.slice(0, 2), ...coords.slice(-2)];
 }
 
 const from = { id: 'a', x: 0, y: 0, width: 100, height: 40 };
@@ -53,6 +57,22 @@ test('a diagonal line points through both centers and ends on the rounded outlin
       endpoints(route).forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1e-8));
     }
   }
+});
+
+test('the two bends join smoothly and both arrow tangents still point toward the node centers', () => {
+  const route = renderer().getConnectorPath(from, to);
+  assert.match(route.d, /^M [^C]+ C [^C]+ C [^C]+$/);
+  const [startX, startY, firstX, firstY, inX, inY, joinX, joinY,
+    outX, outY, lastX, lastY, endX, endY] = pathCoordinates(route);
+  const cross = (x, y, dx, dy) => x * dy - y * dx;
+  const centerDX = (to.x + to.width / 2) - (from.x + from.width / 2);
+  const centerDY = (to.y + to.height / 2) - (from.y + from.height / 2);
+  assert.ok(Math.abs(cross(firstX - startX, firstY - startY, centerDX, centerDY)) < 1e-8);
+  assert.ok(Math.abs(cross(endX - lastX, endY - lastY, centerDX, centerDY)) < 1e-8);
+  assert.ok(Math.abs(cross(inX - joinX, inY - joinY, centerDX, centerDY)) > 1);
+  assert.ok(Math.abs(outX - joinX - (joinX - inX)) < 1e-8);
+  assert.ok(Math.abs(outY - joinY - (joinY - inY)) < 1e-8);
+  assert.deepEqual([joinX, joinY], [route.midX, route.midY]);
 });
 
 test('a line follows the centers smoothly as a node moves across an aligned column', () => {
