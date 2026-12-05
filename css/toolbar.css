@@ -226,7 +226,12 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   padding: 6px;
-  min-width: 180px;
+  min-width: min(180px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--visible-height, 100vh) - 16px);
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   opacity: 0;
   visibility: hidden;
   transform: scale(0.95);
@@ -442,6 +447,11 @@
 }
 
 @media (any-pointer: coarse) {
+  #toolbar #map-name,
+  .modal-overlay :is(input, textarea, select),
+  .right-editor-drawer .right-editor-content,
+  #line-context-box input { font-size: 16px; }
+
   #toolbar .toolbar-btn {
     min-width: 44px;
     min-height: 44px;
@@ -504,7 +514,7 @@
   transition: opacity 0.2s ease, transform 0.2s ease;
   color: #F8FAFC !important;
   flex-wrap: wrap;
-  max-width: calc(100vw - 40px);
+  max-width: calc(100vw - 24px);
 }
 
 .formatting-bar.hidden {
@@ -609,7 +619,7 @@
   width: min(360px, calc(100vw - 24px));
   box-sizing: border-box;
   max-height: calc(100vh - 92px);
-  max-height: calc(100dvh - 92px);
+  max-height: calc(var(--visible-height, 100dvh) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -781,6 +791,8 @@
   transform: translateX(100%);
   transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+.right-editor-drawer:not(.open), #properties-panel:not(.open) { visibility: hidden; }
 
 .right-editor-drawer.resizing {
   transition: none !important;
@@ -1227,6 +1239,7 @@
 
 /* Keep dialogs inside the usable viewport as the window or keyboard changes. */
 .modal-overlay {
+  top: var(--visible-top, 0px);
   bottom: var(--editor-keyboard-inset, 0px);
   padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -1251,7 +1264,7 @@
     min-width: 0;
     max-width: none;
     height: 70vh;
-    height: calc((100dvh - var(--editor-keyboard-inset, 0px)) * .72);
+    height: calc(var(--visible-height, 100dvh) * .72);
     border: 1px solid var(--color-border);
     border-radius: 16px 16px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
@@ -1261,7 +1274,7 @@
   .right-editor-drawer.open { visibility: visible; transform: none; }
   .right-editor-drawer.expanded-sheet,
   .right-editor-drawer:focus-within:has([contenteditable]:focus) {
-    height: calc(100dvh - var(--editor-keyboard-inset, 0px) - max(8px, env(safe-area-inset-top)));
+    height: calc(var(--visible-height, 100dvh) - max(8px, env(safe-area-inset-top)));
   }
   .right-editor-resize-handle { display: none; }
   #btn-toggle-width-right-editor svg { transform: rotate(90deg); }
@@ -1281,7 +1294,7 @@
 #right-typing-tools, #right-attachment-preview[hidden] { display: none; }
 /* While typing, give the editable field its own visible scrolling area. */
 .right-editor-drawer.open.typing {
-  top: max(4px, env(safe-area-inset-top));
+  top: calc(var(--visible-top, 0px) + max(4px, env(safe-area-inset-top)));
   bottom: max(var(--editor-keyboard-inset, 0px), env(safe-area-inset-bottom));
   height: auto;
 }
@@ -1315,3 +1328,16 @@
 #image-width { width:5em; }
 #right-editor-content { white-space:pre-wrap !important; overflow-wrap:anywhere; }
 #right-editor-content, .node-text:has(img) { display:flow-root; }
+
+.right-editor-drawer.typing #image-layout:not([hidden]) {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.right-editor-drawer.typing #image-layout > * { flex-shrink: 0; }
+
+@media (max-width: 480px) {
+  .modal-overlay .modal-content { width: 100%; padding: 14px; }
+  .modal-footer { flex-wrap: wrap; }
+  .ai-api-key-row .input { min-width: 0; }
+}

@@ -20,10 +20,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=85.8">
-  <link rel="stylesheet" href="css/canvas.css?v=85.8">
-  <link rel="stylesheet" href="css/toolbar.css?v=85.8">
-  <link rel="stylesheet" href="css/animations.css?v=85.8">
+  <link rel="stylesheet" href="css/index.css?v=85.9">
+  <link rel="stylesheet" href="css/canvas.css?v=85.9">
+  <link rel="stylesheet" href="css/toolbar.css?v=85.9">
+  <link rel="stylesheet" href="css/animations.css?v=85.9">
 
   <style>
     /* Additional inline styles */
@@ -87,13 +87,13 @@
       bottom: 0;
       left: 0;
       right: 0;
-      height: 28px;
+      height: calc(28px + env(safe-area-inset-bottom, 0px));
       background: var(--color-surface);
       border-top: 1px solid var(--color-border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 16px;
+      padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
       font-size: var(--text-xs);
       color: var(--color-text-muted);
       z-index: var(--z-toolbar);
@@ -226,6 +226,8 @@
       background: var(--color-surface-hover);
     }
     .map-list-item .map-info {
+      min-width: 0;
+      overflow-wrap: anywhere;
       flex: 1;
     }
     .map-list-item .map-name {
@@ -307,7 +309,7 @@
     <div class="toolbar-separator"></div>
 
     <!-- Map name -->
-    <input type="text" id="map-name" value="Untitled Map" spellcheck="false" data-i18n-placeholder="map.untitled">
+    <input type="text" id="map-name" aria-label="Map name" value="Untitled Map" spellcheck="false" data-i18n-placeholder="map.untitled">
 
     <div class="toolbar-separator"></div>
 
@@ -649,7 +651,7 @@
 
       <!-- Rich Editor Content Editable Area -->
       <div id="right-editor-area-wrapper" class="right-editor-area-wrapper">
-        <label class="editor-label">Văn bản & Nội dung Node (Hỗ trợ Paste ảnh Ctrl+V):</label>
+        <label class="editor-label" id="node-content-label">Văn bản & Nội dung Node (Hỗ trợ Paste ảnh Ctrl+V):</label>
         <div id="right-attachment-preview" class="node-images-container" hidden></div>
         <div id="image-layout" hidden aria-label="Bố trí ảnh">
           <button data-place="left">Trái</button><button data-place="right">Phải</button>
@@ -657,7 +659,7 @@
           <button data-place="caret">Đặt tại con trỏ</button>
           <label>Rộng (px) <input id="image-width" type="number" min="24" max="1600"></label>
         </div>
-        <div id="right-editor-content" class="right-editor-content" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
+        <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
       </div>
 
       <!-- Attached Images Gallery (Legacy / Hidden for Inline Editing) -->
@@ -1176,7 +1178,7 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=85.8"></script>
+  <script type="module" src="js/app.js?v=85.9"></script>
 </body>
 </html>
 

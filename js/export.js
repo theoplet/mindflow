@@ -53,6 +53,26 @@ function wrapTextLines(ctx, text, maxWidth) {
   return result.length > 0 ? result : [''];
 }
 
+// A self-contained SVG keeps markers, labels, line dashes and corner geometry
+// identical in the standalone SVG, the PNG and Drive thumbnails.
+function cloneConnectorLayer(svg, x, y, width, height, pixelWidth = width, pixelHeight = height) {
+  const layer = svg.cloneNode(true);
+  layer.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  layer.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
+  layer.setAttribute('width', pixelWidth);
+  layer.setAttribute('height', pixelHeight);
+  layer.style.setProperty('--color-border', getComputedStyle(svg).getPropertyValue('--color-border'));
+  layer.querySelectorAll('.connector-hit-area, .free-connector-hit-area').forEach(el => el.remove());
+  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  style.textContent = `
+    .connector-path, .free-connector-path { fill: none; stroke-linecap: round; }
+    .connector-label-bg { fill: #0f172a; stroke-width: 1.2; rx: 5px; ry: 5px; }
+    .connector-label-text { fill: #f8fafc; font: 600 11px sans-serif; text-anchor: middle; dominant-baseline: central; }
+  `;
+  layer.prepend(style);
+  return layer;
+}
+
 /**
  * Render the mindmap DOM and SVG onto an offscreen 2D HTMLCanvasElement.
  * @param {Object} options
@@ -131,28 +151,16 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
   const toCanvasY = (y) => y - minY + padding;
 
   // 2. Draw SVG Connectors
-  if (svgEl) {
-    const paths = svgEl.querySelectorAll('.connector-path');
-    paths.forEach(p => {
-      const d = p.getAttribute('d');
-      if (d) {
-        ctx.save();
-        const strokeColor = p.getAttribute('stroke') || (isDark ? '#2D2D5E' : '#CBD5E1');
-        const strokeWidth = parseFloat(p.getAttribute('stroke-width')) || 2;
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = strokeWidth;
-        ctx.lineCap = 'round';
-
-        ctx.translate(-minX + padding, -minY + padding);
-        try {
-          const path2d = new Path2D(d);
-          ctx.stroke(path2d);
-        } catch (e) {
-          // Ignore SVG path parse error
-        }
-        ctx.restore();
-      }
+  if (svgEl && svgEl.querySelector('.connector-path, .free-connector-path')) {
+    const layer = cloneConnectorLayer(svgEl, minX - padding, minY - padding, rawWidth, rawHeight, canvasWidth, canvasHeight);
+    const image = new Image();
+    const source = new XMLSerializer().serializeToString(layer);
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error('Unable to render the connector layer'));
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
     });
+    ctx.drawImage(image, 0, 0, rawWidth, rawHeight);
   }
 
   // 3. Draw DOM Nodes
@@ -363,7 +371,6 @@ export class Exporter {
   async exportSVG(canvasElement, svgElement, filename = 'mindmap.svg', rootNode = null, layoutData = [], bounds = null) {
     try {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      const clonedSvg = svgElement.cloneNode(true);
 
       // Compute bounding box
       const minX = bounds ? bounds.minX : -400;
@@ -377,14 +384,9 @@ export class Exporter {
       const viewBoxX = minX - padding;
       const viewBoxY = minY - padding;
 
-      clonedSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-      clonedSvg.setAttribute('viewBox', `${viewBoxX} ${viewBoxY} ${width} ${height}`);
-      clonedSvg.setAttribute('width', `${width}`);
-      clonedSvg.setAttribute('height', `${height}`);
-      clonedSvg.setAttribute('style', `background: ${isDark ? '#0F0F23' : '#F8F9FC'}; font-family: Inter, sans-serif;`);
-
-      // Remove transparent hit areas from exported SVG to keep it clean
-      clonedSvg.querySelectorAll('.connector-hit-area').forEach(el => el.remove());
+      const clonedSvg = cloneConnectorLayer(svgElement, viewBoxX, viewBoxY, width, height);
+      clonedSvg.style.background = isDark ? '#0F0F23' : '#F8F9FC';
+      clonedSvg.style.fontFamily = 'Inter, sans-serif';
 
       // Create group for nodes
       const nodesGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');

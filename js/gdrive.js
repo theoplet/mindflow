@@ -12,6 +12,7 @@ export class GDrive {
     this.token = localStorage.getItem('mindflow_gdrive_token') || sessionStorage.getItem('mindflow_gdrive_token') || '';
     this.user = null;
     this.listeners = [];
+    this.mapSaves = new Map();
   }
 
   init() {
@@ -319,6 +320,55 @@ export class GDrive {
     }
   }
 
+  getMapLink(mapId) {
+    return JSON.parse(localStorage.getItem(`mindflow_drive_link_${mapId}`)) || {};
+  }
+
+  setMapLink(mapId, link) {
+    localStorage.setItem(`mindflow_drive_link_${mapId}`, JSON.stringify(link));
+  }
+
+  async reserveFileId() {
+    const response = await fetch('https://www.googleapis.com/drive/v3/files/generateIds?count=1&space=drive', {
+      headers: this._headers()
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ids?.[0]) {
+      throw new Error(data.error?.message || 'Không thể tạo mã tệp trên Google Drive.');
+    }
+    return data.ids[0];
+  }
+
+  // Serialize snapshots in submission order. Web Locks also coordinates open tabs.
+  async saveLinkedMap(mapId, name, content, options) {
+    const upload = async () => {
+      let link = this.getMapLink(mapId);
+      if (!link.fileId && !link.reservedId) {
+        link = { ...link, reservedId: await this.reserveFileId() };
+        // Persist before uploading so a lost response or reload can retry the same ID.
+        this.setMapLink(mapId, link);
+      }
+      const hints = await options;
+      const result = await this.saveFile(name, content, link.fileId, {
+        ...hints, createId: link.reservedId, folderId: link.folderId
+      });
+      if (!link.fileId) this.setMapLink(mapId, { fileId: result.id });
+      return result;
+    };
+
+    if (globalThis.navigator?.locks) {
+      return navigator.locks.request(`mindflow-drive-save-${mapId}`, upload);
+    }
+    const previous = this.mapSaves.get(mapId) || Promise.resolve();
+    const next = previous.catch(() => {}).then(upload);
+    this.mapSaves.set(mapId, next);
+    try {
+      return await next;
+    } finally {
+      if (this.mapSaves.get(mapId) === next) this.mapSaves.delete(mapId);
+    }
+  }
+
   /**
    * Save or update mindmap file on Google Drive with custom thumbnail, indexable text, and metadata.
    * ALWAYS uses uploadType=multipart for both POST and PATCH so thumbnail and indexable text
@@ -346,6 +396,8 @@ export class GDrive {
       name: targetName,
       mimeType: MINDFLOW_MIME
     };
+
+    if (!driveFileId && opts.createId) fileMeta.id = opts.createId;
 
     // Folder destination (only when creating new file)
     if (!driveFileId && opts?.folderId) {
@@ -400,6 +452,10 @@ export class GDrive {
       body: body
     });
 
+    if (res.status === 409 && !driveFileId && opts.createId) {
+      // Drive already accepted an earlier POST with our pre-generated ID.
+      return this.saveFile(filename, contentString, opts.createId, opts);
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error?.message || `Failed to ${driveFileId ? 'update' : 'save'} .mindflow file on Google Drive`);

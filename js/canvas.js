@@ -42,6 +42,24 @@ export class Canvas {
       if (this.isPanning) e.preventDefault();
     });
 
+    let { width, height } = this.container.getBoundingClientRect();
+    this.handleResize = () => {
+      const rect = this.container.getBoundingClientRect();
+      if (!rect.width || !rect.height || (width === rect.width && height === rect.height)) return;
+      // Keep the same map point centered through rotation, split view and window resizing.
+      this.translateX += (rect.width - width) / 2;
+      this.translateY += (rect.height - height) / 2;
+      width = rect.width;
+      height = rect.height;
+      this.applyTransform();
+    };
+    if (typeof ResizeObserver === 'function') {
+      this.resizeObserver = new ResizeObserver(this.handleResize);
+      this.resizeObserver.observe(this.container);
+    } else {
+      window.addEventListener('resize', this.handleResize);
+    }
+
     this.initTouch();
   }
 
@@ -239,8 +257,11 @@ export class Canvas {
     
     if (contentWidth === 0 || contentHeight === 0) return;
 
-    const scaleX = (rect.width - padding * 2) / contentWidth;
-    const scaleY = (rect.height - padding * 2) / contentHeight;
+    if (!rect.width || !rect.height) return;
+    const horizontalInset = Math.min(padding, rect.width * 0.06);
+    const verticalInset = Math.min(padding, rect.height * 0.2);
+    const scaleX = (rect.width - horizontalInset * 2) / contentWidth;
+    const scaleY = (rect.height - verticalInset * 2) / contentHeight;
     const newScale = Math.min(scaleX, scaleY, 1); // Max scale 1
     
     this.scale = Math.max(this.minScale, newScale);
@@ -337,6 +358,8 @@ export class Canvas {
   }
 
   destroy() {
+    this.resizeObserver?.disconnect();
+    window.removeEventListener('resize', this.handleResize);
     for (const [type, handler] of Object.entries(this.touchEvents ?? {})) {
       this.container.removeEventListener(type, handler, true);
     }

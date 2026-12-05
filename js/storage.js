@@ -8,7 +8,7 @@ export class Storage {
    */
   constructor(prefix = 'mindflow_') {
     this.prefix = prefix;
-    this.autoSaveTimeout = null;
+    this.autoSaveTimers = new Map();
     this.cachedIndex = null;
     this.db = null;
     this.ready = this._initDB();
@@ -81,6 +81,7 @@ export class Storage {
   }
 
   saveMap(id, data) {
+    this.cancelAutoSave(id);
     try {
       const now = new Date().toISOString();
       const cleanedTree = this._cleanTree(data.tree);
@@ -190,10 +191,7 @@ export class Storage {
 
   deleteMap(id) {
     try {
-      if (this.autoSaveTimeout) {
-        clearTimeout(this.autoSaveTimeout);
-        this.autoSaveTimeout = null;
-      }
+      this.cancelAutoSave(id);
       if (this.db) {
         try {
           const tx = this.db.transaction('maps', 'readwrite');
@@ -260,6 +258,11 @@ export class Storage {
     return this.getMapList();
   }
 
+  cancelAutoSave(mapId) {
+    clearTimeout(this.autoSaveTimers.get(mapId));
+    this.autoSaveTimers.delete(mapId);
+  }
+
   /**
    * Auto-saves the current map with a debounce.
    * @param {string} mapId - The ID of the mindmap.
@@ -267,11 +270,8 @@ export class Storage {
    * @param {string} mapName - The name of the mindmap.
    */
   autoSave(mapId, treeData, mapName = 'Untitled Map') {
-    if (this.autoSaveTimeout) {
-      clearTimeout(this.autoSaveTimeout);
-    }
-    
-    this.autoSaveTimeout = setTimeout(() => {
+    this.cancelAutoSave(mapId);
+    const timer = setTimeout(() => {
       const mapData = {
         id: mapId,
         name: mapName,
@@ -281,6 +281,7 @@ export class Storage {
       this.saveMap(mapId, mapData);
       document.dispatchEvent(new CustomEvent('mindflow:autosaved', { detail: { mapId } }));
     }, 1500);
+    this.autoSaveTimers.set(mapId, timer);
   }
 
   /**

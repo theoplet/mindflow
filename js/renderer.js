@@ -8,6 +8,7 @@ export class Renderer {
     this.svg = svgElement;
     this.nodeElements = new Map();
     this.connectorElements = new Map();
+    this.connectorRoutes = new Map();
     
     // Callbacks
     this.onNodeClick = null;
@@ -757,13 +758,13 @@ export class Renderer {
    * không phụ thuộc stroke-width của line để tránh mũi tên bị phóng to
    * bất thường trên line dày.
    */
-  getOrCreateArrowMarker(color, lineWidth, direction) {
+  getOrCreateArrowMarker(color, lineWidth, direction, free = false) {
     if (!this.arrowMarkerCache) this.arrowMarkerCache = new Map();
 
     // Kích thước mũi tên: có scale nhẹ theo độ dày line nhưng luôn được
     // clamp trong khoảng hợp lý để không bao giờ quá to hoặc quá nhỏ.
-    const size = Math.max(9, Math.min(18, 8 + lineWidth * 1.2));
-    const safeColor = (color || '#94A3B8').replace(/[^a-zA-Z0-9#]/g, '');
+    const size = free ? Math.min(24, 14 + Number(lineWidth)) : Math.max(9, Math.min(18, 8 + lineWidth * 1.2));
+    const safeColor = (color || '#94A3B8').replace(/[^a-zA-Z0-9-]/g, '');
     const key = `${direction}-${safeColor}-${Math.round(size)}`;
 
     if (this.arrowMarkerCache.has(key)) {
@@ -783,7 +784,7 @@ export class Renderer {
     marker.setAttribute('markerHeight', size);
     marker.setAttribute('markerUnits', 'userSpaceOnUse');
     marker.setAttribute('orient', 'auto');
-    marker.setAttribute('refX', direction === 'end' ? '8' : '2');
+    marker.setAttribute('refX', direction === 'end' ? '10' : '0');
     marker.setAttribute('refY', '5');
 
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -824,15 +825,7 @@ export class Renderer {
         activePaths.add(pathId);
         activePaths.add(hitPathId);
         
-        const pw = parentInfo.width || 100;
-        const ph = parentInfo.height || 40;
-        const cw = childInfo.width || 100;
-        const ch = childInfo.height || 40;
-
-        const connectorInfo = this.getConnectorPath(
-          parentInfo.x, parentInfo.y, pw, ph,
-          childInfo.x, childInfo.y, cw, ch
-        );
+        const connectorInfo = this.getConnectorPath(pathId, parentInfo, childInfo, false);
         const pathData = connectorInfo.d;
         const midX = connectorInfo.midX;
         const midY = connectorInfo.midY;
@@ -982,6 +975,7 @@ export class Renderer {
       if (!activePaths.has(pathId)) {
         element.remove();
         this.connectorElements.delete(pathId);
+        this.connectorRoutes.delete(pathId);
       }
     }
   }
@@ -1002,15 +996,7 @@ export class Renderer {
       activePaths.add(pathId);
       activePaths.add(hitPathId);
 
-      const fw = fromInfo.width || 100;
-      const fh = fromInfo.height || 40;
-      const tw = toInfo.width || 100;
-      const th = toInfo.height || 40;
-
-      const connectorInfo = this.getConnectorPath(
-        fromInfo.x, fromInfo.y, fw, fh,
-        toInfo.x, toInfo.y, tw, th
-      );
+      const connectorInfo = this.getConnectorPath(pathId, fromInfo, toInfo, true);
       const pathData = connectorInfo.d;
       const midX = connectorInfo.midX;
       const midY = connectorInfo.midY;
@@ -1073,13 +1059,13 @@ export class Renderer {
         pathElement.removeAttribute('marker-start');
       } else {
         if (arrowDir === 'end' || arrowDir === true || arrowDir === 'both') {
-          const endKey = this.getOrCreateArrowMarker(lineColor, lineW, 'end');
+          const endKey = this.getOrCreateArrowMarker(lineColor, lineW, 'end', true);
           pathElement.setAttribute('marker-end', `url(#${endKey})`);
         } else {
           pathElement.removeAttribute('marker-end');
         }
         if (arrowDir === 'start' || arrowDir === 'both') {
-          const startKey = this.getOrCreateArrowMarker(lineColor, lineW, 'start');
+          const startKey = this.getOrCreateArrowMarker(lineColor, lineW, 'start', true);
           pathElement.setAttribute('marker-start', `url(#${startKey})`);
         } else {
           pathElement.removeAttribute('marker-start');
@@ -1144,32 +1130,41 @@ export class Renderer {
   /**
    * Calculate cubic Bezier path
    */
-  getConnectorPath(px, py, pw, ph, cx, cy, cw, ch) {
-    const parentCenterX = px + pw / 2;
-    const parentCenterY = py + ph / 2;
-    const childCenterX = cx + cw / 2;
-    const childCenterY = cy + ch / 2;
+  getConnectorPath(key, from, to, free, offsetX = 0, offsetY = 0, moveFrom = false, moveTo = false) {
+    const fromHalfW = (from.width || 100) / 2;
+    const fromHalfH = (from.height || 40) / 2;
+    const toHalfW = (to.width || 100) / 2;
+    const toHalfH = (to.height || 40) / 2;
+    const fromX = from.x + fromHalfW + (moveFrom ? offsetX : 0);
+    const fromY = from.y + fromHalfH + (moveFrom ? offsetY : 0);
+    const toX = to.x + toHalfW + (moveTo ? offsetX : 0);
+    const toY = to.y + toHalfH + (moveTo ? offsetY : 0);
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const gapX = Math.abs(dx) - fromHalfW - toHalfW;
+    const gapY = Math.abs(dy) - fromHalfH - toHalfH;
 
-    // Follow the perimeter continuously, including when one node crosses the other.
-    const vx = childCenterX - parentCenterX;
-    const vy = childCenterY - parentCenterY;
-    const parentFactor = 1 / Math.max(Math.abs(vx) / (pw / 2), Math.abs(vy) / (ph / 2), 1);
-    const childFactor = 1 / Math.max(Math.abs(vx) / (cw / 2), Math.abs(vy) / (ch / 2), 1);
-    const startX = parentCenterX + vx * parentFactor;
-    const startY = parentCenterY + vy * parentFactor;
-    const endX = childCenterX - vx * childFactor;
-    const endY = childCenterY - vy * childFactor;
-    const cp1x = (startX + endX) / 2;
-    const cp2x = cp1x;
+    // A small dead band keeps the same ports when the pointer hovers on a boundary.
+    const previous = this.connectorRoutes.get(key);
+    const horizontal = previous && Math.abs(gapX - gapY) <= 12 ? previous.horizontal : gapX >= gapY;
+    const signX = previous && Math.abs(dx) <= 12 ? previous.signX : (dx < 0 ? -1 : 1);
+    const signY = previous && Math.abs(dy) <= 12 ? previous.signY : (dy < 0 ? -1 : 1);
+    this.connectorRoutes.set(key, { horizontal, signX, signY });
 
-    // Cubic Bezier midpoint at t = 0.5
-    const midX = 0.125 * startX + 0.375 * cp1x + 0.375 * cp2x + 0.125 * endX;
-    const midY = 0.5 * startY + 0.5 * endY;
-
+    // A free link meets the visible arc of the 12px rounded corner at 45 degrees.
+    const fromInset = free ? Math.min(12, fromHalfW, fromHalfH) * (1 - Math.SQRT1_2) : 0;
+    const toInset = free ? Math.min(12, toHalfW, toHalfH) * (1 - Math.SQRT1_2) : 0;
+    const startX = fromX + (free || horizontal ? signX * (fromHalfW - fromInset) : 0);
+    const startY = fromY + (free || !horizontal ? signY * (fromHalfH - fromInset) : 0);
+    const endX = toX - (free || horizontal ? signX * (toHalfW - toInset) : 0);
+    const endY = toY - (free || !horizontal ? signY * (toHalfH - toInset) : 0);
+    const bend = Math.max(8, Math.abs(horizontal ? endX - startX : endY - startY) / 2);
+    const bendX = horizontal ? signX * bend : 0;
+    const bendY = horizontal ? 0 : signY * bend;
     return {
-      d: `M ${startX} ${startY} C ${cp1x} ${startY}, ${cp2x} ${endY}, ${endX} ${endY}`,
-      midX,
-      midY
+      d: `M ${startX} ${startY} C ${startX + bendX} ${startY + bendY}, ${endX - bendX} ${endY - bendY}, ${endX} ${endY}`,
+      midX: (startX + endX) / 2,
+      midY: (startY + endY) / 2
     };
   }
 
@@ -1226,6 +1221,8 @@ export class Renderer {
     if (this.connectorAnimFrame) {
       cancelAnimationFrame(this.connectorAnimFrame);
       this.connectorAnimFrame = null;
+      this.nodesContainer.classList.add('instant-layout');
+      this.renderConnectors(this.currentRootNode, this.currentLayoutData, this.currentConnections);
     }
 
     const layout = new Map(this.currentLayoutData.map(info => [info.id, info]));
@@ -1233,7 +1230,7 @@ export class Renderer {
     const edges = [];
     const internalLines = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     this.svg.append(internalLines);
-    const addEdge = (fromId, toId, key) => {
+    const addEdge = (fromId, toId, key, free = false) => {
       const from = layout.get(fromId);
       const to = layout.get(toId);
       const path = this.connectorElements.get(key);
@@ -1245,7 +1242,7 @@ export class Renderer {
         return;
       }
       const rect = label?.querySelector('rect');
-      edges.push({ from, to, path, hit,
+      edges.push({ key, free, from, to, path, hit,
         rect, text: label?.querySelector('text'), halfWidth: Number(rect?.getAttribute('width')) / 2 });
     };
     const visit = (node, parent, inherited) => {
@@ -1264,7 +1261,7 @@ export class Renderer {
     const roots = Array.isArray(this.currentRootNode) ? this.currentRootNode : [this.currentRootNode];
     roots.forEach(root => visit(root, null, false));
     for (const conn of this.currentConnections || []) {
-      if (moving.has(conn.fromId) || moving.has(conn.toId)) addEdge(conn.fromId, conn.toId, 'free-' + conn.id);
+      if (moving.has(conn.fromId) || moving.has(conn.toId)) addEdge(conn.fromId, conn.toId, 'free-' + conn.id, true);
     }
     this.dragGeometry = { moving, edges, internalLines };
 
@@ -1385,8 +1382,8 @@ export class Renderer {
       const moveFrom = moving.has(from.id);
       const moveTo = moving.has(to.id);
       const { d, midX, midY } = this.getConnectorPath(
-        from.x + (moveFrom ? dx : 0), from.y + (moveFrom ? dy : 0), from.width || 100, from.height || 40,
-        to.x + (moveTo ? dx : 0), to.y + (moveTo ? dy : 0), to.width || 100, to.height || 40);
+        edge.key, from, to, edge.free, dx, dy, moveFrom, moveTo
+      );
       edge.path.setAttribute('d', d);
       edge.hit?.setAttribute('d', d);
       if (edge.rect) {
@@ -1399,14 +1396,23 @@ export class Renderer {
   }
 
   finishDragGeometry(dx = 0, dy = 0) {
-    for (const { el, info } of this.dragGeometry.moving.values()) {
-      el.style.left = (info.x + dx) + 'px';
-      el.style.top = (info.y + dy) + 'px';
-      el.style.translate = '';
-      el.classList.remove('dragging', 'drag-root', 'drag-subtree');
-    }
-    const group = this.dragGeometry.internalLines;
-    group.replaceWith(...Array.from(group.children));
+    const { moving, internalLines } = this.dragGeometry;
+    const dropLayout = this.currentLayoutData.map(info => {
+      const entry = moving.get(info.id);
+      if (!entry) return info;
+      const x = info.x + dx;
+      const y = info.y + dy;
+      entry.el.style.left = x + 'px';
+      entry.el.style.top = y + 'px';
+      entry.el.style.translate = '';
+      this.lastRenderedPositions.set(info.id, { x, y, width: info.width, height: info.height });
+      return { ...info, x, y };
+    });
+    // Commit the final position before re-enabling CSS layout transitions.
+    void this.nodesContainer.offsetWidth;
+    for (const { el } of moving.values()) el.classList.remove('dragging', 'drag-root', 'drag-subtree');
+    internalLines.replaceWith(...Array.from(internalLines.children));
+    this.renderConnectors(this.currentRootNode, dropLayout, this.currentConnections);
     this.dragGeometry = null;
   }
 
@@ -1447,29 +1453,7 @@ export class Renderer {
       }
       this.nodeElements.forEach(el => el.classList.remove('drop-target'));
 
-      // If dropped onto a target, record current visual drop coordinates in lastRenderedPositions
-      // so layout transition animates connectors starting from the exact drop position!
-      if (targetId && targetId !== this.dragState.dragNodeId) {
-        const updateLastPos = (nId, curX, curY) => {
-          const el = this.nodeElements.get(nId);
-          const w = el ? (parseFloat(el.style.width) || el.offsetWidth || 100) : 100;
-          const h = el ? (parseFloat(el.style.height) || el.offsetHeight || 40) : 40;
-          this.lastRenderedPositions.set(nId, { x: curX, y: curY, width: w, height: h });
-          const n = this.findNodeInTree(this.currentRootNode, nId);
-          if (n && !n.collapsed && n.children) {
-            n.children.forEach(c => {
-              const childEl = this.nodeElements.get(c.id);
-              if (childEl) {
-                const cx = parseFloat(childEl.style.left) || 0;
-                const cy = parseFloat(childEl.style.top) || 0;
-                updateLastPos(c.id, cx, cy);
-              }
-            });
-          }
-        };
-        updateLastPos(this.dragState.dragNodeId, finalX, finalY);
-      }
-
+      this.dragState.isDragging = false;
       if (this.onNodeDragEnd) {
         this.onNodeDragEnd(
           this.dragState.dragNodeId,
@@ -1477,8 +1461,6 @@ export class Renderer {
           { canvasX: finalX, canvasY: finalY, x: clientX, y: clientY }
         );
       }
-      
-      this.dragState.isDragging = false;
     }
     this.dragState.dragNodeId = null;
   }
@@ -1771,6 +1753,7 @@ export class Renderer {
     document.removeEventListener('mouseup', this.handleMouseUp);
     this.nodeElements.clear();
     this.connectorElements.clear();
+    this.connectorRoutes.clear();
     this.nodesContainer.innerHTML = '';
     this.svg.innerHTML = '';
   }

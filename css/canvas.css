@@ -81,16 +81,6 @@
   pointer-events: auto;
 }
 
-.connector-path {
-  pointer-events: stroke;
-  fill: none;
-  stroke: var(--color-border);
-  stroke-width: 2;
-  stroke-linecap: round;
-  opacity: 0.6;
-  transition: stroke var(--transition-normal);
-}
-
 .connector-path.active {
   stroke: var(--color-primary);
   opacity: 0.8;
@@ -400,9 +390,7 @@
 /* 9. SVG Connectors & Path Customization */
 .connector-path {
   fill: none;
-  stroke: var(--color-border);
   stroke-linecap: round;
-  opacity: 0.85;
   transition: stroke 0.2s, opacity 0.2s;
   pointer-events: stroke;
   cursor: pointer;
@@ -426,14 +414,6 @@
   0% { transform: scale(1); }
   50% { transform: scale(1.05); }
   100% { transform: scale(1); }
-}
-
-.connector-path.dashed {
-  stroke-dasharray: 8, 5;
-}
-
-.connector-path.dotted {
-  stroke-dasharray: 2, 5;
 }
 
 /* Image grid: max 3 per row with tight gap */
@@ -620,8 +600,7 @@
 
 /* Free Connector Path (independent line connecting any two nodes) */
 .free-connector-path {
-  stroke: #38BDF8;
-  stroke-width: 2;
+  stroke-linecap: round;
   fill: none;
   cursor: pointer;
   transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;

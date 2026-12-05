@@ -67,9 +67,9 @@ export class MindMap {
       toId,
       lineWidth: style.lineWidth || 2,
       lineOpacity: style.lineOpacity !== undefined ? style.lineOpacity : 1.0,
-      lineDash: style.lineDash || 'solid',
+      lineDash: style.lineDash ?? 'dashed',
       lineColor: style.lineColor || null,
-      lineArrow: style.lineArrow || 'none',
+      lineArrow: style.lineArrow ?? 'end',
       lineText: style.lineText || ''
     };
     this.connections.push(connection);

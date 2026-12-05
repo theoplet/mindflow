@@ -29,7 +29,7 @@ import {
   outdentSelection
 } from './smart_editor.js';
 
-class App {
+export class App {
   constructor() {
     window.app = this;
     window.mindflowApp = this;
@@ -52,8 +52,6 @@ class App {
 
     // State
     this.currentMapId = null;
-    this.currentMapDriveId = null;
-    this.pendingDriveFolderId = null;
     this.thumbnailDirty = true;
     this.currentMapName = 'Untitled Map';
     this.clipboard = null;
@@ -287,9 +285,7 @@ class App {
           result.name = fileName;
         }
 
-        await this.applyImportedResult(result);
-        this.currentMapDriveId = fileId;
-        this.pendingDriveFolderId = null;
+        await this.applyImportedResult(result, fileId);
 
         clearDriveState();
         return true;
@@ -297,8 +293,7 @@ class App {
 
       if (driveState.action === 'create') {
         this.createNewMap();
-        this.currentMapDriveId = null;
-        this.pendingDriveFolderId = driveState.folderId || null;
+        if (driveState.folderId) this.gdrive.setMapLink(this.currentMapId, { folderId: driveState.folderId });
 
         if (this.gdrive.hasClientId() && driveState.userId) {
           this.gdrive.ensureToken(driveState.userId).catch(() => {});
@@ -373,6 +368,7 @@ class App {
       this.updateFormattingBar(nodeId);
     });
     this.mindmap.on('structureChanged', () => {
+      this.thumbnailDirty = true;
       this.renderMap();
       if (!this.isUndoRedoing && !this.isLoadingMap) {
         this.saveState();
@@ -380,9 +376,11 @@ class App {
       }
     });
     this.mindmap.on('nodeUpdated', ({ nodeId }) => {
+      this.thumbnailDirty = true;
       this.updateFormattingBar(nodeId);
     });
 
+    this.thumbnailDirty = true;
     const rootNode = this.mindmap.createDefault();
 
     $('#map-name').value = this.currentMapName;
@@ -556,9 +554,9 @@ class App {
     if (!this.currentMapId) {
       this.currentMapId = generateId();
     }
-    this.currentMapName = $('#map-name')?.value?.trim() || (this.i18n ? this.i18n.t('map.untitled') : 'Untitled Map');
     if (this.mindmap.root) {
-      this.storage.autoSave(this.currentMapId, this.mindmap.toJSON(), this.currentMapName);
+      const draftName = $('#map-name')?.value.trim() || this.currentMapName;
+      this.storage.autoSave(this.currentMapId, this.mindmap.toJSON(), draftName);
     }
   }, 1000);
 
@@ -700,16 +698,7 @@ class App {
     menu.classList.remove('hidden');
     menu.classList.add('open');
 
-    // Ensure menu stays within viewport
-    requestAnimationFrame(() => {
-      const rect = menu.getBoundingClientRect();
-      if (rect.right > window.innerWidth) {
-        menu.style.left = `${window.innerWidth - rect.width - 8}px`;
-      }
-      if (rect.bottom > window.innerHeight) {
-        menu.style.top = `${window.innerHeight - rect.height - 8}px`;
-      }
-    });
+    this.clampToViewport(menu);
   }
 
   hideContextMenu() {
@@ -1088,6 +1077,7 @@ class App {
       $('#line-context-box').classList.toggle('hidden', !this.allLinesSelected);
       this.renderMap();
       if (this.allLinesSelected) {
+        this.clampToViewport($('#line-context-box'));
         showToast('Connector Lines Selected', 'info', 2000);
       }
     });
@@ -1144,19 +1134,15 @@ class App {
 
     // Map name editing
     const mapNameInput = $('#map-name');
-    const updateAndSaveMapName = () => {
+    mapNameInput?.addEventListener('input', () => this.triggerAutoSave());
+    mapNameInput?.addEventListener('blur', () => {
       if (!this.currentMapId) return;
-      const newName = mapNameInput.value.trim() || this.i18n.t('map.untitled');
-      this.currentMapName = newName;
-      mapNameInput.value = newName;
-      this.saveCurrentMap(false);
-    };
-
-    mapNameInput?.addEventListener('input', debounce(updateAndSaveMapName, 300));
-    mapNameInput?.addEventListener('change', updateAndSaveMapName);
-    mapNameInput?.addEventListener('blur', updateAndSaveMapName);
+      const name = mapNameInput.value.trim() || this.i18n.t('map.untitled');
+      mapNameInput.value = name;
+      if (name !== this.currentMapName) this.saveCurrentMap(false, true);
+    });
     mapNameInput?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         mapNameInput.blur();
       }
@@ -1981,7 +1967,7 @@ class App {
 
   // ==================== SAVE / LOAD ====================
 
-  async saveCurrentMap(showToastMessage = true) {
+  async saveCurrentMap(showToastMessage = true, syncDrive = showToastMessage) {
     if (showToastMessage && this.editingRightNodeId) await this.applyRightEditorToNode();
     if (!this.mindmap) return;
     if (!this.currentMapId) {
@@ -1999,8 +1985,8 @@ class App {
       showToast('💾 Đã lưu thành công sơ đồ vào hệ thống!', 'success', 2500);
     }
 
-    if (this.gdrive && this.gdrive.isConnected()) {
-      this.handleGDriveSave();
+    if (syncDrive && this.gdrive.isConnected()) {
+      await this.handleGDriveSave();
     }
   }
 
@@ -2186,7 +2172,7 @@ class App {
     }
   }
 
-  async applyImportedResult(result) {
+  async applyImportedResult(result, driveFileId = null) {
     if (!result || !result.tree) {
       throw new Error('Dữ liệu sơ đồ rỗng hoặc không đúng cấu trúc.');
     }
@@ -2196,6 +2182,7 @@ class App {
     }
 
     this.currentMapId = generateId();
+    if (driveFileId) this.gdrive.setMapLink(this.currentMapId, { fileId: driveFileId });
     this.currentMapName = result.name || this.i18n.t('map.untitled');
     if ($('#map-name')) $('#map-name').value = this.currentMapName;
 
@@ -2494,6 +2481,8 @@ class App {
   }
 
   async handleGDriveSave() {
+    const mapId = this.currentMapId;
+    if (!mapId || !this.mindmap.root) return;
     if (!this.gdrive.isConnected()) {
       if (this.gdrive.hasClientId()) {
         try {
@@ -2511,69 +2500,39 @@ class App {
       }
     }
 
-    if (!this.mindmap.root) return;
-
+    if (mapId !== this.currentMapId) return;
     showToast(this.i18n.t('gdrive.saving'), 'info', 3000);
-
-    // Generate custom thumbnail & indexable text if dirty, wrapped in separate try/catch
-    let thumbnailBase64Url = null;
-    let thumbnailMimeType = null;
-    let indexableText = '';
-
     try {
-      indexableText = buildIndexableText(this.mindmap);
-    } catch (e) {
-      console.warn('Failed to build indexable text:', e);
-    }
-
-    if (this.thumbnailDirty) {
-      try {
-        const thumbBlob = await generateMapThumbnail(this);
-        if (thumbBlob) {
-          thumbnailBase64Url = await blobToBase64Url(thumbBlob);
-          thumbnailMimeType = thumbBlob.type || 'image/png';
-        }
-      } catch (thumbErr) {
-        console.warn('Thumbnail generation failed, continuing save without custom thumbnail:', thumbErr);
-      }
-    }
-
-    try {
-      const name = this.currentMapName || 'Untitled Map';
-      const treeData = {
-        version: '1.0',
-        name: name,
-        savedAt: new Date().toISOString(),
-        tree: this.mindmap.root
-      };
-
-      const saveOpts = {
-        thumbnailBase64Url,
-        thumbnailMimeType,
-        indexableText,
-        folderId: (!this.currentMapDriveId && this.pendingDriveFolderId) ? this.pendingDriveFolderId : undefined
-      };
-
-      let result;
-      if (!this.currentMapDriveId && this.pendingDriveFolderId) {
-        result = await this.gdrive.createFileInFolder(name, JSON.stringify(treeData, null, 2), this.pendingDriveFolderId, saveOpts);
-        this.pendingDriveFolderId = null;
-      } else {
-        result = await this.gdrive.saveFile(name, JSON.stringify(treeData, null, 2), this.currentMapDriveId || null, saveOpts);
-      }
-      if (result && result.id) {
-        this.currentMapDriveId = result.id;
-      }
-      this.thumbnailDirty = false;
-
-      if (result && result.hasThumbnail) {
-        showToast('Đã lưu sơ đồ lên Google Drive kèm ảnh xem trước!', 'success');
-      } else {
-        showToast('Đã lưu sơ đồ lên Google Drive (.mindflow)!', 'success');
+      // Freeze the whole map, including cross-links and images, before any asynchronous work.
+      const name = this.currentMapName || this.i18n.t('map.untitled');
+      const content = JSON.stringify({
+        version: '1.0', name, savedAt: new Date().toISOString(), tree: this.mindmap.toJSON()
+      });
+      const result = await this.gdrive.saveLinkedMap(mapId, name, content, this.driveSaveHints(mapId));
+      if (this.currentMapId === mapId) {
+        showToast(result.hasThumbnail ? 'Đã lưu sơ đồ lên Google Drive kèm ảnh xem trước!' : 'Đã lưu sơ đồ lên Google Drive (.mindflow)!', 'success');
       }
     } catch (e) {
+      if (this.currentMapId === mapId) this.thumbnailDirty = true;
       showToast(e.message || this.i18n.t('toast.error'), 'error');
     }
+  }
+
+  async driveSaveHints(mapId) {
+    const hints = { indexableText: buildIndexableText(this.mindmap) };
+    if (!this.thumbnailDirty) return hints;
+    this.thumbnailDirty = false;
+    try {
+      const thumbnail = await generateMapThumbnail(this);
+      if (thumbnail && this.currentMapId === mapId) {
+        hints.thumbnailBase64Url = await blobToBase64Url(thumbnail);
+        hints.thumbnailMimeType = thumbnail.type || 'image/png';
+      }
+    } catch (err) {
+      if (this.currentMapId === mapId) this.thumbnailDirty = true;
+      console.warn('Could not generate Drive thumbnail:', err);
+    }
+    return hints;
   }
 
   async handleGDriveOpen() {
@@ -2611,7 +2570,7 @@ class App {
             const content = await this.gdrive.loadFile(file.id);
             const tree = content.tree || content;
             this.currentMapId = generateId();
-            this.currentMapDriveId = file.id;
+            this.gdrive.setMapLink(this.currentMapId, { fileId: file.id });
             this.currentMapName = content.name || file.name.replace(/\.(mindflow|json)$/i, '');
             this.mindmap.fromJSON(tree);
             if (this.mindmap.root) {
@@ -2619,6 +2578,7 @@ class App {
             }
             this.history.init(this.mindmap.toJSON());
             $('#map-name').value = this.currentMapName;
+            this.saveCurrentMap(false);
             this.renderMap();
             setTimeout(() => this.centerView(), 100);
             this.closeAllModals();
@@ -2639,25 +2599,13 @@ class App {
   clampToViewport(element) {
     if (!element || element.classList.contains('hidden')) return;
     requestAnimationFrame(() => {
-      const rect = element.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      // Clamp right
-      if (rect.right > vw - 10) {
-        element.style.left = `${Math.max(10, vw - rect.width - 10)}px`;
-      }
-      // Clamp left
-      if (rect.left < 10) {
-        element.style.left = '10px';
-      }
-      // Clamp bottom
-      if (rect.bottom > vh - 10) {
-        element.style.top = `${Math.max(10, vh - rect.height - 10)}px`;
-      }
-      // Clamp top
-      if (rect.top < 10) {
-        element.style.top = '10px';
-      }
+      const viewport = window.visualViewport;
+      const left = (viewport?.offsetLeft || 0) + 8;
+      const top = (viewport?.offsetTop || 0) + 8;
+      const right = left + (viewport?.width || window.innerWidth) - 16;
+      const bottom = top + (viewport?.height || window.innerHeight) - 16;
+      element.style.left = Math.max(left, Math.min(element.offsetLeft, right - element.offsetWidth)) + 'px';
+      element.style.top = Math.max(top, Math.min(element.offsetTop, bottom - element.offsetHeight)) + 'px';
     });
   }
 
@@ -3110,17 +3058,18 @@ class App {
     const fontFamily = $('#right-fmt-font-family')?.value || 'Inter';
     const textAlign = contentEl.style.textAlign || 'left';
 
-    // Automatically adapt node size to user's text setup
     const updatePayload = {
       text: newText,
       fontSize: fontSize,
       fontFamily: fontFamily,
       textAlign: textAlign,
       images: [],
-      image: undefined,
-      customWidth: undefined,
-      customHeight: undefined
+      image: undefined
     };
+    if (autoFit) {
+      updatePayload.customWidth = undefined;
+      updatePayload.customHeight = undefined;
+    }
 
     // Single atomic update to node
     this.mindmap.updateNode(this.editingRightNodeId, updatePayload);
@@ -3164,13 +3113,20 @@ class App {
     const textField = $('#right-editor-content');
     const toolsToggle = $('#right-typing-tools');
     const updateTypingLayout = () => {
-      const covered = viewport && viewport.scale === 1
-        ? Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop)
-        : 0;
-      document.documentElement.style.setProperty('--editor-keyboard-inset', covered + 'px');
+      const unzoomed = viewport && Math.abs(viewport.scale - 1) < .01;
+      const visibleTop = unzoomed ? viewport.offsetTop : 0;
+      const visibleHeight = unzoomed ? viewport.height : window.innerHeight;
+      const covered = Math.max(0, document.documentElement.clientHeight - visibleHeight - visibleTop);
+      const style = document.documentElement.style;
+      style.setProperty('--editor-keyboard-inset', covered + 'px');
+      style.setProperty('--visible-top', visibleTop + 'px');
+      style.setProperty('--visible-height', visibleHeight + 'px');
+      for (const box of document.querySelectorAll('#context-menu.open, #line-context-box:not(.hidden), #node-formatting-bar:not(.hidden)')) {
+        this.clampToViewport(box);
+      }
       if (!drawer.classList.contains('open')) return;
       if (document.activeElement === textField) {
-        const compact = covered > 80 || window.matchMedia('(any-pointer: coarse), (max-height: 480px)').matches;
+        const compact = covered > 80 || visibleHeight < 480 || window.matchMedia('(pointer: coarse)').matches;
         drawer.classList.toggle('typing', compact);
         if (compact) requestAnimationFrame(revealCaret);
       }
