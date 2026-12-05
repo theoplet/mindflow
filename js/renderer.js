@@ -1212,7 +1212,7 @@ export class Renderer {
     const midY = (startY + endY) / 2;
     const spanX = endX - startX;
     const spanY = endY - startY;
-    const bend = Math.min(64, Math.min(Math.abs(spanX), Math.abs(spanY)) * 0.45) * Math.sign(spanX * spanY);
+    const bend = Math.min(32, Math.min(Math.abs(spanX), Math.abs(spanY)) * 0.22) * Math.sign(spanX * spanY);
 
     // The first and last handles sit on the center-to-center axis, so SVG's
     // automatic arrow orientation still points into the nodes.
