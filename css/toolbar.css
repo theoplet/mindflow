@@ -1002,6 +1002,11 @@
   margin: 7px 0; border-radius: 50%; cursor: pointer;
 }
 .line-swatch.active { outline: 2px solid var(--color-text); outline-offset: 3px; }
+.arrow-size-controls { min-width: 0; padding: 0; margin: 0; border: 0; }
+.arrow-size-controls legend { padding: 0; margin-bottom: 8px; font-size: .875rem; font-weight: 600; }
+.arrow-size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.arrow-size-fields label { color: var(--color-text-secondary); font-weight: 500; }
+#btn-apply-arrow-size-all { width: 100%; min-height: 40px; margin-top: 8px; }
 #btn-delete-line { width: 100%; min-height: 40px; border-radius: 9px; }
 @media (pointer: coarse) {
   .btn-group-toggle button, .line-box-close { min-height: 44px; }

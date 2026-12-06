@@ -5,6 +5,17 @@ async function activate(locator, touch) {
   else await locator.click();
 }
 
+async function activateLine(page, line, touch) {
+  const { x, y } = await line.evaluate(path => {
+    const point = path.getPointAtLength(path.getTotalLength() / 2);
+    const screen = point.matrixTransform(path.getScreenCTM());
+    return { x: screen.x, y: screen.y };
+  });
+  if (touch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect(line).toHaveClass(/\bselected-connector\b/);
+}
+
 async function openRootEditor(page, touch) {
   const root = page.locator('.root-node .node-text');
   if (touch) {
@@ -70,22 +81,12 @@ test('the line and both arrows keep the saved color when reselected', async ({ p
   const branch = page.locator('path.connector-path').last();
   const free = page.locator('path.free-connector-path');
   for (const line of [free, branch]) {
-    const selectLine = async () => {
-      const { x, y } = await line.evaluate(path => {
-        const point = path.getPointAtLength(path.getTotalLength() / 2);
-        const screen = point.matrixTransform(path.getScreenCTM());
-        return { x: screen.x, y: screen.y };
-      });
-      if (hasTouch) await page.touchscreen.tap(x, y);
-      else await page.mouse.click(x, y);
-      await expect(line).toHaveClass(/\bselected-connector\b/);
-    };
-    await selectLine();
+    await activateLine(page, line, hasTouch);
     await activate(red, hasTouch);
     await activate(box.locator('[data-arrow="both"]'), hasTouch);
     await activate(box.locator('#line-box-close'), hasTouch);
     await expect(line).not.toHaveClass(/\bselected-connector\b/);
-    await selectLine();
+    await activateLine(page, line, hasTouch);
     await expect(red).toHaveClass(/\bactive\b/);
     await expect(line).toHaveCSS('stroke', 'rgb(239, 68, 68)');
     for (const direction of ['start', 'end']) {
@@ -97,6 +98,53 @@ test('the line and both arrows keep the saved color when reselected', async ({ p
     }
     await activate(box.locator('#line-box-close'), hasTouch);
   }
+});
+
+test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const [a, b, c] = mindmap.root.children;
+    mindmap.updateNode(c.id, { lineText: 'Nhãn Đường Nối', lineArrow: 'both', lineColor: '#F59E0B' });
+    mindmap.addConnection(a.id, b.id, { lineArrow: 'both', lineWidth: 8 });
+  });
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const branch = page.locator('path.connector-path').last();
+  const free = page.locator('path.free-connector-path');
+  const label = page.locator('.connector-label-group');
+  await expect(label.locator('text')).toHaveText('Nhãn Đường Nối');
+  await expect(label.locator('rect')).toHaveCSS('stroke', 'rgb(245, 158, 11)');
+  const bounds = await label.evaluate(group => {
+    const [badge, caption] = [...group.children].map(el => el.getBBox());
+    return { centerDifference: Math.abs(badge.y + badge.height / 2 - (caption.y + caption.height / 2)),
+      padding: badge.width - caption.width };
+  });
+  expect(bounds.centerDifference).toBeLessThan(2);
+  expect(bounds.padding).toBeGreaterThan(12);
+
+  const expectArrowSize = async (line, length, width) => {
+    await expect.poll(() => line.evaluate(path => ['marker-start', 'marker-end'].map(attr => {
+      const id = path.getAttribute(attr)?.slice(5, -1);
+      const marker = path.ownerDocument.getElementById(id);
+      return marker && [Number(marker.getAttribute('markerWidth')), Number(marker.getAttribute('markerHeight'))];
+    }))).toEqual([[length, width], [length, width]]);
+  };
+  await expectArrowSize(branch, 14, 10);
+  await expectArrowSize(free, 14, 10);
+  await activateLine(page, branch, hasTouch);
+  const length = page.locator('#line-arrow-length');
+  const width = page.locator('#line-arrow-width');
+  await length.fill('24');
+  await width.fill('16');
+  await width.press('Tab');
+  await expectArrowSize(branch, 24, 16);
+  await expectArrowSize(free, 14, 10);
+  await activate(page.locator('#btn-apply-arrow-size-all'), hasTouch);
+  await expectArrowSize(free, 24, 16);
+  await activate(page.locator('#line-box-close'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expectArrowSize(branch, 24, 16);
+  await expectArrowSize(free, 24, 16);
 });
 
 test('Save during image paste preserves the insertion point after reload', async ({ page, hasTouch }) => {

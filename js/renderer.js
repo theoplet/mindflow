@@ -2,6 +2,7 @@ import { $, createElement, createBezierEasing } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
 import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
 import { addImageResizeHandle } from './image_resize.js';
+import { resolveArrowSize } from './mindmap.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
 const NODE_CORNER_RADIUS = 12;
@@ -31,6 +32,7 @@ export class Renderer {
     this.nodeElements = new Map();
     this.renderedNodeText = new WeakMap();
     this.connectorElements = new Map();
+    this.arrowMarkerCache = new Map();
     
     // Callbacks
     this.onNodeClick = null;
@@ -810,23 +812,10 @@ export class Renderer {
     return imgWrapper;
   }
 
-  /**
-   * Tạo (hoặc tái sử dụng) marker mũi tên với màu + kích thước cố định,
-   * không phụ thuộc stroke-width của line để tránh mũi tên bị phóng to
-   * bất thường trên line dày.
-   */
-  getOrCreateArrowMarker(color, lineWidth, direction, free = false) {
-    if (!this.arrowMarkerCache) this.arrowMarkerCache = new Map();
-
-    // Kích thước mũi tên: có scale nhẹ theo độ dày line nhưng luôn được
-    // clamp trong khoảng hợp lý để không bao giờ quá to hoặc quá nhỏ.
-    const size = free ? Math.min(24, 14 + Number(lineWidth)) : Math.max(9, Math.min(18, 8 + lineWidth * 1.2));
-    const safeColor = (color || '#94A3B8').replace(/[^a-zA-Z0-9-]/g, '');
-    const key = `${direction}-${safeColor}-${Math.round(size)}`;
-
-    if (this.arrowMarkerCache.has(key)) {
-      return key;
-    }
+  getOrCreateArrowMarker(color, { arrowLength, arrowWidth }) {
+    const key = JSON.stringify([color, arrowLength, arrowWidth]);
+    const cached = this.arrowMarkerCache.get(key);
+    if (cached) return cached;
 
     let defs = this.svg.querySelector('defs');
     if (!defs) {
@@ -834,26 +823,71 @@ export class Renderer {
       this.svg.insertBefore(defs, this.svg.firstChild);
     }
 
+    const id = `connector-arrow-${this.arrowMarkerCache.size}`;
     const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
-    marker.setAttribute('id', key);
-    marker.setAttribute('viewBox', '0 0 10 10');
-    marker.setAttribute('markerWidth', size);
-    marker.setAttribute('markerHeight', size);
+    marker.setAttribute('id', id);
+    marker.setAttribute('viewBox', `0 0 ${arrowLength} ${arrowWidth}`);
+    marker.setAttribute('markerWidth', arrowLength);
+    marker.setAttribute('markerHeight', arrowWidth);
     marker.setAttribute('markerUnits', 'userSpaceOnUse');
-    marker.setAttribute('orient', 'auto');
-    marker.setAttribute('refX', direction === 'end' ? '10' : '0');
-    marker.setAttribute('refY', '5');
+    marker.setAttribute('orient', 'auto-start-reverse');
+    marker.setAttribute('refX', arrowLength);
+    marker.setAttribute('refY', arrowWidth / 2);
 
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute(
-      'd',
-      direction === 'end' ? 'M 0 1.2 L 10 5 L 0 8.8 z' : 'M 10 1.2 L 0 5 L 10 8.8 z'
-    );
-    path.setAttribute('fill', color || '#94A3B8');
+    path.setAttribute('d', `M 0 0 L ${arrowLength} ${arrowWidth / 2} L 0 ${arrowWidth} Z`);
+    path.setAttribute('fill', color);
     marker.appendChild(path);
     defs.appendChild(marker);
-    this.arrowMarkerCache.set(key, true);
-    return key;
+    this.arrowMarkerCache.set(key, id);
+    return id;
+  }
+
+  renderConnectorArrows(path, direction, color, style) {
+    const start = direction === 'start' || direction === 'both';
+    const end = direction === 'end' || direction === 'both' || direction === true;
+    const marker = start || end
+      ? `url(#${this.getOrCreateArrowMarker(color, resolveArrowSize(style, this.globalLineStyle))})`
+      : '';
+    if (start) path.setAttribute('marker-start', marker);
+    else path.removeAttribute('marker-start');
+    if (end) path.setAttribute('marker-end', marker);
+    else path.removeAttribute('marker-end');
+  }
+
+  renderConnectorLabel(pathId, activePaths, value, color, { midX, midY }, onClick) {
+    const id = `${pathId}-label`;
+    const text = String(value ?? '').trim();
+    if (!text) return;
+    activePaths.add(id);
+    let label = this.connectorElements.get(id);
+    if (!label) {
+      const namespace = 'http://www.w3.org/2000/svg';
+      label = document.createElementNS(namespace, 'g');
+      label.setAttribute('class', 'connector-label-group');
+      const badge = document.createElementNS(namespace, 'rect');
+      badge.setAttribute('class', 'connector-label-bg');
+      badge.setAttribute('y', '-11');
+      badge.setAttribute('height', '22');
+      const caption = document.createElementNS(namespace, 'text');
+      caption.setAttribute('class', 'connector-label-text');
+      label.append(badge, caption);
+      label.addEventListener('click', event => {
+        event.stopPropagation();
+        onClick(event);
+      });
+      this.connectorElements.set(id, label);
+      this.svg.append(label);
+    }
+    const [badge, caption] = label.children;
+    if (caption.textContent !== text) {
+      caption.textContent = text;
+      const width = Math.max(34, Math.ceil(caption.getComputedTextLength()) + 16);
+      badge.setAttribute('x', -width / 2);
+      badge.setAttribute('width', width);
+    }
+    badge.setAttribute('stroke', color);
+    label.setAttribute('transform', `translate(${midX} ${midY})`);
   }
 
   /**
@@ -884,8 +918,6 @@ export class Renderer {
         
         const connectorInfo = this.getConnectorPath(parentInfo, childInfo);
         const pathData = connectorInfo.d;
-        const midX = connectorInfo.midX;
-        const midY = connectorInfo.midY;
 
         let pathElement = this.connectorElements.get(pathId);
         let hitPath = this.connectorElements.get(hitPathId);
@@ -945,77 +977,10 @@ export class Renderer {
         const isSelected = this.allLinesSelected || this.selectedLineChildId === child.id;
         pathElement.setAttribute('class', `connector-path ${lineD}${isSelected ? ' selected-connector' : ''}`);
 
-        const arrowDir = child.lineArrow || gStyle.arrow || 'none';
-        if (arrowDir === 'none') {
-          pathElement.removeAttribute('marker-end');
-          pathElement.removeAttribute('marker-start');
-        } else {
-          if (arrowDir === 'end' || arrowDir === true || arrowDir === 'both') {
-            const endKey = this.getOrCreateArrowMarker(lineColor, lineW, 'end');
-            pathElement.setAttribute('marker-end', `url(#${endKey})`);
-          } else {
-            pathElement.removeAttribute('marker-end');
-          }
-          if (arrowDir === 'start' || arrowDir === 'both') {
-            const startKey = this.getOrCreateArrowMarker(lineColor, lineW, 'start');
-            pathElement.setAttribute('marker-start', `url(#${startKey})`);
-          } else {
-            pathElement.removeAttribute('marker-start');
-          }
-        }
-
-        // Render Line Text Label if present
-        const labelGroupId = `${pathId}-label`;
-        activePaths.add(labelGroupId);
-        let labelGroup = this.connectorElements.get(labelGroupId);
-
-        if (child.lineText && String(child.lineText).trim()) {
-          const textVal = String(child.lineText).trim();
-          if (!labelGroup) {
-            labelGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-            labelGroup.setAttribute('class', 'connector-label-group');
-
-            const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            bgRect.setAttribute('class', 'connector-label-bg');
-
-            const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-            textEl.setAttribute('class', 'connector-label-text');
-
-            labelGroup.appendChild(bgRect);
-            labelGroup.appendChild(textEl);
-
-            labelGroup.addEventListener('click', (e) => {
-              e.stopPropagation();
-              if (this.onLineClick) {
-                this.onLineClick(node.id, child.id, pathElement, e);
-              }
-            });
-
-            this.svg.appendChild(labelGroup);
-            this.connectorElements.set(labelGroupId, labelGroup);
-          }
-
-          const bgRect = labelGroup.querySelector('.connector-label-bg');
-          const textEl = labelGroup.querySelector('.connector-label-text');
-
-          textEl.textContent = textVal;
-          textEl.setAttribute('x', `${midX}`);
-          textEl.setAttribute('y', `${midY + 4}`);
-
-          const textWidth = Math.max(34, textVal.length * 7.5 + 16);
-          const textHeight = 22;
-
-          bgRect.setAttribute('x', `${midX - textWidth / 2}`);
-          bgRect.setAttribute('y', `${midY - textHeight / 2}`);
-          bgRect.setAttribute('width', `${textWidth}`);
-          bgRect.setAttribute('height', `${textHeight}`);
-          bgRect.setAttribute('stroke', lineColor);
-          labelGroup.style.display = 'block';
-        } else {
-          if (labelGroup) {
-            labelGroup.style.display = 'none';
-          }
-        }
+        this.renderConnectorArrows(pathElement, child.lineArrow || gStyle.arrow, lineColor, child);
+        this.renderConnectorLabel(pathId, activePaths, child.lineText, lineColor, connectorInfo, event => {
+          this.onLineClick?.(node.id, child.id, pathElement, event);
+        });
 
         traverse(child);
       });
@@ -1056,8 +1021,6 @@ export class Renderer {
 
       const connectorInfo = this.getConnectorPath(fromInfo, toInfo);
       const pathData = connectorInfo.d;
-      const midX = connectorInfo.midX;
-      const midY = connectorInfo.midY;
 
       let pathElement = this.connectorElements.get(pathId);
       let hitPath = this.connectorElements.get(hitPathId);
@@ -1112,77 +1075,10 @@ export class Renderer {
       const isSelected = this.selectedConnectionId === conn.id;
       pathElement.setAttribute('class', `free-connector-path ${lineD} ${isSelected ? 'selected-connector' : ''}`);
 
-      const arrowDir = conn.lineArrow || 'none';
-      if (arrowDir === 'none') {
-        pathElement.removeAttribute('marker-end');
-        pathElement.removeAttribute('marker-start');
-      } else {
-        if (arrowDir === 'end' || arrowDir === true || arrowDir === 'both') {
-          const endKey = this.getOrCreateArrowMarker(lineColor, lineW, 'end', true);
-          pathElement.setAttribute('marker-end', `url(#${endKey})`);
-        } else {
-          pathElement.removeAttribute('marker-end');
-        }
-        if (arrowDir === 'start' || arrowDir === 'both') {
-          const startKey = this.getOrCreateArrowMarker(lineColor, lineW, 'start', true);
-          pathElement.setAttribute('marker-start', `url(#${startKey})`);
-        } else {
-          pathElement.removeAttribute('marker-start');
-        }
-      }
-
-      // Line Text Label
-      const labelGroupId = `${pathId}-label`;
-      activePaths.add(labelGroupId);
-      let labelGroup = this.connectorElements.get(labelGroupId);
-
-      if (conn.lineText && String(conn.lineText).trim()) {
-        const textVal = String(conn.lineText).trim();
-        if (!labelGroup) {
-          labelGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-          labelGroup.setAttribute('class', 'connector-label-group');
-
-          const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          bgRect.setAttribute('class', 'connector-label-bg');
-
-          const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-          textEl.setAttribute('class', 'connector-label-text');
-
-          labelGroup.appendChild(bgRect);
-          labelGroup.appendChild(textEl);
-
-          labelGroup.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (this.onFreeLineClick) {
-              this.onFreeLineClick(conn.id, pathElement, e);
-            }
-          });
-
-          this.svg.appendChild(labelGroup);
-          this.connectorElements.set(labelGroupId, labelGroup);
-        }
-
-        const bgRect = labelGroup.querySelector('.connector-label-bg');
-        const textEl = labelGroup.querySelector('.connector-label-text');
-
-        textEl.textContent = textVal;
-        textEl.setAttribute('x', `${midX}`);
-        textEl.setAttribute('y', `${midY + 4}`);
-
-        const textWidth = Math.max(34, textVal.length * 7.5 + 16);
-        const textHeight = 22;
-
-        bgRect.setAttribute('x', `${midX - textWidth / 2}`);
-        bgRect.setAttribute('y', `${midY - textHeight / 2}`);
-        bgRect.setAttribute('width', `${textWidth}`);
-        bgRect.setAttribute('height', `${textHeight}`);
-        bgRect.setAttribute('stroke', lineColor);
-        labelGroup.style.display = 'block';
-      } else {
-        if (labelGroup) {
-          labelGroup.style.display = 'none';
-        }
-      }
+      this.renderConnectorArrows(pathElement, conn.lineArrow, lineColor, conn);
+      this.renderConnectorLabel(pathId, activePaths, conn.lineText, lineColor, connectorInfo, event => {
+        this.onFreeLineClick?.(conn.id, pathElement, event);
+      });
     });
   }
 
@@ -1304,9 +1200,7 @@ export class Renderer {
         for (const element of [path, hit, label]) if (element) internalLines.append(element);
         return;
       }
-      const rect = label?.querySelector('rect');
-      edges.push({ from, to, path, hit,
-        rect, text: label?.querySelector('text'), halfWidth: Number(rect?.getAttribute('width')) / 2 });
+      edges.push({ from, to, path, hit, label });
     };
     const visit = (node, parent, inherited) => {
       if (!node || !layout.has(node.id)) return;
@@ -1449,12 +1343,7 @@ export class Renderer {
       );
       edge.path.setAttribute('d', d);
       edge.hit?.setAttribute('d', d);
-      if (edge.rect) {
-        edge.rect.setAttribute('x', midX - edge.halfWidth);
-        edge.rect.setAttribute('y', midY - 11);
-        edge.text.setAttribute('x', midX);
-        edge.text.setAttribute('y', midY + 4);
-      }
+      edge.label?.setAttribute('transform', `translate(${midX} ${midY})`);
     }
   }
 
@@ -1817,6 +1706,7 @@ export class Renderer {
     document.removeEventListener('mouseup', this.handleMouseUp);
     this.nodeElements.clear();
     this.connectorElements.clear();
+    this.arrowMarkerCache.clear();
     this.nodesContainer.innerHTML = '';
     this.svg.innerHTML = '';
   }

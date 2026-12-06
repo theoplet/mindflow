@@ -118,13 +118,16 @@ function cloneConnectorLayer(svg, x, y, width, height, pixelWidth = width, pixel
   layer.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
   layer.setAttribute('width', pixelWidth);
   layer.setAttribute('height', pixelHeight);
-  layer.style.setProperty('--color-border', getComputedStyle(svg).getPropertyValue('--color-border'));
+  const canvasStyle = getComputedStyle(svg);
+  for (const property of ['--color-border', '--color-surface', '--color-text', '--font-family']) {
+    layer.style.setProperty(property, canvasStyle.getPropertyValue(property));
+  }
   layer.querySelectorAll('.connector-hit-area, .free-connector-hit-area').forEach(el => el.remove());
   const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
   style.textContent = `
     .connector-path, .free-connector-path { fill: none; stroke-linecap: round; }
-    .connector-label-bg { fill: #0f172a; stroke-width: 1.2; rx: 5px; ry: 5px; }
-    .connector-label-text { fill: #f8fafc; font: 600 11px sans-serif; text-anchor: middle; dominant-baseline: central; }
+    .connector-label-bg { fill: var(--color-surface); stroke-width: 1.2px; rx: 5px; ry: 5px; }
+    .connector-label-text { fill: var(--color-text); font: 600 11px var(--font-family); text-anchor: middle; dominant-baseline: central; }
   `;
   layer.prepend(style);
   return layer;

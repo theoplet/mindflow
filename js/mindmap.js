@@ -1,5 +1,22 @@
-import { generateId, deepClone } from './utils.js';
+import { clamp, generateId, deepClone } from './utils.js';
 import { normalizeBackground } from './background.js';
+
+export const ARROW_DIMENSIONS = {
+  arrowLength: { min: 6, max: 40, defaultValue: 14 },
+  arrowWidth: { min: 4, max: 32, defaultValue: 10 }
+};
+
+function normalizeArrowDimension(value, { min, max, defaultValue }) {
+  const number = value === '' ? NaN : Number(value ?? NaN);
+  return Number.isFinite(number) ? clamp(Math.round(number), min, max) : defaultValue;
+}
+
+export function resolveArrowSize(style, fallback) {
+  return {
+    arrowLength: normalizeArrowDimension(style?.arrowLength ?? fallback?.arrowLength, ARROW_DIMENSIONS.arrowLength),
+    arrowWidth: normalizeArrowDimension(style?.arrowWidth ?? fallback?.arrowWidth, ARROW_DIMENSIONS.arrowWidth)
+  };
+}
 
 export function getVisibleChildren(node) {
   return !node || node.collapsed ? [] : (node.children || []).filter(child => !child.hidden);
@@ -78,6 +95,9 @@ export class MindMap {
       lineArrow: style.lineArrow ?? 'end',
       lineText: style.lineText || ''
     };
+    if (style.arrowLength != null || style.arrowWidth != null) {
+      Object.assign(connection, resolveArrowSize(style, this.globalLineStyle));
+    }
     this.connections.push(connection);
     this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
     return connection;
@@ -107,6 +127,7 @@ export class MindMap {
 
   createDefault() {
     this.roots = [];
+    Object.assign(this.globalLineStyle, resolveArrowSize());
     const root = this.createNode('Central Topic', null, '🧠');
     this.roots.push(root);
     this.nodeMap.set(root.id, root);
@@ -608,7 +629,7 @@ export class MindMap {
 
       if (Array.isArray(data.roots)) {
         this.roots = data.roots.map(normalizeNode).filter(Boolean);
-        if (data.globalLineStyle) this.globalLineStyle = data.globalLineStyle;
+        if (data.globalLineStyle) this.globalLineStyle = { ...data.globalLineStyle };
         if (typeof data.smartAutoLayout === 'boolean') this.smartAutoLayout = data.smartAutoLayout;
       } else if (Array.isArray(data)) {
         this.roots = data.map(normalizeNode).filter(Boolean);
@@ -623,6 +644,7 @@ export class MindMap {
         return false;
       }
 
+      Object.assign(this.globalLineStyle, resolveArrowSize(data.globalLineStyle));
       this.background = normalizeBackground(data.background);
 
       if (this.roots.length === 0) {
@@ -743,6 +765,14 @@ export class MindMap {
   setGlobalLineStyle(style = {}) {
     this.globalLineStyle = { ...this.globalLineStyle, ...style };
     this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  setAllArrowSizes(size) {
+    for (const line of [...this.getAllNodes(), ...this.connections]) {
+      delete line.arrowLength;
+      delete line.arrowWidth;
+    }
+    this.setGlobalLineStyle(resolveArrowSize(size));
   }
 
   _rebuildNodeMap() {

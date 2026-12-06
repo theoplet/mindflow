@@ -5,7 +5,7 @@
  */
 
 import { $, showToast, generateId, debounce, deepClone, compressImageFile } from './utils.js';
-import { MindMap } from './mindmap.js';
+import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
@@ -717,6 +717,12 @@ export class App {
 
   // ==================== LINE CONTEXT MENU ====================
 
+  showArrowSize(style) {
+    const size = resolveArrowSize(style, this.mindmap.globalLineStyle);
+    $('#line-arrow-length').value = size.arrowLength;
+    $('#line-arrow-width').value = size.arrowWidth;
+  }
+
   handleLineClick(parentId, childId, e) {
     this.selectedLineChildId = childId;
     this.allLinesSelected = false;
@@ -726,6 +732,7 @@ export class App {
     if (!box) return;
 
     const childNode = this.mindmap.findNode(childId);
+    this.showArrowSize(childNode);
     if (childNode) {
       const width = childNode.lineWidth || 2;
       box.querySelectorAll('.line-val-btn[data-width]').forEach(b => {
@@ -778,6 +785,7 @@ export class App {
     if (!box) return;
 
     const conn = (this.mindmap.connections || []).find(c => c.id === connectionId);
+    this.showArrowSize(conn);
     if (conn) {
       const width = conn.lineWidth || 2;
       box.querySelectorAll('.line-val-btn[data-width]').forEach(b => {
@@ -1132,6 +1140,7 @@ export class App {
       $('#line-context-box').classList.toggle('hidden', !this.allLinesSelected);
       this.renderMap();
       if (this.allLinesSelected) {
+        this.showArrowSize();
         this.clampToViewport($('#line-context-box'));
         showToast('Connector Lines Selected', 'info', 2000);
       }
@@ -1715,6 +1724,36 @@ export class App {
         }
         this.renderMap();
       });
+    });
+
+    const arrowInputs = box.querySelectorAll('[data-arrow-dimension]');
+    const readArrowSize = () => {
+      const selected = this.selectedConnectionId
+        ? this.mindmap.connections.find(conn => conn.id === this.selectedConnectionId)
+        : this.mindmap.findNode(this.selectedLineChildId);
+      const current = resolveArrowSize(selected, this.mindmap.globalLineStyle);
+      const values = {};
+      for (const input of arrowInputs) {
+        if (Number.isFinite(input.valueAsNumber)) values[input.dataset.arrowDimension] = input.valueAsNumber;
+      }
+      return resolveArrowSize(values, current);
+    };
+    for (const input of arrowInputs) {
+      const { min, max } = ARROW_DIMENSIONS[input.dataset.arrowDimension];
+      input.min = min;
+      input.max = max;
+      input.addEventListener('change', () => {
+        const size = readArrowSize();
+        if (this.selectedConnectionId) this.mindmap.updateConnection(this.selectedConnectionId, size);
+        else if (this.selectedLineChildId) this.mindmap.updateNode(this.selectedLineChildId, size);
+        else if (this.allLinesSelected) this.mindmap.setAllArrowSizes(size);
+        this.showArrowSize(size);
+      });
+    }
+    $('#btn-apply-arrow-size-all').addEventListener('click', () => {
+      this.mindmap.setAllArrowSizes(readArrowSize());
+      this.showArrowSize();
+      showToast('Đã áp dụng kích thước cho tất cả mũi tên', 'success', 2000);
     });
 
     // Line Text / Label input

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 
 const source = new URL(existsSync(new URL('../js', import.meta.url)) ? '../js/' : '../dist/js/', import.meta.url);
 const { Renderer } = await import(new URL('renderer.js', source));
-const { MindMap } = await import(new URL('mindmap.js', source));
+const { MindMap, resolveArrowSize } = await import(new URL('mindmap.js', source));
 
 function renderer() {
   return Object.create(Renderer.prototype);
@@ -33,6 +33,25 @@ test('new free links default to dashed and forward; saved styles survive a round
   assert.ok(restored.fromJSON(map.toJSON()));
   assert.deepEqual(restored.connections, [fresh, old]);
   assert.deepEqual([old.lineDash, old.lineArrow], ['solid', 'none']);
+});
+
+test('applying a size to all arrows replaces overrides and survives reload', () => {
+  const map = new MindMap();
+  map.createDefault();
+  const [a, b, c] = map.getAllNodes();
+  map.updateNode(b.id, { lineArrow: 'both', arrowLength: 18, arrowWidth: 11 });
+  const link = map.addConnection(b.id, c.id, { lineArrow: 'start', arrowLength: 20, arrowWidth: 12 });
+  const size = { arrowLength: 26, arrowWidth: 16 };
+  map.setAllArrowSizes(size);
+  const restored = new MindMap();
+  assert.ok(restored.fromJSON(map.toJSON()));
+  assert.deepEqual(resolveArrowSize(restored.findNode(b.id), restored.globalLineStyle), size);
+  assert.deepEqual(resolveArrowSize(restored.connections[0], restored.globalLineStyle), size);
+  assert.deepEqual(resolveArrowSize(restored.addConnection(a.id, c.id), restored.globalLineStyle), size);
+  assert.equal(restored.findNode(b.id).lineArrow, 'both');
+  assert.equal(restored.connections[0].lineArrow, link.lineArrow);
+  restored.createDefault();
+  assert.deepEqual(resolveArrowSize(null, restored.globalLineStyle), resolveArrowSize());
 });
 
 test('nodes aligned horizontally or vertically meet their facing edges in each direction', () => {
@@ -87,7 +106,7 @@ test('dragged branches, free links, hit targets and labels match a render at the
   const attributes = () => new class extends Map { setAttribute(k, v) { this.set(k, v); } }();
   const edges = [from, { ...from, x: -180, y: -80 }].map(source => ({
     from: source, to, path: attributes(), hit: attributes(),
-    text: attributes(), rect: attributes(), halfWidth: 20
+    label: attributes()
   }));
   const node = { style: {} };
   r.dragGeometry = { moving: new Map([[to.id, { el: node }]]), edges, internalLines: attributes() };
@@ -97,8 +116,7 @@ test('dragged branches, free links, hit targets and labels match a render at the
       const expected = r.getConnectorPath(edge.from, { ...to, x: to.x+dx, y: to.y+dy });
       assert.equal(edge.path.get('d'), expected.d);
       assert.equal(edge.hit.get('d'), expected.d);
-      assert.equal(edge.text.get('x'), expected.midX);
-      assert.equal(edge.rect.get('y'), expected.midY - 11);
+      assert.equal(edge.label.get('transform'), `translate(${expected.midX} ${expected.midY})`);
     }
     assert.equal(node.style.translate, dx + 'px ' + dy + 'px');
   }

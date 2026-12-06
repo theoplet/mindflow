@@ -360,8 +360,7 @@
 .collapse-toggle {
   position: absolute;
   right: -24px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: -10px;
   width: 20px;
   height: 20px;
   border-radius: var(--radius-full);
@@ -386,7 +385,7 @@
   background-color: var(--color-primary);
   color: #FFFFFF;
   border-color: var(--color-primary);
-  transform: translateY(-50%) scale(1.25);
+  transform: scale(1.25);
 }
 
 .hide-node-toggle,
@@ -645,27 +644,24 @@
 }
 
 .connector-label-bg {
-  fill: #0F172A;
-  stroke: var(--color-primary);
+  fill: var(--color-surface);
   stroke-width: 1.2px;
   rx: 5px;
   ry: 5px;
-  transition: fill var(--transition-fast), stroke var(--transition-fast);
+  transition: fill var(--transition-fast);
 }
 
 .connector-label-text {
   font-family: var(--font-family);
   font-size: 11px;
   font-weight: 600;
-  fill: #F8FAFC;
+  fill: var(--color-text);
   text-anchor: middle;
   dominant-baseline: central;
 }
 
 .connector-label-group:hover .connector-label-bg {
-  fill: #1E293B;
-  stroke: #A855F7;
-  filter: drop-shadow(0 2px 4px rgba(168, 85, 247, 0.4));
+  fill: var(--color-surface-hover);
 }
 
 /* Image resize handle at bottom-right corner of node images */
