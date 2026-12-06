@@ -1078,9 +1078,9 @@ export class Renderer {
     const dy = toY - fromY;
     const gapX = Math.abs(dx) - fromHalfW - toHalfW;
     const gapY = Math.abs(dy) - fromHalfH - toHalfH;
-    // Side-by-side nodes connect horizontally. Stacked nodes use top/bottom
-    // ports. In either case the tip lands at the exact midpoint of the edge.
-    const horizontal = gapX > 0;
+    // Steep links use the upper/lower edges when there is room. Entering a
+    // side edge at a grazing angle would hide part of the arrow behind the node.
+    const horizontal = gapX > 0 && (gapY <= 0 || Math.abs(dy) <= gapX * 3);
     const gap = horizontal ? gapX : gapY;
     if (gap <= 0) {
       const midX = (fromX + toX) / 2;
@@ -1094,8 +1094,15 @@ export class Renderer {
     const startY = fromY + signY * fromHalfH;
     const endX = toX - signX * toHalfW;
     const endY = toY - signY * toHalfH;
-    const handleX = signX * gap / 2;
-    const handleY = signY * gap / 2;
+    const spanX = endX - startX;
+    const spanY = endY - startY;
+    const crossGap = Math.abs(horizontal ? spanY : spanX);
+    const crossShare = crossGap / (gap + crossGap);
+    // Let the endpoint tangents follow the connector's run on steep links.
+    // On mostly aligned branches, keep the familiar soft turn at the edge.
+    const crossHandle = crossShare * crossShare / 2;
+    const handleX = spanX * (horizontal ? 0.5 : crossHandle);
+    const handleY = spanY * (horizontal ? crossHandle : 0.5);
     return {
       d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
       midX: (startX + endX) / 2,

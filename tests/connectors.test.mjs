@@ -75,16 +75,34 @@ test('diagonally offset nodes still use side midpoints when columns are close', 
   }
 });
 
-test('a mind map branch is one smooth cubic with arrow tangents at the node side midpoints', () => {
+test('a mind map branch keeps its edge midpoints and curves gently out of the nodes', () => {
   const r = renderer();
   const route = r.getConnectorPath(from, to);
   assert.match(route.d, /^M [^CS]+ C [^CS]+$/);
-  assert.deepEqual(pathCoordinates(route), [100, 20, 150, 20, 150, 55, 200, 55]);
+  const [startX, startY, firstX, firstY, lastX, lastY, endX, endY] = pathCoordinates(route);
+  assert.deepEqual([startX, startY, endX, endY], [100, 20, 200, 55]);
+  assert.equal(firstX, lastX);
+  assert.ok(firstY > startY && firstY - startY < 5);
+  assert.ok(lastY < endY && endY - lastY < 5);
   assert.deepEqual([route.midX, route.midY], [150, 37.5]);
-  assert.deepEqual(pathCoordinates(r.getConnectorPath(to, from)), [200, 55, 150, 55, 150, 20, 100, 20]);
+  assert.deepEqual(pathCoordinates(r.getConnectorPath(to, from)), [endX, endY, lastX, lastY, firstX, firstY, startX, startY]);
 });
 
-test('moving a node across the same column keeps the arrows aimed at both centers', () => {
+test('arrows on a steep connector follow the visible line at both ends', () => {
+  const r = renderer();
+  for (const [x, y] of [[130, 270], [-90, 270], [130, -270], [-90, -270]]) {
+    const route = r.getConnectorPath(from, { ...to, x, y });
+    const [startX, startY, firstX, firstY, lastX, lastY, endX, endY] = pathCoordinates(route);
+    const verticalEdge = y > 0 ? [40, y] : [0, y + to.height];
+    assert.deepEqual([startY, endY], verticalEdge);
+    assert.ok(Math.abs(firstY - startY) > 3 * Math.abs(firstX - startX));
+    assert.ok(Math.abs(endY - lastY) > 3 * Math.abs(endX - lastX));
+    assert.ok((firstX - startX) * (endX - startX) > 0);
+    assert.ok((endX - lastX) * (endX - startX) > 0);
+  }
+});
+
+test('moving a node across the same column keeps the endpoints on the facing edges', () => {
   const r = renderer();
   for (const offset of [-5, 3, -2, 8]) {
     const [startX, startY, endX, endY] = endpoints(r.getConnectorPath(from, { ...from, x: offset, y: 200 }));
