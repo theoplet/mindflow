@@ -5,6 +5,22 @@ import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
+const NODE_CORNER_RADIUS = 12;
+
+function distanceToNodeOutline(halfWidth, halfHeight, unitX, unitY) {
+  const x = Math.abs(unitX);
+  const y = Math.abs(unitY);
+  const wallDistance = 1 / Math.max(x / halfWidth, y / halfHeight);
+  const radius = Math.min(NODE_CORNER_RADIUS, halfWidth, halfHeight);
+  const cornerX = halfWidth - radius;
+  const cornerY = halfHeight - radius;
+  if (x * wallDistance <= cornerX || y * wallDistance <= cornerY) return wallDistance;
+
+  // The ray reaches a rounded corner. Use its intersection with the corner arc.
+  const projection = x * cornerX + y * cornerY;
+  const perpendicular = x * cornerY - y * cornerX;
+  return projection + Math.sqrt(Math.max(0, radius * radius - perpendicular * perpendicular));
+}
 
 export class Renderer {
   constructor(canvasElement, svgElement, i18n) {
@@ -1076,33 +1092,33 @@ export class Renderer {
     const toY = to.y + toHalfH + (moveTo ? offsetY : 0);
     const dx = toX - fromX;
     const dy = toY - fromY;
-    const gapX = Math.abs(dx) - fromHalfW - toHalfW;
-    const gapY = Math.abs(dy) - fromHalfH - toHalfH;
-    // Steep links use the upper/lower edges when there is room. Entering a
-    // side edge at a grazing angle would hide part of the arrow behind the node.
-    const horizontal = gapX > 0 && (gapY <= 0 || Math.abs(dy) <= gapX * 3);
-    const gap = horizontal ? gapX : gapY;
+    const horizontalRoom = 2 * Math.max(0, Math.abs(dx) - fromHalfW - toHalfW);
+    const verticalRoom = Math.max(0, Math.abs(dy) - fromHalfH - toHalfH);
+    const room = horizontalRoom + verticalRoom + 40;
+    // Blend toward the axis with more room, keeping some of the diagonal so
+    // that both attachments move continuously along the outlines.
+    const tangentX = dx * (1 - 0.85 * verticalRoom / room);
+    const tangentY = dy * (1 - 0.85 * horizontalRoom / room);
+    const tangentLength = Math.hypot(tangentX, tangentY);
+    const unitX = tangentLength ? tangentX / tangentLength : 1;
+    const unitY = tangentLength ? tangentY / tangentLength : 0;
+    const startDistance = distanceToNodeOutline(fromHalfW, fromHalfH, unitX, unitY);
+    const endDistance = distanceToNodeOutline(toHalfW, toHalfH, unitX, unitY);
+    const gap = dx * unitX + dy * unitY - startDistance - endDistance;
     if (gap <= 0) {
       const midX = (fromX + toX) / 2;
       const midY = (fromY + toY) / 2;
       return { d: `M ${midX} ${midY} L ${midX} ${midY}`, midX, midY };
     }
 
-    const signX = horizontal ? Math.sign(dx) : 0;
-    const signY = horizontal ? 0 : Math.sign(dy);
-    const startX = fromX + signX * fromHalfW;
-    const startY = fromY + signY * fromHalfH;
-    const endX = toX - signX * toHalfW;
-    const endY = toY - signY * toHalfH;
-    const spanX = endX - startX;
-    const spanY = endY - startY;
-    const crossGap = Math.abs(horizontal ? spanY : spanX);
-    const crossShare = crossGap / (gap + crossGap);
-    // Let the endpoint tangents follow the connector's run on steep links.
-    // On mostly aligned branches, keep the familiar soft turn at the edge.
-    const crossHandle = crossShare * crossShare / 2;
-    const handleX = spanX * (horizontal ? 0.5 : crossHandle);
-    const handleY = spanY * (horizontal ? crossHandle : 0.5);
+    const startX = fromX + unitX * startDistance;
+    const startY = fromY + unitY * startDistance;
+    const endX = toX - unitX * endDistance;
+    const endY = toY - unitY * endDistance;
+    // Match the path tangents to the rays from the centers, so the markers
+    // continue the curve and point directly into their respective nodes.
+    const handleX = unitX * gap / 2;
+    const handleY = unitY * gap / 2;
     return {
       d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
       midX: (startX + endX) / 2,

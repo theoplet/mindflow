@@ -64,41 +64,46 @@ test('nodes aligned horizontally or vertically meet their facing edges in each d
   }
 });
 
-test('diagonally offset nodes still use side midpoints when columns are close', () => {
+test('close diagonal connectors attach to the rounded corners', () => {
   const node = { x: 0, y: 0, width: 80, height: 80 };
-  for (const x of [-88, 88]) {
+  const offset = 28 + 12 * Math.SQRT1_2;
+  for (const x of [-80, 80]) {
     for (const y of [-80, 80]) {
       const route = renderer().getConnectorPath(node, { ...node, x, y });
-      const side = Math.sign(x) * 40;
-      assert.deepEqual(endpoints(route), [40 + side, 40, 40 + x - side, 40 + y]);
+      const dx = Math.sign(x) * offset;
+      const dy = Math.sign(y) * offset;
+      endpoints(route).forEach((value, index) => {
+        assert.ok(Math.abs(value - [40 + dx, 40 + dy, 40 + x - dx, 40 + y - dy][index]) < 1e-8);
+      });
     }
   }
 });
 
-test('a mind map branch keeps its edge midpoints and curves gently out of the nodes', () => {
+test('a mind map branch curves smoothly between points that slide along the side edges', () => {
   const r = renderer();
   const route = r.getConnectorPath(from, to);
   assert.match(route.d, /^M [^CS]+ C [^CS]+$/);
   const [startX, startY, firstX, firstY, lastX, lastY, endX, endY] = pathCoordinates(route);
-  assert.deepEqual([startX, startY, endX, endY], [100, 20, 200, 55]);
-  assert.equal(firstX, lastX);
-  assert.ok(firstY > startY && firstY - startY < 5);
-  assert.ok(lastY < endY && endY - lastY < 5);
-  assert.deepEqual([route.midX, route.midY], [150, 37.5]);
-  assert.deepEqual(pathCoordinates(r.getConnectorPath(to, from)), [endX, endY, lastX, lastY, firstX, firstY, startX, startY]);
+  assert.deepEqual([startX, endX], [100, 200]);
+  assert.ok(20 < startY && startY < firstY && firstY < lastY && lastY < endY && endY < 55);
+  const moved = endpoints(r.getConnectorPath(from, { ...to, y: to.y + 4 }));
+  assert.ok(moved[1] > startY && moved[1] - startY < 2);
+  assert.ok(moved[3] - 4 < endY && endY - (moved[3] - 4) < 2);
+  const reversed = pathCoordinates(r.getConnectorPath(to, from));
+  const expected = [endX, endY, lastX, lastY, firstX, firstY, startX, startY];
+  reversed.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) < 1e-8));
 });
 
-test('arrows on a steep connector follow the visible line at both ends', () => {
+test('both arrow tangents continue the path toward the centers of their nodes', () => {
   const r = renderer();
-  for (const [x, y] of [[130, 270], [-90, 270], [130, -270], [-90, -270]]) {
+  const centerAngle = (dx, dy) => Math.atan2(dy, dx);
+  for (const [x, y] of [[200, 30], [-200, 30], [130, 270], [-90, 270], [130, -270], [-90, -270]]) {
     const route = r.getConnectorPath(from, { ...to, x, y });
     const [startX, startY, firstX, firstY, lastX, lastY, endX, endY] = pathCoordinates(route);
-    const verticalEdge = y > 0 ? [40, y] : [0, y + to.height];
-    assert.deepEqual([startY, endY], verticalEdge);
-    assert.ok(Math.abs(firstY - startY) > 3 * Math.abs(firstX - startX));
-    assert.ok(Math.abs(endY - lastY) > 3 * Math.abs(endX - lastX));
-    assert.ok((firstX - startX) * (endX - startX) > 0);
-    assert.ok((endX - lastX) * (endX - startX) > 0);
+    const start = centerAngle(startX - firstX, startY - firstY);
+    const end = centerAngle(endX - lastX, endY - lastY);
+    assert.ok(Math.abs(start - centerAngle(50 - startX, 20 - startY)) < 1e-8);
+    assert.ok(Math.abs(end - centerAngle(x + 30 - endX, y + 25 - endY)) < 1e-8);
   }
 });
 
@@ -106,7 +111,11 @@ test('moving a node across the same column keeps the endpoints on the facing edg
   const r = renderer();
   for (const offset of [-5, 3, -2, 8]) {
     const [startX, startY, endX, endY] = endpoints(r.getConnectorPath(from, { ...from, x: offset, y: 200 }));
-    assert.deepEqual([startX, startY, endX, endY], [50, 40, 50 + offset, 200]);
+    assert.ok(Math.abs(startY - 40) < 1e-8 && Math.abs(endY - 200) < 1e-8);
+    assert.ok(Math.abs(startX - 50) < Math.abs(offset));
+    assert.ok(Math.abs(endX - (50 + offset)) < Math.abs(offset));
+    assert.equal(Math.sign(startX - 50), Math.sign(offset));
+    assert.equal(Math.sign(50 + offset - endX), Math.sign(offset));
   }
 });
 
