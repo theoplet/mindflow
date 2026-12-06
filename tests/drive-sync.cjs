@@ -98,6 +98,44 @@ test('two maps with the same name retain independent Drive identities', async ()
   assert.equal(files.get('remote-1').content.map, 'new');
 });
 
+test('Drive auto-save uses the selected interval and uploads only the latest linked snapshot', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { GDrive } = await import(moduleUrl('gdrive.js'));
+  const drive = new GDrive();
+  const saves = [];
+  drive.saveLinkedMap = async (mapId, name, content) => saves.push([mapId, name, JSON.parse(content).tree]);
+  drive.setMapLink('local-map', { fileId: 'drive-file' });
+  const draft = revision => () => ({ revision });
+
+  drive.queueAutoSave('local-map', 'First', draft(1));
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(saves, []);
+
+  drive.setAutoSaveMinutes(1);
+  drive.queueAutoSave('unlinked', 'Local only', draft(2));
+  drive.queueAutoSave('local-map', 'First', draft(3));
+  t.mock.timers.tick(45_000);
+  drive.queueAutoSave('local-map', 'Edited', draft(4));
+  t.mock.timers.tick(14_999);
+  assert.deepEqual(saves, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(saves, [['local-map', 'Edited', { revision: 4 }]]);
+
+  drive.queueAutoSave('local-map', 'Next', draft(5));
+  drive.setAutoSaveMinutes(5);
+  t.mock.timers.tick(299_999);
+  assert.equal(saves.length, 1);
+  t.mock.timers.tick(1);
+  assert.deepEqual(saves[1], ['local-map', 'Next', { revision: 5 }]);
+
+  drive.queueAutoSave('local-map', 'Superseded by manual save', draft(6));
+  drive.cancelAutoSave('drive-file');
+  drive.queueAutoSave('local-map', 'Canceled by disabling', draft(7));
+  drive.setAutoSaveMinutes(0);
+  t.mock.timers.tick(300_000);
+  assert.equal(saves.length, 2);
+});
+
 test('editing a filename preserves a blank draft, spaces and IME composition; one blur commits', async t => {
   const { App } = await import(moduleUrl('app.js'));
   const app = Object.create(App.prototype);

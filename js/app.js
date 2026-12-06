@@ -86,6 +86,8 @@ export class App {
     this.i18n.init();
     this.ai.init();
     this.gdrive.init();
+    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0));
+    this.gdrive.onAutoSaveError = () => showToast(this.i18n.t('gdrive.autoSaveFailed'), 'error');
 
     // Initialize canvas & renderer
     const canvasContainer = $('#mindmap-canvas');
@@ -158,12 +160,12 @@ export class App {
       this.updateFormattingBar(nodeId);
     });
 
-    this.mindmap.on('structureChanged', () => {
+    this.mindmap.on('structureChanged', ({ loaded } = {}) => {
       this.thumbnailDirty = true;
       this.renderMap();
       if (!this.isUndoRedoing && !this.isLoadingMap) {
         this.saveState();
-        this.triggerAutoSave();
+        this.triggerAutoSave(!loaded);
       }
       if (this.nodeEditorHistories && this.nodeEditorHistories.size > 0 && this.mindmap.nodeMap) {
         for (const nid of this.nodeEditorHistories.keys()) {
@@ -381,12 +383,12 @@ export class App {
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
     });
-    this.mindmap.on('structureChanged', () => {
+    this.mindmap.on('structureChanged', ({ loaded } = {}) => {
       this.thumbnailDirty = true;
       this.renderMap();
       if (!this.isUndoRedoing && !this.isLoadingMap) {
         this.saveState();
-        this.triggerAutoSave();
+        this.triggerAutoSave(!loaded);
       }
     });
     this.mindmap.on('nodeUpdated', ({ nodeId }) => {
@@ -535,6 +537,7 @@ export class App {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
         this._doRenderMap();
+        this.triggerAutoSave();
         showToast(this.i18n.t('toast.undone'), 'info', 1500);
       }
     } finally {
@@ -557,6 +560,7 @@ export class App {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
         this._doRenderMap();
+        this.triggerAutoSave();
         showToast(this.i18n.t('toast.redone'), 'info', 1500);
       }
     } finally {
@@ -564,7 +568,15 @@ export class App {
     }
   }
 
-  triggerAutoSave = debounce(() => {
+  triggerAutoSave(syncDrive = true) {
+    this.saveLocallySoon();
+    if (syncDrive && this.currentMapId && this.mindmap.root) {
+      const name = $('#map-name')?.value.trim() || this.currentMapName;
+      this.gdrive.queueAutoSave(this.currentMapId, name, () => this.mindmap.toJSON());
+    }
+  }
+
+  saveLocallySoon = debounce(() => {
     if (!this.mindmap) return;
     if (!this.currentMapId) {
       this.currentMapId = generateId();
@@ -1209,7 +1221,11 @@ export class App {
       if (!this.currentMapId) return;
       const name = mapNameInput.value.trim() || this.i18n.t('map.untitled');
       mapNameInput.value = name;
-      if (name !== this.currentMapName) this.saveCurrentMap(false, true);
+      if (name !== this.currentMapName) {
+        const timedDriveSave = Boolean(this.gdrive?.autoSaveMinutes);
+        this.saveCurrentMap(false, !timedDriveSave);
+        if (timedDriveSave) this.triggerAutoSave();
+      }
     });
     mapNameInput?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
@@ -2619,10 +2635,22 @@ export class App {
       btnSaveCurrent.addEventListener('click', () => this.handleGDriveSave());
     }
 
-    const btnOpenFile = $('#btn-gdrive-open-file');
-    if (btnOpenFile && !btnOpenFile._hasDriveListener) {
-      btnOpenFile._hasDriveListener = true;
-      btnOpenFile.addEventListener('click', () => this.handleGDriveOpen());
+    for (const id of ['btn-gdrive-open-file', 'btn-gdrive-reload-files']) {
+      const button = document.getElementById(id);
+      if (!button._hasDriveListener) {
+        button._hasDriveListener = true;
+        button.addEventListener('click', () => this.handleGDriveOpen());
+      }
+    }
+
+    const interval = $('#gdrive-auto-save-interval');
+    interval.value = String(this.gdrive.autoSaveMinutes);
+    if (!interval._hasDriveListener) {
+      interval._hasDriveListener = true;
+      interval.addEventListener('change', () => {
+        this.gdrive.setAutoSaveMinutes(interval.value);
+        this.storage.setPreference('driveAutoSaveMinutes', this.gdrive.autoSaveMinutes);
+      });
     }
 
     this.showModal('gdrive-modal');
@@ -2643,6 +2671,9 @@ export class App {
         btnAuth.classList.add('btn-secondary');
       }
     } else {
+      const list = $('#gdrive-file-list');
+      list.style.display = 'none';
+      list.replaceChildren();
       if (userNameEl) userNameEl.textContent = this.i18n.t('gdrive.notConnected');
       if (userEmailEl) userEmailEl.textContent = 'Configure Client ID or Access Token';
       if (btnAuth) {
@@ -2704,6 +2735,7 @@ export class App {
     if (mapId !== this.currentMapId) return;
     showToast(this.i18n.t('gdrive.saving'), 'info', 3000);
     try {
+      this.gdrive.cancelAutoSave(this.gdrive.getMapLink(mapId).fileId);
       // Freeze the whole map, including cross-links and images, before any asynchronous work.
       const name = this.currentMapName || this.i18n.t('map.untitled');
       const content = JSON.stringify({
@@ -2742,16 +2774,29 @@ export class App {
       return;
     }
 
+    const open = $('#btn-gdrive-open-file');
+    const reload = $('#btn-gdrive-reload-files');
+    if (reload.disabled) return;
+    open.disabled = reload.disabled = true;
+    const token = this.gdrive.token;
     const listContainer = $('#gdrive-file-list');
+    const message = text => {
+      const status = document.createElement('div');
+      status.className = 'map-list-empty';
+      status.textContent = text;
+      listContainer.replaceChildren(status);
+    };
     listContainer.style.display = 'block';
-    listContainer.innerHTML = '<div class="map-list-empty">Loading Google Drive (.mindflow) files...</div>';
+    listContainer.setAttribute('aria-busy', 'true');
+    message(this.i18n.t('gdrive.loading'));
 
     try {
       const files = await this.gdrive.listFiles();
-      listContainer.innerHTML = '';
+      if (this.gdrive.token !== token) return;
+      listContainer.replaceChildren();
 
       if (files.length === 0) {
-        listContainer.innerHTML = '<div class="map-list-empty">No .mindflow files found on Google Drive</div>';
+        message(this.i18n.t('gdrive.noFiles'));
         return;
       }
 
@@ -2759,12 +2804,16 @@ export class App {
         const item = document.createElement('div');
         item.className = 'map-list-item';
         const dateStr = file.modifiedTime ? new Date(file.modifiedTime).toLocaleString() : '';
-        item.innerHTML = `
-          <div class="map-info">
-            <div class="map-name">📄 ${file.name}</div>
-            <div class="map-date">${dateStr}</div>
-          </div>
-        `;
+        const details = document.createElement('div');
+        details.className = 'map-info';
+        const name = document.createElement('div');
+        name.className = 'map-name';
+        name.textContent = `📄 ${file.name}`;
+        const date = document.createElement('div');
+        date.className = 'map-date';
+        date.textContent = dateStr;
+        details.append(name, date);
+        item.append(details);
         item.addEventListener('click', async () => {
           try {
             showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
@@ -2791,7 +2840,10 @@ export class App {
         listContainer.appendChild(item);
       });
     } catch (e) {
-      listContainer.innerHTML = `<div class="map-list-empty" style="color: #EF4444;">${e.message || 'Failed to list files'}</div>`;
+      if (this.gdrive.token === token) message(e.message || this.i18n.t('gdrive.listFailed'));
+    } finally {
+      open.disabled = reload.disabled = false;
+      listContainer.removeAttribute('aria-busy');
     }
   }
 

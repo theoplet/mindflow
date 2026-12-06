@@ -147,6 +147,43 @@ test('connector labels are centered and arrow dimensions can be applied across t
   await expectArrowSize(free, 24, 16);
 });
 
+test('Drive refresh replaces the file list and remembers the auto-save interval', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const drive = window.app.gdrive;
+    let reads = 0;
+    drive.token = 'test-drive-token';
+    drive.listFiles = async () => [{ id: 'map', name: reads++ ? 'Tên mới.mindflow' : 'Tên cũ.mindflow' }];
+  });
+
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  const files = page.locator('#gdrive-file-list .map-name');
+  const interval = page.locator('#gdrive-auto-save-interval');
+  await expect(interval).toHaveValue('0');
+  await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
+  await expect(files).toHaveText('📄 Tên cũ.mindflow');
+  await activate(page.locator('#btn-gdrive-reload-files'), hasTouch);
+  await expect(files).toHaveText('📄 Tên mới.mindflow');
+  await interval.selectOption('5');
+
+  await page.clock.install();
+  await page.evaluate(() => {
+    const app = window.app;
+    app.gdrive.setMapLink(app.currentMapId, { fileId: 'map' });
+    app.gdrive.saveLinkedMap = async (id, name, content) => {
+      window.savedDriveText = JSON.parse(content).tree.roots[0].text;
+    };
+    app.mindmap.updateNode(app.mindmap.root.id, { text: 'Đã sửa' });
+  });
+  await page.clock.fastForward(299_000);
+  expect(await page.evaluate(() => window.savedDriveText)).toBeUndefined();
+  await page.clock.fastForward(1_000);
+  expect(await page.evaluate(() => window.savedDriveText)).toBe('Đã sửa');
+
+  await page.reload();
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await expect(interval).toHaveValue('5');
+});
+
 test('Save during image paste preserves the insertion point after reload', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');

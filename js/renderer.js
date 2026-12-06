@@ -5,23 +5,6 @@ import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
-const NODE_CORNER_RADIUS = 12;
-const CONNECTOR_PORT_TRANSITION = 40;
-
-function getNodeEdgeDistance(halfWidth, halfHeight, unitX, unitY) {
-  const x = Math.abs(unitX);
-  const y = Math.abs(unitY);
-  const wallDistance = 1 / Math.max(x / halfWidth, y / halfHeight);
-  const radius = Math.min(NODE_CORNER_RADIUS, halfWidth, halfHeight);
-  const cornerX = halfWidth - radius;
-  const cornerY = halfHeight - radius;
-  if (x * wallDistance <= cornerX || y * wallDistance <= cornerY) return wallDistance;
-
-  // The ray reaches a rounded corner. Intersect it with that corner's circle.
-  const projection = x * cornerX + y * cornerY;
-  const perpendicular = x * cornerY - y * cornerX;
-  return projection + Math.sqrt(Math.max(0, radius * radius - perpendicular * perpendicular));
-}
 
 export class Renderer {
   constructor(canvasElement, svgElement, i18n) {
@@ -1095,31 +1078,24 @@ export class Renderer {
     const dy = toY - fromY;
     const gapX = Math.abs(dx) - fromHalfW - toHalfW;
     const gapY = Math.abs(dy) - fromHalfH - toHalfH;
-    // Prefer side attachments in a left-to-right layout. As nodes move into the
-    // same column, blend toward top/bottom attachments without a sudden jump.
-    const horizontal = Math.max(0, Math.min(1, gapX / CONNECTOR_PORT_TRANSITION));
-    const vertical = (1 - horizontal) * Math.max(0, Math.min(1, gapY / CONNECTOR_PORT_TRANSITION));
-    const tangentX = dx * (1 - vertical);
-    const tangentY = dy * (1 - horizontal);
-    const tangentLength = Math.hypot(tangentX, tangentY);
-    const unitX = tangentLength ? tangentX / tangentLength : 1;
-    const unitY = tangentLength ? tangentY / tangentLength : 0;
-    const startDistance = getNodeEdgeDistance(fromHalfW, fromHalfH, unitX, unitY);
-    const endDistance = getNodeEdgeDistance(toHalfW, toHalfH, unitX, unitY);
-    const gap = dx * unitX + dy * unitY - startDistance - endDistance;
+    // Side-by-side nodes connect horizontally. Stacked nodes use top/bottom
+    // ports. In either case the tip lands at the exact midpoint of the edge.
+    const horizontal = gapX > 0;
+    const gap = horizontal ? gapX : gapY;
     if (gap <= 0) {
       const midX = (fromX + toX) / 2;
       const midY = (fromY + toY) / 2;
       return { d: `M ${midX} ${midY} L ${midX} ${midY}`, midX, midY };
     }
 
-    const startX = fromX + unitX * startDistance;
-    const startY = fromY + unitY * startDistance;
-    const endX = toX - unitX * endDistance;
-    const endY = toY - unitY * endDistance;
-    // One cubic path with handles aligned to both radial attachments.
-    const handleX = unitX * gap / 2;
-    const handleY = unitY * gap / 2;
+    const signX = horizontal ? Math.sign(dx) : 0;
+    const signY = horizontal ? 0 : Math.sign(dy);
+    const startX = fromX + signX * fromHalfW;
+    const startY = fromY + signY * fromHalfH;
+    const endX = toX - signX * toHalfW;
+    const endY = toY - signY * toHalfH;
+    const handleX = signX * gap / 2;
+    const handleY = signY * gap / 2;
     return {
       d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
       midX: (startX + endX) / 2,

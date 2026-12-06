@@ -663,7 +663,7 @@ export class MindMap {
       }
 
       if (emitEvent) {
-        this.emit('structureChanged', { root: this.root, roots: this.roots });
+        this.emit('structureChanged', { root: this.root, roots: this.roots, loaded: true });
       }
       return true;
     } catch (error) {

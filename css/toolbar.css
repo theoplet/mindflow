@@ -502,6 +502,19 @@
   margin-top: 12px;
 }
 
+.gdrive-open-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.gdrive-open-row .btn { justify-content: center; min-height: 40px; }
+.gdrive-open-row .btn:disabled { cursor: wait; opacity: 0.6; }
+.gdrive-open-row .gdrive-reload { padding-inline: 0; width: 40px; }
+.gdrive-auto-save { margin-top: 16px; }
+.gdrive-auto-save .input { width: 100%; }
+.gdrive-auto-save p { margin: 6px 0 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
+
 .gdrive-field label {
   display: block;
   margin-bottom: 6px;

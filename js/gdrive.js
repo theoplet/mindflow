@@ -4,6 +4,7 @@
  */
 
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
+export const DRIVE_AUTO_SAVE_MINUTES = [0, 1, 5, 10, 15, 30];
 export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
 
 export class GDrive {
@@ -13,6 +14,8 @@ export class GDrive {
     this.user = null;
     this.listeners = [];
     this.mapSaves = new Map();
+    this.autoSaveMinutes = 0;
+    this.autoSaveJobs = new Map();
   }
 
   init() {
@@ -267,6 +270,7 @@ export class GDrive {
    * Disconnect Google Drive
    */
   disconnect() {
+    for (const fileId of this.autoSaveJobs.keys()) this.cancelAutoSave(fileId);
     this.token = '';
     this.user = null;
     localStorage.removeItem('mindflow_gdrive_token');
@@ -326,6 +330,52 @@ export class GDrive {
 
   setMapLink(mapId, link) {
     localStorage.setItem(`mindflow_drive_link_${mapId}`, JSON.stringify(link));
+  }
+
+  setAutoSaveMinutes(minutes) {
+    const value = Number(minutes);
+    this.autoSaveMinutes = DRIVE_AUTO_SAVE_MINUTES.includes(value) ? value : 0;
+    for (const [fileId, job] of this.autoSaveJobs) {
+      clearTimeout(job.timer);
+      if (this.autoSaveMinutes) this.scheduleAutoSave(fileId, job);
+      else this.autoSaveJobs.delete(fileId);
+    }
+  }
+
+  queueAutoSave(mapId, name, snapshot) {
+    if (!this.autoSaveMinutes || !this.isConnected()) return;
+    const fileId = this.getMapLink(mapId).fileId;
+    if (!fileId) return;
+    const tree = snapshot();
+    const pending = this.autoSaveJobs.get(fileId);
+    if (pending) {
+      Object.assign(pending, { mapId, name, tree });
+      return;
+    }
+    const job = { mapId, name, tree };
+    this.autoSaveJobs.set(fileId, job);
+    this.scheduleAutoSave(fileId, job);
+  }
+
+  cancelAutoSave(fileId) {
+    const job = this.autoSaveJobs.get(fileId);
+    if (!job) return;
+    clearTimeout(job.timer);
+    this.autoSaveJobs.delete(fileId);
+  }
+
+  scheduleAutoSave(fileId, job) {
+    job.timer = setTimeout(async () => {
+      this.autoSaveJobs.delete(fileId);
+      if (!this.isConnected() || this.getMapLink(job.mapId).fileId !== fileId) return;
+      try {
+        const { name, tree } = job;
+        const content = JSON.stringify({ version: '1.0', name, savedAt: new Date().toISOString(), tree });
+        await this.saveLinkedMap(job.mapId, name, content, {});
+      } catch (error) {
+        this.onAutoSaveError?.(error);
+      }
+    }, this.autoSaveMinutes * 60_000);
   }
 
   async reserveFileId() {
@@ -472,6 +522,7 @@ export class GDrive {
 
     const q = encodeURIComponent(`(name contains '.mindflow' or name contains '.json' or mimeType = '${MINDFLOW_MIME}' or mimeType = 'application/json') and trashed = false`);
     const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime desc`, {
+      cache: 'no-store',
       headers: { Authorization: `Bearer ${this.token}` }
     });
 

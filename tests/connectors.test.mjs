@@ -64,16 +64,13 @@ test('nodes aligned horizontally or vertically meet their facing edges in each d
   }
 });
 
-test('a diagonal attachment uses the rounded outline when nodes are close', () => {
+test('diagonally offset nodes still use side midpoints when columns are close', () => {
   const node = { x: 0, y: 0, width: 80, height: 80 };
-  const edge = 40 - 12 * (1 - Math.SQRT1_2);
-  for (const x of [-80, 80]) {
+  for (const x of [-88, 88]) {
     for (const y of [-80, 80]) {
       const route = renderer().getConnectorPath(node, { ...node, x, y });
-      const dx = Math.sign(x) * edge;
-      const dy = Math.sign(y) * edge;
-      const expected = [40 + dx, 40 + dy, 40 + x - dx, 40 + y - dy];
-      endpoints(route).forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1e-8));
+      const side = Math.sign(x) * 40;
+      assert.deepEqual(endpoints(route), [40 + side, 40, 40 + x - side, 40 + y]);
     }
   }
 });
