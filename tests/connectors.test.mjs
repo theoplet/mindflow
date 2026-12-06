@@ -45,11 +45,11 @@ test('nodes aligned horizontally or vertically meet their facing edges in each d
   }
 });
 
-test('a diagonal line points through both centers and ends on the rounded outlines', () => {
+test('a diagonal attachment uses the rounded outline when nodes are close', () => {
   const node = { x: 0, y: 0, width: 80, height: 80 };
   const edge = 40 - 12 * (1 - Math.SQRT1_2);
-  for (const x of [-200, 200]) {
-    for (const y of [-200, 200]) {
+  for (const x of [-80, 80]) {
+    for (const y of [-80, 80]) {
       const route = renderer().getConnectorPath(node, { ...node, x, y });
       const dx = Math.sign(x) * edge;
       const dy = Math.sign(y) * edge;
@@ -59,35 +59,20 @@ test('a diagonal line points through both centers and ends on the rounded outlin
   }
 });
 
-test('the connector bows to one side while both arrow tangents point toward the node centers', () => {
-  const route = renderer().getConnectorPath(from, to);
-  assert.match(route.d, /^M [^CS]+ C [^CS]+ S [^CS]+$/);
-  const [startX, startY, firstX, firstY, inX, inY, joinX, joinY,
-    lastX, lastY, endX, endY] = pathCoordinates(route);
-  const cross = (x, y, dx, dy) => x * dy - y * dx;
-  const centerDX = (to.x + to.width / 2) - (from.x + from.width / 2);
-  const centerDY = (to.y + to.height / 2) - (from.y + from.height / 2);
-  assert.ok(Math.abs(cross(firstX - startX, firstY - startY, centerDX, centerDY)) < 1e-8);
-  assert.ok(Math.abs(cross(endX - lastX, endY - lastY, centerDX, centerDY)) < 1e-8);
-
-  const side = (x, y) => cross(x - startX, y - startY, centerDX, centerDY);
-  assert.ok(Math.abs(side(joinX, joinY)) > 1);
-  assert.ok(Math.abs(side(inX, inY) - side(joinX, joinY)) < 1e-8);
-  // The S command reflects the incoming handle. Both handles must be on the same side.
-  assert.ok(Math.abs(side(2 * joinX - inX, 2 * joinY - inY) - side(joinX, joinY)) < 1e-8);
-  assert.deepEqual([joinX, joinY], [route.midX, route.midY]);
-  const reversed = renderer().getConnectorPath(to, from);
-  assert.ok(Math.hypot(reversed.midX - joinX, reversed.midY - joinY) < 1e-8);
+test('a mind map branch is one smooth cubic with arrow tangents at the node side midpoints', () => {
+  const r = renderer();
+  const route = r.getConnectorPath(from, to);
+  assert.match(route.d, /^M [^CS]+ C [^CS]+$/);
+  assert.deepEqual(pathCoordinates(route), [100, 20, 150, 20, 150, 55, 200, 55]);
+  assert.deepEqual([route.midX, route.midY], [150, 37.5]);
+  assert.deepEqual(pathCoordinates(r.getConnectorPath(to, from)), [200, 55, 150, 55, 150, 20, 100, 20]);
 });
 
-test('a line follows the centers smoothly as a node moves across an aligned column', () => {
+test('moving a node across the same column keeps the arrows aimed at both centers', () => {
   const r = renderer();
   for (const offset of [-5, 3, -2, 8]) {
     const [startX, startY, endX, endY] = endpoints(r.getConnectorPath(from, { ...from, x: offset, y: 200 }));
-    assert.ok(Math.abs(startX - (50 + offset * 0.1)) < 1e-8);
-    assert.ok(Math.abs(endX - (50 + offset * 0.9)) < 1e-8);
-    assert.ok(Math.abs(startY - 40) < 1e-8);
-    assert.ok(Math.abs(endY - 200) < 1e-8);
+    assert.deepEqual([startX, startY, endX, endY], [50, 40, 50 + offset, 200]);
   }
 });
 

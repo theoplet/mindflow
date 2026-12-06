@@ -5,6 +5,7 @@ import { addImageResizeHandle } from './image_resize.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
 const NODE_CORNER_RADIUS = 12;
+const CONNECTOR_PORT_TRANSITION = 40;
 
 function getNodeEdgeDistance(halfWidth, halfHeight, unitX, unitY) {
   const x = Math.abs(unitX);
@@ -1196,33 +1197,37 @@ export class Renderer {
     const toY = to.y + toHalfH + (moveTo ? offsetY : 0);
     const dx = toX - fromX;
     const dy = toY - fromY;
-    const distance = Math.hypot(dx, dy);
-    const unitX = distance ? dx / distance : 1;
-    const unitY = distance ? dy / distance : 0;
+    const gapX = Math.abs(dx) - fromHalfW - toHalfW;
+    const gapY = Math.abs(dy) - fromHalfH - toHalfH;
+    // Prefer side attachments in a left-to-right layout. As nodes move into the
+    // same column, blend toward top/bottom attachments without a sudden jump.
+    const horizontal = Math.max(0, Math.min(1, gapX / CONNECTOR_PORT_TRANSITION));
+    const vertical = (1 - horizontal) * Math.max(0, Math.min(1, gapY / CONNECTOR_PORT_TRANSITION));
+    const tangentX = dx * (1 - vertical);
+    const tangentY = dy * (1 - horizontal);
+    const tangentLength = Math.hypot(tangentX, tangentY);
+    const unitX = tangentLength ? tangentX / tangentLength : 1;
+    const unitY = tangentLength ? tangentY / tangentLength : 0;
     const startDistance = getNodeEdgeDistance(fromHalfW, fromHalfH, unitX, unitY);
-    const endDistance = distance - getNodeEdgeDistance(toHalfW, toHalfH, unitX, unitY);
-    // During overlap the visible segment collapses inside the nodes.
-    const start = startDistance < endDistance ? startDistance : distance / 2;
-    const end = startDistance < endDistance ? endDistance : start;
-    const startX = fromX + unitX * start;
-    const startY = fromY + unitY * start;
-    const endX = fromX + unitX * end;
-    const endY = fromY + unitY * end;
-    const spanX = endX - startX;
-    const spanY = endY - startY;
-    const bend = Math.min(14, Math.min(Math.abs(spanX), Math.abs(spanY)) * 0.1) * Math.sign(spanX);
-    const midX = (startX + endX) / 2 - unitY * bend;
-    const midY = (startY + endY) / 2 + unitX * bend;
-    const handleX = spanX / 6;
-    const handleY = spanY / 6;
+    const endDistance = getNodeEdgeDistance(toHalfW, toHalfH, unitX, unitY);
+    const gap = dx * unitX + dy * unitY - startDistance - endDistance;
+    if (gap <= 0) {
+      const midX = (fromX + toX) / 2;
+      const midY = (fromY + toY) / 2;
+      return { d: `M ${midX} ${midY} L ${midX} ${midY}`, midX, midY };
+    }
 
-    // Both halves bow toward the same midpoint. The outer handles keep the
-    // arrow tips aimed at the node centers.
+    const startX = fromX + unitX * startDistance;
+    const startY = fromY + unitY * startDistance;
+    const endX = toX - unitX * endDistance;
+    const endY = toY - unitY * endDistance;
+    // One cubic path with handles aligned to both radial attachments.
+    const handleX = unitX * gap / 2;
+    const handleY = unitY * gap / 2;
     return {
-      d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${midX - handleX} ${midY - handleY}, ${midX} ${midY}`
-        + ` S ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
-      midX,
-      midY
+      d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
+      midX: (startX + endX) / 2,
+      midY: (startY + endY) / 2
     };
   }
 
