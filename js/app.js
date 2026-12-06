@@ -5,7 +5,7 @@
  */
 
 import { $, showToast, generateId, debounce, deepClone, compressImageFile } from './utils.js';
-import { MindMap } from './mindmap.js';
+import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
@@ -21,6 +21,10 @@ import { GDrive } from './gdrive.js';
 import { parseDriveState, clearDriveState } from './drive_state.js';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
+import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
+import { resizeInlineImage } from './image_resize.js';
+import { getFontSizeAt, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
+import { editorImageClipboardHTML, editorImageWidth, readEditorClipboardImage, writeEditorClipboardImage } from './editor_image_clipboard.js';
 import {
   attachSmartEditor,
   toggleBulletList,
@@ -29,7 +33,7 @@ import {
   outdentSelection
 } from './smart_editor.js';
 
-class App {
+export class App {
   constructor() {
     window.app = this;
     window.mindflowApp = this;
@@ -52,8 +56,6 @@ class App {
 
     // State
     this.currentMapId = null;
-    this.currentMapDriveId = null;
-    this.pendingDriveFolderId = null;
     this.thumbnailDirty = true;
     this.currentMapName = 'Untitled Map';
     this.clipboard = null;
@@ -84,16 +86,26 @@ class App {
     this.i18n.init();
     this.ai.init();
     this.gdrive.init();
+    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0));
+    this.gdrive.onAutoSaveError = () => showToast(this.i18n.t('gdrive.autoSaveFailed'), 'error');
 
     // Initialize canvas & renderer
     const canvasContainer = $('#mindmap-canvas');
     const canvasTransform = $('#canvas-transform');
     const svgConnectors = $('#svg-connectors');
+    this.canvasBackgroundImage = $('#canvas-background-image');
+    this.canvasBackgroundImage.addEventListener('error', () => { this.canvasBackgroundImage.hidden = true; });
 
     this.canvas = new Canvas(canvasContainer, canvasTransform);
     this.canvas.init();
 
-    this.renderer = new Renderer(canvasTransform, svgConnectors);
+    this.renderer = new Renderer(canvasTransform, svgConnectors, this.i18n);
+    this.canvas.onPinchStart = () => {
+      const wasDragging = this.renderer.dragState.isDragging;
+      this.renderer.cancelDragState();
+      if (wasDragging) this.renderMap();
+    };
+    document.fonts?.addEventListener('loadingdone', () => this.renderMap());
 
     // Set up renderer callbacks
     this.renderer.onNodeClick = (nodeId) => this.handleNodeClick(nodeId);
@@ -101,6 +113,7 @@ class App {
     this.renderer.onNodeContextMenu = (nodeId, e) => this.handleContextMenu(nodeId, e);
     this.renderer.onNodeTextChange = (nodeId, text) => this.handleTextChange(nodeId, text);
     this.renderer.onCollapseToggle = (nodeId) => this.handleCollapseToggle(nodeId);
+    this.renderer.onNodeVisibilityToggle = (nodeId) => this.mindmap.toggleNodeVisibility(nodeId);
     this.renderer.onNodeDragEnd = (dragId, targetId, dropPos) => this.handleDragDrop(dragId, targetId, dropPos);
     this.renderer.getCanvasScale = () => (this.canvas ? this.canvas.scale : 1.0);
     this.renderer.onNodeResize = (nodeId, width, height) => {
@@ -108,6 +121,13 @@ class App {
     };
     this.renderer.onNodeImagesUpdate = (nodeId, imagesArray) => {
       this.mindmap.updateNode(nodeId, { images: imagesArray, customHeight: undefined, customWidth: undefined });
+    };
+    this.renderer.onImageLoad = () => this.renderMap();
+    this.renderer.onInlineImageResize = (nodeId, source, occurrence, width) => {
+      const node = this.mindmap.findNode(nodeId);
+      if (typeof node?.text !== 'string') return;
+      const text = resizeInlineImage(node.text, source, occurrence, width);
+      if (node.text !== text) this.mindmap.updateNode(nodeId, { text });
     };
     this.renderer.onImageResize = (nodeId, imgIndex, width, height) => {
       const node = this.mindmap.findNode(nodeId);
@@ -140,12 +160,12 @@ class App {
       this.updateFormattingBar(nodeId);
     });
 
-    this.mindmap.on('structureChanged', () => {
+    this.mindmap.on('structureChanged', ({ loaded } = {}) => {
       this.thumbnailDirty = true;
       this.renderMap();
       if (!this.isUndoRedoing && !this.isLoadingMap) {
         this.saveState();
-        this.triggerAutoSave();
+        this.triggerAutoSave(!loaded);
       }
       if (this.nodeEditorHistories && this.nodeEditorHistories.size > 0 && this.mindmap.nodeMap) {
         for (const nid of this.nodeEditorHistories.keys()) {
@@ -206,13 +226,14 @@ class App {
     // Load or create map (handling Google Drive UI entry if triggered)
     const handledDrive = await this.handleDriveEntry();
     if (!handledDrive) {
-      this.loadInitialMap();
+      await this.loadInitialMap();
     }
 
     // Update language label
     this.updateLangLabel();
     this.i18n.onChange(() => {
       this.updateLangLabel();
+      this.renderMap();
     });
 
     console.log('🧠 MindFlow initialized');
@@ -280,9 +301,7 @@ class App {
           result.name = fileName;
         }
 
-        await this.applyImportedResult(result);
-        this.currentMapDriveId = fileId;
-        this.pendingDriveFolderId = null;
+        await this.applyImportedResult(result, fileId);
 
         clearDriveState();
         return true;
@@ -290,8 +309,7 @@ class App {
 
       if (driveState.action === 'create') {
         this.createNewMap();
-        this.currentMapDriveId = null;
-        this.pendingDriveFolderId = driveState.folderId || null;
+        if (driveState.folderId) this.gdrive.setMapLink(this.currentMapId, { folderId: driveState.folderId });
 
         if (this.gdrive.hasClientId() && driveState.userId) {
           this.gdrive.ensureToken(driveState.userId).catch(() => {});
@@ -312,10 +330,10 @@ class App {
     }
   }
 
-  loadInitialMap() {
+  async loadInitialMap() {
     const lastMapId = this.storage.getPreference('lastMapId', null);
     if (lastMapId) {
-      const mapData = this.storage.loadMap(lastMapId);
+      const mapData = await this.storage.loadMapAsync(lastMapId);
       if (mapData && mapData.tree) {
         this.currentMapId = lastMapId;
         this.currentMapName = mapData.name || 'Untitled Map';
@@ -365,17 +383,20 @@ class App {
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
     });
-    this.mindmap.on('structureChanged', () => {
+    this.mindmap.on('structureChanged', ({ loaded } = {}) => {
+      this.thumbnailDirty = true;
       this.renderMap();
       if (!this.isUndoRedoing && !this.isLoadingMap) {
         this.saveState();
-        this.triggerAutoSave();
+        this.triggerAutoSave(!loaded);
       }
     });
     this.mindmap.on('nodeUpdated', ({ nodeId }) => {
+      this.thumbnailDirty = true;
       this.updateFormattingBar(nodeId);
     });
 
+    this.thumbnailDirty = true;
     const rootNode = this.mindmap.createDefault();
 
     $('#map-name').value = this.currentMapName;
@@ -413,20 +434,19 @@ class App {
     this.mindmap.roots.forEach(rootNode => {
       const traverse = (node, depth = 0) => {
         const data = nodes.get(node.id);
-        if (data) {
-          node.x = Math.round(data.x);
-          node.y = Math.round(data.y);
+        if (!data) return;
+        node.x = Math.round(data.x);
+        node.y = Math.round(data.y);
 
-          layoutArray.push({
-            id: node.id,
-            node: node,
-            x: data.x,
-            y: data.y,
-            width: data.width,
-            height: data.height,
-            depth: depth
-          });
-        }
+        layoutArray.push({
+          id: node.id,
+          node,
+          x: data.x,
+          y: data.y,
+          width: data.width,
+          height: data.height,
+          depth
+        });
         if (!node.collapsed && node.children) {
           node.children.forEach(child => traverse(child, depth + 1));
         }
@@ -437,12 +457,15 @@ class App {
   }
 
   _doRenderMap() {
+    if (this.renderer.dragState.isDragging) return;
     if (!this.mindmap || !this.mindmap.roots || this.mindmap.roots.length === 0) return;
+    updateBackgroundImage(this.canvasBackgroundImage, this.mindmap.background);
+    if ($('#properties-panel').classList.contains('open')) this.updatePropertiesPanel(this.mindmap.selectedNodeId);
 
     // Pass 1: Compute layout & render DOM elements
     let { nodes, bounds } = this.layout.computeLayout(this.mindmap.roots);
     let layoutArray = this._buildLayoutArray(nodes);
-    this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections);
+    this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections, this.selectedLineChildId);
 
     // Skip Pass 2 measurement during active dragging or text editing to guarantee zero reflow & keep selection intact!
     if (this.renderer && this.renderer.dragState && this.renderer.dragState.isDragging) return;
@@ -451,56 +474,14 @@ class App {
     // Pass 2: Measure REAL DOM sizes of all nodes after browser DOM rendering & KaTeX math layout
     let dimensionsChanged = false;
 
-    this.renderer.nodeElements.forEach((el, nodeId) => {
-      const node = this.mindmap.findNode(nodeId);
-      if (node && !node.customWidth && !node.customHeight) {
-        const isRoot = node.id === this.mindmap.root?.id || this.mindmap.isRoot(node.id);
-        const imagesCount = (node.images && node.images.length) ? node.images.length : (node.image ? 1 : 0);
-        const prevW = el.style.width;
-        const prevH = el.style.height;
-        const prevMaxW = el.style.maxWidth;
-        const prevMinH = el.style.minHeight;
-
-        const textSpan = el.querySelector('.node-text');
-        const prevTextWs = textSpan ? textSpan.style.whiteSpace : '';
-        if (textSpan) {
-          textSpan.style.whiteSpace = 'pre';
-        }
-
-        el.style.width = 'auto';
-        el.style.height = 'auto';
-        el.style.minHeight = '0px';
-        el.style.maxWidth = '1500px';
-
-        let realW = Math.ceil(el.offsetWidth) + 14;
-        let realH = el.offsetHeight;
-
-        if (el.scrollHeight > el.clientHeight + 4) {
-          realH = Math.max(realH, el.scrollHeight + 8);
-        }
-
-        // Safety clamp on measured DOM size
-        const maxSafeW = 1600;
-        const maxSafeH = 1500;
-        realW = Math.min(realW, maxSafeW);
-        realH = Math.min(realH, maxSafeH);
-
-        if (textSpan) {
-          textSpan.style.whiteSpace = prevTextWs;
-        }
-
-        el.style.width = prevW;
-        el.style.height = prevH;
-        el.style.minHeight = prevMinH;
-        el.style.maxWidth = prevMaxW;
-
-        if (!node.measuredWidth || !node.measuredHeight || Math.abs(node.measuredWidth - realW) > 3 || Math.abs(node.measuredHeight - realH) > 3) {
-          node.measuredWidth = realW;
-          node.measuredHeight = realH;
-          dimensionsChanged = true;
-        }
+    for (const { node } of layoutArray) {
+      const { width, height } = this.renderer.measureNode(node);
+      if (node.measuredWidth !== width || node.measuredHeight !== height) {
+        node.measuredWidth = width;
+        node.measuredHeight = height;
+        dimensionsChanged = true;
       }
-    });
+    }
 
     // If real DOM dimensions differed from estimates, re-compute layout with exact measured dimensions!
     if (dimensionsChanged) {
@@ -508,7 +489,7 @@ class App {
       nodes = result.nodes;
       bounds = result.bounds;
       layoutArray = this._buildLayoutArray(nodes);
-      this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections);
+      this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections, this.selectedLineChildId);
     }
 
     this.lastBounds = bounds;
@@ -550,12 +531,13 @@ class App {
       const state = this.history.undo(this.mindmap.toJSON());
       if (state) {
         this.mindmap.fromJSON(state, false);
-        if (prevSelectedId && this.mindmap.findNode(prevSelectedId)) {
+        if (prevSelectedId && this.mindmap.isNodeVisible(prevSelectedId)) {
           this.mindmap.selectNode(prevSelectedId);
         } else if (this.mindmap.root) {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
         this._doRenderMap();
+        this.triggerAutoSave();
         showToast(this.i18n.t('toast.undone'), 'info', 1500);
       }
     } finally {
@@ -572,12 +554,13 @@ class App {
       const state = this.history.redo(this.mindmap.toJSON());
       if (state) {
         this.mindmap.fromJSON(state, false);
-        if (prevSelectedId && this.mindmap.findNode(prevSelectedId)) {
+        if (prevSelectedId && this.mindmap.isNodeVisible(prevSelectedId)) {
           this.mindmap.selectNode(prevSelectedId);
         } else if (this.mindmap.root) {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
         this._doRenderMap();
+        this.triggerAutoSave();
         showToast(this.i18n.t('toast.redone'), 'info', 1500);
       }
     } finally {
@@ -585,14 +568,22 @@ class App {
     }
   }
 
-  triggerAutoSave = debounce(() => {
+  triggerAutoSave(syncDrive = true) {
+    this.saveLocallySoon();
+    if (syncDrive && this.currentMapId && this.mindmap.root) {
+      const name = $('#map-name')?.value.trim() || this.currentMapName;
+      this.gdrive.queueAutoSave(this.currentMapId, name, () => this.mindmap.toJSON());
+    }
+  }
+
+  saveLocallySoon = debounce(() => {
     if (!this.mindmap) return;
     if (!this.currentMapId) {
       this.currentMapId = generateId();
     }
-    this.currentMapName = $('#map-name')?.value?.trim() || (this.i18n ? this.i18n.t('map.untitled') : 'Untitled Map');
     if (this.mindmap.root) {
-      this.storage.autoSave(this.currentMapId, this.mindmap.toJSON(), this.currentMapName);
+      const draftName = $('#map-name')?.value.trim() || this.currentMapName;
+      this.storage.autoSave(this.currentMapId, this.mindmap.toJSON(), draftName);
     }
   }, 1000);
 
@@ -718,15 +709,6 @@ class App {
   handleContextMenu(nodeId, e) {
     this.mindmap.selectNode(nodeId);
     const menu = $('#context-menu');
-    const node = this.mindmap.findNode(nodeId);
-
-    // Update collapse/expand text
-    const collapseText = $('#ctx-collapse-text');
-    if (node && node.collapsed) {
-      collapseText.textContent = this.i18n.t('context.expand');
-    } else {
-      collapseText.textContent = this.i18n.t('context.collapse');
-    }
 
     // Position menu
     menu.style.left = `${e.clientX}px`;
@@ -734,16 +716,7 @@ class App {
     menu.classList.remove('hidden');
     menu.classList.add('open');
 
-    // Ensure menu stays within viewport
-    requestAnimationFrame(() => {
-      const rect = menu.getBoundingClientRect();
-      if (rect.right > window.innerWidth) {
-        menu.style.left = `${window.innerWidth - rect.width - 8}px`;
-      }
-      if (rect.bottom > window.innerHeight) {
-        menu.style.top = `${window.innerHeight - rect.height - 8}px`;
-      }
-    });
+    this.clampToViewport(menu);
   }
 
   hideContextMenu() {
@@ -756,6 +729,12 @@ class App {
 
   // ==================== LINE CONTEXT MENU ====================
 
+  showArrowSize(style) {
+    const size = resolveArrowSize(style, this.mindmap.globalLineStyle);
+    $('#line-arrow-length').value = size.arrowLength;
+    $('#line-arrow-width').value = size.arrowWidth;
+  }
+
   handleLineClick(parentId, childId, e) {
     this.selectedLineChildId = childId;
     this.allLinesSelected = false;
@@ -765,6 +744,7 @@ class App {
     if (!box) return;
 
     const childNode = this.mindmap.findNode(childId);
+    this.showArrowSize(childNode);
     if (childNode) {
       const width = childNode.lineWidth || 2;
       box.querySelectorAll('.line-val-btn[data-width]').forEach(b => {
@@ -781,9 +761,9 @@ class App {
         b.classList.toggle('active', b.dataset.dash === dash);
       });
 
-      const color = childNode.lineColor || 'inherit';
+      const color = (childNode.lineColor || 'inherit').toLowerCase();
       box.querySelectorAll('.line-swatch').forEach(s => {
-        s.classList.toggle('active', s.dataset.lineColor === color);
+        s.classList.toggle('active', s.dataset.lineColor.toLowerCase() === color);
       });
 
       const arrow = childNode.lineArrow || 'none';
@@ -817,6 +797,7 @@ class App {
     if (!box) return;
 
     const conn = (this.mindmap.connections || []).find(c => c.id === connectionId);
+    this.showArrowSize(conn);
     if (conn) {
       const width = conn.lineWidth || 2;
       box.querySelectorAll('.line-val-btn[data-width]').forEach(b => {
@@ -833,9 +814,9 @@ class App {
         b.classList.toggle('active', b.dataset.dash === dash);
       });
 
-      const color = conn.lineColor || '#38BDF8';
+      const color = (conn.lineColor || 'inherit').toLowerCase();
       box.querySelectorAll('.line-swatch').forEach(s => {
-        s.classList.toggle('active', s.dataset.lineColor === color);
+        s.classList.toggle('active', s.dataset.lineColor.toLowerCase() === color);
       });
 
       const arrow = conn.lineArrow || 'none';
@@ -862,26 +843,51 @@ class App {
 
   updatePropertiesPanel(nodeId) {
     const node = nodeId ? this.mindmap.findNode(nodeId) : null;
-    if (!node) return;
+    if (!node) {
+      this.hidePropertiesPanel();
+      return;
+    }
 
-    // Update color swatches
     document.querySelectorAll('#color-picker .color-swatch').forEach(swatch => {
-      swatch.classList.toggle('active', (swatch.dataset.color || '') === (node.color || ''));
+      const active = swatch.dataset.color === (node.color || '');
+      swatch.classList.toggle('active', active);
+      swatch.setAttribute('aria-pressed', String(active));
+    });
+    document.querySelectorAll('#icon-picker .icon-option').forEach(option => {
+      const active = option.dataset.icon === (node.icon || '');
+      option.classList.toggle('active', active);
+      option.setAttribute('aria-pressed', String(active));
     });
 
-    // Update notes
     const notesEl = $('#node-notes');
-    if (notesEl && document.activeElement !== notesEl) {
+    if (notesEl.dataset.nodeId !== nodeId || document.activeElement !== notesEl) {
       notesEl.value = node.notes || '';
     }
+    notesEl.dataset.nodeId = nodeId;
+
+    const collapse = $('#props-collapse');
+    const collapseText = $('#props-collapse-text');
+    collapse.disabled = !node.children?.length;
+    collapseText.dataset.i18n = node.collapsed ? 'context.expand' : 'context.collapse';
+    collapseText.textContent = this.i18n.t(collapseText.dataset.i18n);
   }
 
   showPropertiesPanel() {
-    $('#properties-panel').classList.add('open');
+    const nodeId = this.mindmap.selectedNodeId;
+    if (!nodeId) return;
+    this.updatePropertiesPanel(nodeId);
+    const panel = $('#properties-panel');
+    panel.querySelector('.properties-body').scrollTop = 0;
+    panel.inert = false;
+    panel.classList.add('open');
+    $('#btn-close-props').focus({ preventScroll: true });
   }
 
   hidePropertiesPanel() {
-    $('#properties-panel').classList.remove('open');
+    const panel = $('#properties-panel');
+    if (panel.contains(document.activeElement)) document.activeElement.blur();
+    panel.inert = true;
+    panel.classList.remove('open');
   }
 
   // ==================== KEYBOARD SHORTCUTS ====================
@@ -965,7 +971,7 @@ class App {
       navigateRight: () => this.navigateNode('right'),
       zoomIn: () => this.canvas.zoomIn(),
       zoomOut: () => this.canvas.zoomOut(),
-      fitToView: () => this.centerView(),
+      fitToView: () => this.canvas.fitToView(this.lastBounds),
       selectAll: () => { /* No-op for now */ },
       copyNode: () => {
         const selected = this.mindmap.getSelectedNode();
@@ -1029,6 +1035,30 @@ class App {
   // ==================== TOOLBAR LISTENERS ====================
 
   setupToolbarListeners() {
+    const toolbar = $('#toolbar');
+    const updateToolbarOverflow = () => {
+      const lastGroup = toolbar.lastElementChild;
+      const paddingRight = parseFloat(getComputedStyle(toolbar).paddingRight);
+      const contentWidth = lastGroup.offsetLeft + lastGroup.offsetWidth + paddingRight;
+      toolbar.classList.toggle('has-overflow', contentWidth > toolbar.clientWidth + 1);
+    };
+    const toolbarObserver = new ResizeObserver(updateToolbarOverflow);
+    toolbarObserver.observe(toolbar);
+    for (const item of toolbar.children) toolbarObserver.observe(item);
+    updateToolbarOverflow();
+
+    toolbar.addEventListener('wheel', (event) => {
+      if (!event.cancelable || event.ctrlKey || event.metaKey || !toolbar.classList.contains('has-overflow')) return;
+      const { deltaMode, deltaX, deltaY } = event;
+      if (Math.abs(deltaY) <= Math.abs(deltaX)) return;
+
+      let pixelsPerUnit = 1;
+      if (deltaMode === WheelEvent.DOM_DELTA_LINE) pixelsPerUnit = 16;
+      if (deltaMode === WheelEvent.DOM_DELTA_PAGE) pixelsPerUnit = toolbar.clientWidth;
+      event.preventDefault();
+      toolbar.scrollLeft += deltaY * pixelsPerUnit;
+    }, { passive: false });
+
     // New map
     $('#btn-new-map').addEventListener('click', () => {
       this.createNewMap();
@@ -1122,6 +1152,8 @@ class App {
       $('#line-context-box').classList.toggle('hidden', !this.allLinesSelected);
       this.renderMap();
       if (this.allLinesSelected) {
+        this.showArrowSize();
+        this.clampToViewport($('#line-context-box'));
         showToast('Connector Lines Selected', 'info', 2000);
       }
     });
@@ -1147,7 +1179,8 @@ class App {
       this.renderMap();
       showToast(this.mindmap.smartAutoLayout ? 'Smart Auto-Layout Active' : 'Free Positioning Mode', 'info', 2000);
     });
-    $('#btn-fit-view').addEventListener('click', () => this.centerView());
+    $('#btn-fit-view').addEventListener('click', () => this.canvas.fitToView(this.lastBounds));
+    $('#btn-fit-zoom').addEventListener('click', () => this.canvas.fitToView(this.lastBounds));
     $('#btn-center-root').addEventListener('click', () => {
       this.canvas.centerOnPoint(0, 0, true);
       if (this.mindmap.root) this.mindmap.selectNode(this.mindmap.root.id);
@@ -1158,6 +1191,17 @@ class App {
     $('#btn-zoom-out').addEventListener('click', () => this.canvas.zoomOut());
 
     // Theme
+    const palette = $('#canvas-palette');
+    const openBackgroundEditor = this.setupCanvasBackgroundEditor(palette);
+    palette.value = document.documentElement.dataset.palette || 'neutral';
+    palette.addEventListener('change', () => {
+      if (palette.value === 'image') {
+        palette.value = document.documentElement.dataset.palette || 'neutral';
+        openBackgroundEditor();
+        return;
+      }
+      this.theme.setCanvasPalette(palette.value);
+    });
     $('#btn-theme').addEventListener('click', () => this.theme.toggle());
 
     // Language
@@ -1171,19 +1215,19 @@ class App {
 
     // Map name editing
     const mapNameInput = $('#map-name');
-    const updateAndSaveMapName = () => {
+    mapNameInput?.addEventListener('input', () => this.triggerAutoSave());
+    mapNameInput?.addEventListener('blur', () => {
       if (!this.currentMapId) return;
-      const newName = mapNameInput.value.trim() || this.i18n.t('map.untitled');
-      this.currentMapName = newName;
-      mapNameInput.value = newName;
-      this.saveCurrentMap(false);
-    };
-
-    mapNameInput?.addEventListener('input', debounce(updateAndSaveMapName, 300));
-    mapNameInput?.addEventListener('change', updateAndSaveMapName);
-    mapNameInput?.addEventListener('blur', updateAndSaveMapName);
+      const name = mapNameInput.value.trim() || this.i18n.t('map.untitled');
+      mapNameInput.value = name;
+      if (name !== this.currentMapName) {
+        const timedDriveSave = Boolean(this.gdrive?.autoSaveMinutes);
+        this.saveCurrentMap(false, !timedDriveSave);
+        if (timedDriveSave) this.triggerAutoSave();
+      }
+    });
     mapNameInput?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         mapNameInput.blur();
       }
@@ -1214,7 +1258,12 @@ class App {
     // Don't show bar here - it only appears when user selects text
 
     const fontSizeSelect = $('#fmt-font-size');
-    if (fontSizeSelect) fontSizeSelect.value = node.fontSize ? String(node.fontSize) : '14';
+    const selectedRange = this.savedTextRange;
+    if (fontSizeSelect) {
+      const size = selectedRange && nodeEl.contains(selectedRange.commonAncestorContainer)
+        ? getFontSizeAt(selectedRange) : node.fontSize || 14;
+      setFontSizeOption(fontSizeSelect, size);
+    }
 
     $('#fmt-bold')?.classList.toggle('active', node.fontWeight === 'bold');
     $('#fmt-italic')?.classList.toggle('active', node.fontStyle === 'italic');
@@ -1248,7 +1297,18 @@ class App {
           } catch (e) {}
         }
 
-        const hasSelection = sel && !sel.isCollapsed && sel.rangeCount > 0 && textSpan.contains(sel.anchorNode);
+        const hasSelection = sel && !sel.isCollapsed && sel.rangeCount > 0 && textSpan.contains(sel.getRangeAt(0).commonAncestorContainer);
+
+        if (cmd === 'fontSize') {
+          if (!hasSelection) return;
+          const range = resizeTextSelection(textSpan, sel.getRangeAt(0), Number(value));
+          if (!range) return;
+          sel.removeAllRanges();
+          sel.addRange(range);
+          this.savedTextRange = range.cloneRange();
+          this.mindmap.updateNode(selectedNode.id, { text: this.renderer.getNodeTextHTML(textSpan) });
+          return;
+        }
 
         if (hasSelection) {
           const wasEditable = textSpan.isContentEditable;
@@ -1328,21 +1388,6 @@ class App {
             } catch (err) {
               document.execCommand('foreColor', false, targetVal);
             }
-          } else if (cmd === 'fontSize') {
-            try {
-              const range = sel.getRangeAt(0);
-              const span = document.createElement('span');
-              span.style.fontSize = `${value}px`;
-              span.appendChild(range.extractContents());
-              range.insertNode(span);
-              const newRange = document.createRange();
-              newRange.selectNodeContents(span);
-              sel.removeAllRanges();
-              sel.addRange(newRange);
-              this.savedTextRange = newRange.cloneRange();
-            } catch (err) {
-              console.warn('fontSize error:', err);
-            }
           } else if (cmd === 'fontName' || cmd === 'fontFamily') {
             try {
               const range = sel.getRangeAt(0);
@@ -1368,7 +1413,7 @@ class App {
 
           if (!wasEditable) textSpan.contentEditable = 'false';
 
-          const cleanHTML = textSpan.innerHTML;
+          const cleanHTML = this.renderer.getNodeTextHTML(textSpan);
           this.mindmap.updateNode(selectedNode.id, { text: cleanHTML });
           
           if (sel.rangeCount > 0) {
@@ -1382,11 +1427,6 @@ class App {
             this.mindmap.updateNode(selectedNode.id, { highlightColor: (value === 'none' || !value) ? null : value });
           } else if (cmd === 'foreColor') {
             this.mindmap.updateNode(selectedNode.id, { textColor: (value === 'inherit' || !value) ? null : value });
-          } else if (cmd === 'fontSize') {
-            const newSize = parseInt(value);
-            delete selectedNode.customWidth;
-            delete selectedNode.customHeight;
-            this.mindmap.updateNode(selectedNode.id, { fontSize: newSize });
           } else if (cmd === 'bold') {
             const isBold = selectedNode.fontWeight === 'bold';
             this.mindmap.updateNode(selectedNode.id, { fontWeight: isBold ? 'normal' : 'bold' });
@@ -1439,7 +1479,6 @@ class App {
       e.stopPropagation();
       const current = parseInt($('#fmt-font-size')?.value || 14);
       const next = Math.min(36, current + 2);
-      if ($('#fmt-font-size')) $('#fmt-font-size').value = String(next);
       applyFormatCommand('fontSize', String(next));
     });
 
@@ -1448,7 +1487,6 @@ class App {
       e.stopPropagation();
       const current = parseInt($('#fmt-font-size')?.value || 14);
       const next = Math.max(10, current - 2);
-      if ($('#fmt-font-size')) $('#fmt-font-size').value = String(next);
       applyFormatCommand('fontSize', String(next));
     });
 
@@ -1527,6 +1565,7 @@ class App {
           const nodeEl = nodeTextEl.closest('.mindmap-node');
           if (nodeEl) {
             this.savedTextRange = range.cloneRange();
+            setFontSizeOption($('#fmt-font-size'), getFontSizeAt(range));
             const rect = range.getBoundingClientRect();
             if (bar) {
               bar.style.left = `${Math.max(10, rect.left + rect.width / 2 - 200)}px`;
@@ -1582,39 +1621,20 @@ class App {
         return; // Skip if user is typing in an input, textarea, or right editor panel
       }
 
-      const items = e.clipboardData ? e.clipboardData.items : [];
-      let imagePasted = false;
+      const files = this.clipboardImages(e);
+      const copied = readEditorClipboardImage(e.clipboardData);
+      if (!copied && !files.length) return;
+      e.preventDefault();
+      const target = this.mindmap.getSelectedNode() || this.mindmap.root;
+      if (!target) return;
+      this.openRightEditorPanel(target.id);
+      const field = $('#right-editor-content');
+      const end = document.createRange();
+      end.selectNodeContents(field);
+      end.collapse(false);
+      if (copied) this.insertEditorImageSources(field, end, [copied]);
+      else await this.insertEditorImages(files, end);
 
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf('image') !== -1) {
-          imagePasted = true;
-          const file = items[i].getAsFile();
-          if (file) {
-            e.preventDefault();
-            const b64 = await compressImageFile(file, 1200);
-            const selected = this.mindmap.getSelectedNode() || this.mindmap.root;
-            if (selected) {
-              let imagesList = selected.images ? [...selected.images] : (selected.image ? [selected.image] : []);
-              imagesList.push({ src: b64, width: 180, height: 120 });
-              delete selected.customWidth;
-              delete selected.customHeight;
-              delete selected.measuredWidth;
-              delete selected.measuredHeight;
-              this.mindmap.updateNode(selected.id, {
-                images: imagesList,
-                customWidth: undefined,
-                customHeight: undefined
-              });
-              this.saveCurrentMap(false);
-              this.renderMap();
-              showToast('📷 Đã tự động dán & tối ưu hình ảnh vào Node!', 'success', 2500);
-            }
-          }
-        }
-      }
-      if (imagePasted) {
-        e.preventDefault();
-      }
     });
   }
 
@@ -1721,6 +1741,36 @@ class App {
       });
     });
 
+    const arrowInputs = box.querySelectorAll('[data-arrow-dimension]');
+    const readArrowSize = () => {
+      const selected = this.selectedConnectionId
+        ? this.mindmap.connections.find(conn => conn.id === this.selectedConnectionId)
+        : this.mindmap.findNode(this.selectedLineChildId);
+      const current = resolveArrowSize(selected, this.mindmap.globalLineStyle);
+      const values = {};
+      for (const input of arrowInputs) {
+        if (Number.isFinite(input.valueAsNumber)) values[input.dataset.arrowDimension] = input.valueAsNumber;
+      }
+      return resolveArrowSize(values, current);
+    };
+    for (const input of arrowInputs) {
+      const { min, max } = ARROW_DIMENSIONS[input.dataset.arrowDimension];
+      input.min = min;
+      input.max = max;
+      input.addEventListener('change', () => {
+        const size = readArrowSize();
+        if (this.selectedConnectionId) this.mindmap.updateConnection(this.selectedConnectionId, size);
+        else if (this.selectedLineChildId) this.mindmap.updateNode(this.selectedLineChildId, size);
+        else if (this.allLinesSelected) this.mindmap.setAllArrowSizes(size);
+        this.showArrowSize(size);
+      });
+    }
+    $('#btn-apply-arrow-size-all').addEventListener('click', () => {
+      this.mindmap.setAllArrowSizes(readArrowSize());
+      this.showArrowSize();
+      showToast('Đã áp dụng kích thước cho tất cả mũi tên', 'success', 2000);
+    });
+
     // Line Text / Label input
     const textInput = $('#line-text-input');
     if (textInput) {
@@ -1756,6 +1806,104 @@ class App {
   }
 
   // ==================== MODAL MANAGEMENT ====================
+
+  setupCanvasBackgroundEditor(opener) {
+    const modal = $('#canvas-background-modal');
+    const preview = $('#background-preview-image');
+    const fileInput = $('#background-image-input');
+    const choose = $('#background-choose');
+    const remove = $('#background-remove');
+    const blur = $('#background-blur');
+    const opacity = $('#background-opacity');
+    const blurValue = $('#background-blur-value');
+    const opacityValue = $('#background-opacity-value');
+    const apply = $('#background-apply');
+    const status = $('#background-status');
+    let draft = null;
+    let openingMapId = null;
+    let imageRequest = 0;
+    let loading = false;
+
+    blur.max = String(BACKGROUND_MAX_BLUR);
+    preview.addEventListener('error', () => {
+      preview.hidden = true;
+      status.textContent = this.i18n.t('background.error');
+    });
+    const renderDraft = () => {
+      const settings = draft || BACKGROUND_DEFAULTS;
+      updateBackgroundImage(preview, draft);
+      blur.value = settings.blur;
+      opacity.value = settings.opacity;
+      blurValue.value = `${settings.blur} px`;
+      opacityValue.value = `${settings.opacity}%`;
+      blur.disabled = opacity.disabled = !draft;
+      remove.hidden = !draft;
+      apply.disabled = loading || (!draft && !this.mindmap.background);
+    };
+
+    choose.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      const request = ++imageRequest;
+      loading = true;
+      status.textContent = this.i18n.t('background.loading');
+      renderDraft();
+
+      try {
+        const image = await compressImageFile(file, 1600, 0.8);
+        if (!normalizeBackground({ image })) throw new Error('Invalid background image');
+        const candidate = new Image();
+        candidate.src = image;
+        await candidate.decode();
+        if (request !== imageRequest || !modal.classList.contains('open') || openingMapId !== this.currentMapId) return;
+        draft = { ...(draft || BACKGROUND_DEFAULTS), image };
+        status.textContent = '';
+      } catch {
+        if (request === imageRequest) status.textContent = this.i18n.t('background.error');
+      } finally {
+        if (request === imageRequest) {
+          loading = false;
+          renderDraft();
+        }
+      }
+    });
+
+    const updateSettings = () => {
+      if (!draft) return;
+      draft = { ...draft, blur: blur.valueAsNumber, opacity: opacity.valueAsNumber };
+      renderDraft();
+    };
+    blur.addEventListener('input', updateSettings);
+    opacity.addEventListener('input', updateSettings);
+
+    remove.addEventListener('click', () => {
+      imageRequest++;
+      loading = false;
+      status.textContent = '';
+      draft = null;
+      renderDraft();
+      choose.focus();
+    });
+
+    apply.addEventListener('click', () => {
+      if (openingMapId === this.currentMapId) this.mindmap.setBackground(draft);
+      modal.classList.remove('open');
+      opener.focus();
+    });
+
+    return () => {
+      imageRequest++;
+      loading = false;
+      openingMapId = this.currentMapId;
+      draft = this.mindmap.background;
+      status.textContent = '';
+      renderDraft();
+      this.showModal('canvas-background-modal');
+      choose.focus();
+    };
+  }
 
   setupModalListeners() {
     // Close modals on overlay click or close button
@@ -1827,20 +1975,43 @@ class App {
       });
     });
 
-    // Notes textarea
     const notesEl = $('#node-notes');
-    notesEl.addEventListener('input', debounce(() => {
-      const selected = this.mindmap.getSelectedNode();
-      if (selected) {
-        this.mindmap.updateNode(selected.id, { notes: notesEl.value });
+    let pendingNotes = null;
+    let notesTimer = null;
+    const saveNotes = () => {
+      clearTimeout(notesTimer);
+      const edit = pendingNotes;
+      pendingNotes = null;
+      if (edit && edit.mapId === this.currentMapId && edit.mindmap === this.mindmap) {
+        edit.mindmap.updateNode(edit.nodeId, { notes: edit.notes });
       }
-    }, 500));
+    };
+    notesEl.addEventListener('input', () => {
+      const nodeId = notesEl.dataset.nodeId;
+      if (!nodeId) return;
+      if (pendingNotes && (pendingNotes.nodeId !== nodeId || pendingNotes.mapId !== this.currentMapId)) saveNotes();
+      pendingNotes = { mapId: this.currentMapId, mindmap: this.mindmap, nodeId, notes: notesEl.value };
+      clearTimeout(notesTimer);
+      notesTimer = setTimeout(saveNotes, 500);
+    });
+    notesEl.addEventListener('blur', saveNotes);
+
+    $('#props-add-image').addEventListener('click', () => {
+      const node = this.mindmap.getSelectedNode();
+      if (node) this.triggerImageUpload(node.id);
+    });
+    $('#props-add-math').addEventListener('click', () => {
+      const node = this.mindmap.getSelectedNode();
+      if (node) this.mathEditor.open(node.id);
+    });
+    $('#props-collapse').addEventListener('click', () => {
+      const node = this.mindmap.getSelectedNode();
+      if (node) this.mindmap.toggleCollapse(node.id);
+    });
 
     // Close properties panel
     $('#btn-close-props').addEventListener('click', () => this.hidePropertiesPanel());
 
-    // Open properties panel on node select with color/icon click
-    // Will show automatically when context menu "color" or "icon" action is used
   }
 
   // ==================== CONTEXT MENU LISTENERS ====================
@@ -1906,19 +2077,8 @@ class App {
             if (parent) this.mindmap.selectNode(parent.id);
             showToast(this.i18n.t('toast.deleted'), 'info', 2000);
             break;
-          case 'color':
-          case 'icon':
-          case 'notes':
+          case 'properties':
             this.showPropertiesPanel();
-            break;
-          case 'math':
-            this.mathEditor.open(selected ? selected.id : null);
-            break;
-          case 'image':
-            this.triggerImageUpload(selected ? selected.id : null);
-            break;
-          case 'collapse':
-            this.mindmap.toggleCollapse(selected.id);
             break;
           case 'copy':
             this.clipboard = this.mindmap.copySubtree(selected.id);
@@ -1943,13 +2103,6 @@ class App {
               this.mindmap.resetPositions(selected.id);
               this.renderMap();
             }
-            break;
-          case 'notes':
-            this.showPropertiesPanel();
-            setTimeout(() => {
-              const notesEl = $('#node-notes');
-              if (notesEl) notesEl.focus();
-            }, 50);
             break;
         }
       });
@@ -2029,7 +2182,8 @@ class App {
 
   // ==================== SAVE / LOAD ====================
 
-  saveCurrentMap(showToastMessage = true) {
+  async saveCurrentMap(showToastMessage = true, syncDrive = showToastMessage) {
+    if (showToastMessage && this.editingRightNodeId) await this.applyRightEditorToNode();
     if (!this.mindmap) return;
     if (!this.currentMapId) {
       this.currentMapId = generateId();
@@ -2046,8 +2200,8 @@ class App {
       showToast('💾 Đã lưu thành công sơ đồ vào hệ thống!', 'success', 2500);
     }
 
-    if (this.gdrive && this.gdrive.isConnected()) {
-      this.handleGDriveSave();
+    if (syncDrive && this.gdrive.isConnected()) {
+      await this.handleGDriveSave();
     }
   }
 
@@ -2084,63 +2238,8 @@ class App {
       return;
     }
 
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.multiple = true;
-    input.onchange = async (e) => {
-      const files = Array.from(e.target.files);
-      if (!files || files.length === 0) return;
-
-      showToast(`🖼️ Đang nạp và tối ưu ${files.length} hình ảnh...`, 'info', 3000);
-      let existingImages = node.images ? [...node.images] : (node.image ? [{ src: node.image, width: 160, height: 100 }] : []);
-
-      for (const file of files) {
-        const dataUrl = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = (event) => resolve(event.target.result);
-          reader.readAsDataURL(file);
-        });
-
-        const compressedUrl = await new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            let w = img.width;
-            let h = img.height;
-            const maxDim = 1920;
-            if (w > maxDim || h > maxDim) {
-              if (w > h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
-            }
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/webp', 0.82));
-          };
-          img.onerror = () => resolve(dataUrl);
-          img.src = dataUrl;
-        });
-
-        existingImages.push({ src: compressedUrl, width: 160, height: 100 });
-      }
-
-      this.mindmap.updateNode(node.id, {
-        images: existingImages,
-        customWidth: undefined,
-        customHeight: undefined
-      });
-      this.renderMap();
-      this.saveCurrentMap(true);
-      showToast(`✅ Đã chèn thành công ${files.length} hình ảnh vào Node!`, 'success', 2500);
-    };
-    input.click();
+    if (this.editingRightNodeId !== node.id) this.openRightEditorPanel(node.id);
+    $('#right-image-input').click();
   }
 
   async showOpenMapModal() {
@@ -2266,10 +2365,10 @@ class App {
       const fullTreeData = this.mindmap.toJSON(true);
       switch (format) {
         case 'png':
-          this.exporter.exportPNG($('#canvas-transform'), $('#svg-connectors'), `${name}.png`, this.mindmap.root, this.lastLayoutData, this.lastBounds);
+          await this.exporter.exportPNG($('#canvas-transform'), $('#svg-connectors'), `${name}.png`, this.mindmap.root, this.lastLayoutData, this.lastBounds, this.mindmap.background);
           break;
         case 'svg':
-          this.exporter.exportSVG($('#canvas-transform'), $('#svg-connectors'), `${name}.svg`, this.mindmap.root, this.lastLayoutData, this.lastBounds);
+          await this.exporter.exportSVG($('#canvas-transform'), $('#svg-connectors'), `${name}.svg`, this.mindmap.root, this.lastLayoutData, this.lastBounds, this.mindmap.background);
           break;
         case 'json':
           this.exporter.exportJSON(fullTreeData, name, `${name}.json`);
@@ -2288,7 +2387,7 @@ class App {
     }
   }
 
-  async applyImportedResult(result) {
+  async applyImportedResult(result, driveFileId = null) {
     if (!result || !result.tree) {
       throw new Error('Dữ liệu sơ đồ rỗng hoặc không đúng cấu trúc.');
     }
@@ -2298,6 +2397,7 @@ class App {
     }
 
     this.currentMapId = generateId();
+    if (driveFileId) this.gdrive.setMapLink(this.currentMapId, { fileId: driveFileId });
     this.currentMapName = result.name || this.i18n.t('map.untitled');
     if ($('#map-name')) $('#map-name').value = this.currentMapName;
 
@@ -2481,6 +2581,7 @@ class App {
   // ==================== GOOGLE DRIVE ====================
 
   showGDriveModal() {
+    $('#gdrive-setup-origin').textContent = window.location.origin;
     const clientIdInput = $('#gdrive-client-id');
     if (clientIdInput && this.gdrive.clientId) {
       clientIdInput.value = this.gdrive.clientId;
@@ -2533,10 +2634,22 @@ class App {
       btnSaveCurrent.addEventListener('click', () => this.handleGDriveSave());
     }
 
-    const btnOpenFile = $('#btn-gdrive-open-file');
-    if (btnOpenFile && !btnOpenFile._hasDriveListener) {
-      btnOpenFile._hasDriveListener = true;
-      btnOpenFile.addEventListener('click', () => this.handleGDriveOpen());
+    for (const id of ['btn-gdrive-open-file', 'btn-gdrive-reload-files']) {
+      const button = document.getElementById(id);
+      if (!button._hasDriveListener) {
+        button._hasDriveListener = true;
+        button.addEventListener('click', () => this.handleGDriveOpen());
+      }
+    }
+
+    const interval = $('#gdrive-auto-save-interval');
+    interval.value = String(this.gdrive.autoSaveMinutes);
+    if (!interval._hasDriveListener) {
+      interval._hasDriveListener = true;
+      interval.addEventListener('change', () => {
+        this.gdrive.setAutoSaveMinutes(interval.value);
+        this.storage.setPreference('driveAutoSaveMinutes', this.gdrive.autoSaveMinutes);
+      });
     }
 
     this.showModal('gdrive-modal');
@@ -2557,6 +2670,9 @@ class App {
         btnAuth.classList.add('btn-secondary');
       }
     } else {
+      const list = $('#gdrive-file-list');
+      list.style.display = 'none';
+      list.replaceChildren();
       if (userNameEl) userNameEl.textContent = this.i18n.t('gdrive.notConnected');
       if (userEmailEl) userEmailEl.textContent = 'Configure Client ID or Access Token';
       if (btnAuth) {
@@ -2596,6 +2712,8 @@ class App {
   }
 
   async handleGDriveSave() {
+    const mapId = this.currentMapId;
+    if (!mapId || !this.mindmap.root) return;
     if (!this.gdrive.isConnected()) {
       if (this.gdrive.hasClientId()) {
         try {
@@ -2613,69 +2731,40 @@ class App {
       }
     }
 
-    if (!this.mindmap.root) return;
-
+    if (mapId !== this.currentMapId) return;
     showToast(this.i18n.t('gdrive.saving'), 'info', 3000);
-
-    // Generate custom thumbnail & indexable text if dirty, wrapped in separate try/catch
-    let thumbnailBase64Url = null;
-    let thumbnailMimeType = null;
-    let indexableText = '';
-
     try {
-      indexableText = buildIndexableText(this.mindmap);
-    } catch (e) {
-      console.warn('Failed to build indexable text:', e);
-    }
-
-    if (this.thumbnailDirty) {
-      try {
-        const thumbBlob = await generateMapThumbnail(this);
-        if (thumbBlob) {
-          thumbnailBase64Url = await blobToBase64Url(thumbBlob);
-          thumbnailMimeType = thumbBlob.type || 'image/png';
-        }
-      } catch (thumbErr) {
-        console.warn('Thumbnail generation failed, continuing save without custom thumbnail:', thumbErr);
-      }
-    }
-
-    try {
-      const name = this.currentMapName || 'Untitled Map';
-      const treeData = {
-        version: '1.0',
-        name: name,
-        savedAt: new Date().toISOString(),
-        tree: this.mindmap.root
-      };
-
-      const saveOpts = {
-        thumbnailBase64Url,
-        thumbnailMimeType,
-        indexableText,
-        folderId: (!this.currentMapDriveId && this.pendingDriveFolderId) ? this.pendingDriveFolderId : undefined
-      };
-
-      let result;
-      if (!this.currentMapDriveId && this.pendingDriveFolderId) {
-        result = await this.gdrive.createFileInFolder(name, JSON.stringify(treeData, null, 2), this.pendingDriveFolderId, saveOpts);
-        this.pendingDriveFolderId = null;
-      } else {
-        result = await this.gdrive.saveFile(name, JSON.stringify(treeData, null, 2), this.currentMapDriveId || null, saveOpts);
-      }
-      if (result && result.id) {
-        this.currentMapDriveId = result.id;
-      }
-      this.thumbnailDirty = false;
-
-      if (result && result.hasThumbnail) {
-        showToast('Đã lưu sơ đồ lên Google Drive kèm ảnh xem trước!', 'success');
-      } else {
-        showToast('Đã lưu sơ đồ lên Google Drive (.mindflow)!', 'success');
+      this.gdrive.cancelAutoSave(this.gdrive.getMapLink(mapId).fileId);
+      // Freeze the whole map, including cross-links and images, before any asynchronous work.
+      const name = this.currentMapName || this.i18n.t('map.untitled');
+      const content = JSON.stringify({
+        version: '1.0', name, savedAt: new Date().toISOString(), tree: this.mindmap.toJSON()
+      });
+      const result = await this.gdrive.saveLinkedMap(mapId, name, content, this.driveSaveHints(mapId));
+      if (this.currentMapId === mapId) {
+        showToast(result.hasThumbnail ? 'Đã lưu sơ đồ lên Google Drive kèm ảnh xem trước!' : 'Đã lưu sơ đồ lên Google Drive (.mindflow)!', 'success');
       }
     } catch (e) {
+      if (this.currentMapId === mapId) this.thumbnailDirty = true;
       showToast(e.message || this.i18n.t('toast.error'), 'error');
     }
+  }
+
+  async driveSaveHints(mapId) {
+    const hints = { indexableText: buildIndexableText(this.mindmap) };
+    if (!this.thumbnailDirty) return hints;
+    this.thumbnailDirty = false;
+    try {
+      const thumbnail = await generateMapThumbnail(this);
+      if (thumbnail && this.currentMapId === mapId) {
+        hints.thumbnailBase64Url = await blobToBase64Url(thumbnail);
+        hints.thumbnailMimeType = thumbnail.type || 'image/png';
+      }
+    } catch (err) {
+      if (this.currentMapId === mapId) this.thumbnailDirty = true;
+      console.warn('Could not generate Drive thumbnail:', err);
+    }
+    return hints;
   }
 
   async handleGDriveOpen() {
@@ -2684,16 +2773,29 @@ class App {
       return;
     }
 
+    const open = $('#btn-gdrive-open-file');
+    const reload = $('#btn-gdrive-reload-files');
+    if (reload.disabled) return;
+    open.disabled = reload.disabled = true;
+    const token = this.gdrive.token;
     const listContainer = $('#gdrive-file-list');
+    const message = text => {
+      const status = document.createElement('div');
+      status.className = 'map-list-empty';
+      status.textContent = text;
+      listContainer.replaceChildren(status);
+    };
     listContainer.style.display = 'block';
-    listContainer.innerHTML = '<div class="map-list-empty">Loading Google Drive (.mindflow) files...</div>';
+    listContainer.setAttribute('aria-busy', 'true');
+    message(this.i18n.t('gdrive.loading'));
 
     try {
       const files = await this.gdrive.listFiles();
-      listContainer.innerHTML = '';
+      if (this.gdrive.token !== token) return;
+      listContainer.replaceChildren();
 
       if (files.length === 0) {
-        listContainer.innerHTML = '<div class="map-list-empty">No .mindflow files found on Google Drive</div>';
+        message(this.i18n.t('gdrive.noFiles'));
         return;
       }
 
@@ -2701,19 +2803,23 @@ class App {
         const item = document.createElement('div');
         item.className = 'map-list-item';
         const dateStr = file.modifiedTime ? new Date(file.modifiedTime).toLocaleString() : '';
-        item.innerHTML = `
-          <div class="map-info">
-            <div class="map-name">📄 ${file.name}</div>
-            <div class="map-date">${dateStr}</div>
-          </div>
-        `;
+        const details = document.createElement('div');
+        details.className = 'map-info';
+        const name = document.createElement('div');
+        name.className = 'map-name';
+        name.textContent = `📄 ${file.name}`;
+        const date = document.createElement('div');
+        date.className = 'map-date';
+        date.textContent = dateStr;
+        details.append(name, date);
+        item.append(details);
         item.addEventListener('click', async () => {
           try {
             showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
             const content = await this.gdrive.loadFile(file.id);
             const tree = content.tree || content;
             this.currentMapId = generateId();
-            this.currentMapDriveId = file.id;
+            this.gdrive.setMapLink(this.currentMapId, { fileId: file.id });
             this.currentMapName = content.name || file.name.replace(/\.(mindflow|json)$/i, '');
             this.mindmap.fromJSON(tree);
             if (this.mindmap.root) {
@@ -2721,6 +2827,7 @@ class App {
             }
             this.history.init(this.mindmap.toJSON());
             $('#map-name').value = this.currentMapName;
+            this.saveCurrentMap(false);
             this.renderMap();
             setTimeout(() => this.centerView(), 100);
             this.closeAllModals();
@@ -2732,7 +2839,10 @@ class App {
         listContainer.appendChild(item);
       });
     } catch (e) {
-      listContainer.innerHTML = `<div class="map-list-empty" style="color: #EF4444;">${e.message || 'Failed to list files'}</div>`;
+      if (this.gdrive.token === token) message(e.message || this.i18n.t('gdrive.listFailed'));
+    } finally {
+      open.disabled = reload.disabled = false;
+      listContainer.removeAttribute('aria-busy');
     }
   }
 
@@ -2741,47 +2851,62 @@ class App {
   clampToViewport(element) {
     if (!element || element.classList.contains('hidden')) return;
     requestAnimationFrame(() => {
-      const rect = element.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      // Clamp right
-      if (rect.right > vw - 10) {
-        element.style.left = `${Math.max(10, vw - rect.width - 10)}px`;
-      }
-      // Clamp left
-      if (rect.left < 10) {
-        element.style.left = '10px';
-      }
-      // Clamp bottom
-      if (rect.bottom > vh - 10) {
-        element.style.top = `${Math.max(10, vh - rect.height - 10)}px`;
-      }
-      // Clamp top
-      if (rect.top < 10) {
-        element.style.top = '10px';
-      }
+      const viewport = window.visualViewport;
+      const left = (viewport?.offsetLeft || 0) + 8;
+      const top = (viewport?.offsetTop || 0) + 8;
+      const right = left + (viewport?.width || window.innerWidth) - 16;
+      const bottom = top + (viewport?.height || window.innerHeight) - 16;
+      element.style.left = Math.max(left, Math.min(element.offsetLeft, right - element.offsetWidth)) + 'px';
+      element.style.top = Math.max(top, Math.min(element.offsetTop, bottom - element.offsetHeight)) + 'px';
     });
   }
 
   // ==================== RIGHT EDITOR PANEL ====================
 
+  selectRightEditorImage(image) {
+    this.activeImage?.removeAttribute('data-editor-image-selected');
+    this.activeImage = image;
+    $('#image-controls').hidden = !image;
+    if (!image) return;
+    image.setAttribute('data-editor-image-selected', '');
+    $('#image-width').value = editorImageWidth(image);
+  }
+
+  getRightEditorHTML(content) {
+    if (!content?.contains(this.activeImage)) return content?.innerHTML || '';
+    const copy = content.cloneNode(true);
+    copy.querySelector('[data-editor-image-selected]')?.removeAttribute('data-editor-image-selected');
+    return copy.innerHTML;
+  }
+
   openRightEditorPanel(nodeId) {
     const node = nodeId ? this.mindmap.findNode(nodeId) : this.mindmap.getSelectedNode();
     if (!node) return;
 
+    this.imageSession = { pending: new Set() };
+    this.savedRightRange = null;
+    this.selectRightEditorImage(null);
+    $('#right-color-palette').classList.add('hidden');
+    $('#right-highlight-palette').classList.add('hidden');
     this.editingRightNodeId = node.id;
     this.mindmap.selectNode(node.id);
     this.hideAllContextBoxes();
 
     const drawer = $('#right-editor-panel');
     const content = $('#right-editor-content');
+    const canvasText = this.renderer.nodeElements.get(node.id)?.querySelector('.node-text');
+    const baseFontSize = node.fontSize || (canvasText ? parseFloat(getComputedStyle(canvasText).fontSize) : 14);
 
     if (content) {
       let rawText = node.text || '';
       if (rawText.includes('katex-rendered')) {
         const tempDiv = document.createElement('div');
         tempDiv.innerHTML = rawText;
-        rawText = this.renderer.extractTextWithNewlines(tempDiv);
+        tempDiv.querySelectorAll('.katex-rendered').forEach(el => {
+          const tex = el.querySelector('annotation')?.textContent;
+          if (tex) el.replaceWith(document.createTextNode('\\(' + tex + '\\)'));
+        });
+        rawText = tempDiv.innerHTML;
       }
       const hasHtml = /<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|img|br|ul|ol|li)\b[^>]*>/i.test(rawText);
       if (hasHtml) {
@@ -2794,35 +2919,26 @@ class App {
           .replace(/\n/g, '<br>');
       }
 
-      // Backward compatibility: Convert existing node.images into inline <img> tags if not already present
-      const imagesList = node.images || (node.image ? [typeof node.image === 'string' ? { src: node.image } : node.image] : []);
-      if (Array.isArray(imagesList) && imagesList.length > 0) {
-        imagesList.forEach(imgObj => {
-          const src = typeof imgObj === 'string' ? imgObj : (imgObj ? imgObj.src : null);
-          const w = imgObj && imgObj.width ? imgObj.width : 160;
-          if (src && !content.innerHTML.includes(src.substring(0, 50))) {
-            const img = document.createElement('img');
-            img.src = src;
-            img.className = 'inline-editor-image';
-            img.style.width = `${w}px`;
-            img.style.maxWidth = '100%';
-            img.style.display = 'inline-block';
-            img.style.verticalAlign = 'middle';
-            img.style.margin = '4px 6px';
-            img.contentEditable = 'false';
-            content.appendChild(img);
-          }
-        });
-      }
-
       content.style.textAlign = node.textAlign || 'left';
+      content.style.fontSize = `${baseFontSize}px`;
     }
 
-    if ($('#right-fmt-font-size')) $('#right-fmt-font-size').value = String(node.fontSize || 14);
+    setFontSizeOption($('#right-fmt-font-size'), baseFontSize);
     if ($('#right-fmt-font-family')) $('#right-fmt-font-family').value = node.fontFamily || 'Inter';
 
     const imagesList = node.images || (node.image ? [typeof node.image === 'string' ? { src: node.image } : node.image] : []);
-    this.rightEditorImages = deepClone(imagesList);
+    const row = document.createDocumentFragment();
+    for (const item of imagesList) {
+      const src = typeof item === 'string' ? item : item?.src;
+      if (!src) continue;
+      const img = document.createElement('img');
+      img.className = 'inline-editor-image';
+      img.src = src;
+      img.style.cssText = 'display:inline-block;vertical-align:middle;width:' + (Number(item.width) || 160) + 'px';
+      row.append(img);
+    }
+    if (row.childNodes.length) { row.append(document.createElement('br')); content.prepend(row); }
+    this.rightEditorImages = [];
     this.renderRightEditorImages();
 
     // Load or initialize persistent undo/redo history for this specific node
@@ -2836,19 +2952,26 @@ class App {
     } catch (err) {}
 
     drawer?.classList.add('open');
-    setTimeout(() => {
-      content?.focus();
-    }, 50);
+    const body = drawer?.querySelector('.right-editor-body');
+    if (body) body.scrollTop = 0;
+    if (content) content.scrollLeft = 0;
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      setTimeout(() => {
+        if (this.editingRightNodeId === node.id) content?.focus({ preventScroll: true });
+      }, 50);
+    }
   }
 
   closeRightEditorPanel() {
     const drawer = $('#right-editor-panel');
     if (drawer) {
-      drawer.classList.remove('open');
+      drawer.classList.remove('open', 'expanded-sheet', 'typing', 'show-type-tools');
+      $('#right-typing-tools').setAttribute('aria-expanded', 'false');
       if (document.activeElement && drawer.contains(document.activeElement)) {
         document.activeElement.blur();
       }
     }
+    this.selectRightEditorImage(null);
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
     this.rightEditorHistory = null;
@@ -2858,9 +2981,8 @@ class App {
   loadOrCreateRightEditorHistory(nodeId) {
     const contentEl = $('#right-editor-content');
     const currentSnapshot = {
-      html: contentEl ? contentEl.innerHTML : '',
+      html: this.getRightEditorHTML(contentEl),
       images: deepClone(this.rightEditorImages || []),
-      fontSize: $('#right-fmt-font-size')?.value || '14',
       fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
     };
     const currentSnapJson = JSON.stringify(currentSnapshot);
@@ -2899,9 +3021,8 @@ class App {
     if (!contentEl) return;
 
     const snapshot = {
-      html: contentEl.innerHTML,
+      html: this.getRightEditorHTML(contentEl),
       images: deepClone(this.rightEditorImages || []),
-      fontSize: $('#right-fmt-font-size')?.value || '14',
       fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
     };
 
@@ -2925,9 +3046,8 @@ class App {
     try {
       const contentEl = $('#right-editor-content');
       const currentSnapshot = {
-        html: contentEl ? contentEl.innerHTML : '',
+        html: this.getRightEditorHTML(contentEl),
         images: deepClone(this.rightEditorImages || []),
-        fontSize: $('#right-fmt-font-size')?.value || '14',
         fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
       };
       this.rightEditorHistory.redoStack.push(JSON.stringify(currentSnapshot));
@@ -2936,10 +3056,12 @@ class App {
       const prev = JSON.parse(prevJson);
       this.rightEditorHistory.lastSnapshot = prevJson;
 
+      this.selectRightEditorImage(null);
       if (contentEl) contentEl.innerHTML = prev.html;
       this.rightEditorImages = prev.images || [];
       this.renderRightEditorImages();
-      if ($('#right-fmt-font-size')) $('#right-fmt-font-size').value = prev.fontSize || '14';
+      this.savedRightRange = null;
+      setFontSizeOption($('#right-fmt-font-size'), parseFloat(contentEl.style.fontSize) || 14);
       if ($('#right-fmt-font-family')) $('#right-fmt-font-family').value = prev.fontFamily || 'Inter';
     } finally {
       this.rightEditorHistory.isPerforming = false;
@@ -2953,9 +3075,8 @@ class App {
     try {
       const contentEl = $('#right-editor-content');
       const currentSnapshot = {
-        html: contentEl ? contentEl.innerHTML : '',
+        html: this.getRightEditorHTML(contentEl),
         images: deepClone(this.rightEditorImages || []),
-        fontSize: $('#right-fmt-font-size')?.value || '14',
         fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
       };
       this.rightEditorHistory.undoStack.push(JSON.stringify(currentSnapshot));
@@ -2964,10 +3085,12 @@ class App {
       const next = JSON.parse(nextJson);
       this.rightEditorHistory.lastSnapshot = nextJson;
 
+      this.selectRightEditorImage(null);
       if (contentEl) contentEl.innerHTML = next.html;
       this.rightEditorImages = next.images || [];
       this.renderRightEditorImages();
-      if ($('#right-fmt-font-size')) $('#right-fmt-font-size').value = next.fontSize || '14';
+      this.savedRightRange = null;
+      setFontSizeOption($('#right-fmt-font-size'), parseFloat(contentEl.style.fontSize) || 14);
       if ($('#right-fmt-font-family')) $('#right-fmt-font-family').value = next.fontFamily || 'Inter';
     } finally {
       this.rightEditorHistory.isPerforming = false;
@@ -2985,6 +3108,22 @@ class App {
   }
 
   renderRightEditorImages() {
+    // Attachments use the same row above the text as the canvas. Keep them
+    // outside contenteditable so a text save never creates another copy.
+    const preview = $('#right-attachment-preview');
+    preview.replaceChildren();
+    preview.hidden = !this.rightEditorImages.length;
+    for (const item of this.rightEditorImages) {
+      const frame = document.createElement('div');
+      frame.className = 'node-image-wrapper';
+      frame.style.width = (Number(item.width) || 160) + 'px';
+      const image = document.createElement('img');
+      image.className = 'node-image-item';
+      image.src = typeof item === 'string' ? item : item.src;
+      frame.append(image);
+      preview.append(frame);
+    }
+
     const gallery = $('#right-images-gallery');
     if (!gallery) return;
     gallery.innerHTML = '';
@@ -3129,31 +3268,90 @@ class App {
     });
   }
 
-  applyRightEditorToNode(autoFit = false) {
+  clipboardImages(event) {
+    return Array.from(event.clipboardData?.items || [])
+      .filter(item => item.type.startsWith('image/')).map(item => item.getAsFile()).filter(Boolean);
+  }
+
+  insertEditorImages(files, selectionRange) {
+    const session = this.imageSession;
+    const job = this.placeEditorImages(files, selectionRange, session);
+    session.pending.add(job);
+    return job.finally(() => session.pending.delete(job));
+  }
+
+  async placeEditorImages(files, selectionRange, session) {
+    if (!files.length) return;
+    const field = $('#right-editor-content');
+    const nodeId = this.editingRightNodeId;
+    const range = selectionRange?.cloneRange() || document.createRange();
+    if (!field.contains(range.commonAncestorContainer)) {
+      range.selectNodeContents(field);
+      range.collapse(false);
+    }
+    const sources = await Promise.all(files.map(file => compressImageFile(file, 1200)));
+    if (this.imageSession !== session || this.editingRightNodeId !== nodeId || !field.contains(range.commonAncestorContainer)) return;
+    const images = sources.filter(Boolean);
+    if (!images.length) return;
+    this.insertEditorImageSources(field, range, images.map(src => ({ src, width: 160 })));
+  }
+
+  insertEditorImageSources(field, selectionRange, images) {
+    const range = selectionRange?.cloneRange() || document.createRange();
+    if (!field.contains(range.commonAncestorContainer)) {
+      range.selectNodeContents(field);
+      range.collapse(false);
+    }
+    this.selectRightEditorImage(null);
+    range.deleteContents();
+    for (const { src, width, alt } of images) {
+      const img = document.createElement('img');
+      img.src = src;
+      if (alt) img.alt = alt;
+      img.className = 'inline-editor-image';
+      img.style.cssText = `width:${width}px;display:inline-block;vertical-align:middle;margin:4px 0`;
+      range.insertNode(img);
+      range.setStartAfter(img);
+      range.collapse(true);
+    }
+    field.focus({ preventScroll: true });
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    this.savedRightRange = range.cloneRange();
+    this.saveRightEditorLocalState();
+  }
+
+  async applyRightEditorToNode(autoFit = false) {
+    const session = this.imageSession;
+    while (session?.pending.size) {
+      await Promise.all(session.pending);
+      if (session !== this.imageSession) return;
+    }
     if (!this.editingRightNodeId) return;
 
     const contentEl = $('#right-editor-content');
     if (!contentEl) return;
 
-    let newText = contentEl.innerHTML;
+    let newText = this.getRightEditorHTML(contentEl);
     if (newText.trim() === '' || newText.trim() === '<br>') {
       newText = 'Topic';
     }
 
-    const fontSize = parseInt($('#right-fmt-font-size')?.value || 14);
     const fontFamily = $('#right-fmt-font-family')?.value || 'Inter';
     const textAlign = contentEl.style.textAlign || 'left';
 
-    // Automatically adapt node size to user's text setup
     const updatePayload = {
       text: newText,
-      fontSize: fontSize,
       fontFamily: fontFamily,
       textAlign: textAlign,
-      images: this.rightEditorImages || [],
-      customWidth: undefined,
-      customHeight: undefined
+      images: [],
+      image: undefined
     };
+    if (autoFit) {
+      updatePayload.customWidth = undefined;
+      updatePayload.customHeight = undefined;
+    }
 
     // Single atomic update to node
     this.mindmap.updateNode(this.editingRightNodeId, updatePayload);
@@ -3180,6 +3378,71 @@ class App {
     showToast('📐 ' + (this.i18n ? this.i18n.t('toast.autofitNode') : 'Đã tự động căn chỉnh kích thước node (Auto-Fit)!'), 'success', 2000);
   }
 
+  setupEditorImageDrag(content) {
+    const imageType = 'application/x-mindflow-inline-image';
+    let draggedImage = null;
+
+    content.addEventListener('dragstart', event => {
+      if (event.target.tagName !== 'IMG' || !event.dataTransfer) return;
+      draggedImage = event.target;
+      event.dataTransfer.setData(imageType, 'image');
+      event.dataTransfer.effectAllowed = 'move';
+    });
+    content.addEventListener('dragend', () => { draggedImage = null; });
+
+    const isImageMove = transfer => Array.from(transfer.types).includes(imageType) && content.contains(draggedImage);
+    content.addEventListener('dragover', event => {
+      if (!this.editingRightNodeId || !event.dataTransfer) return;
+      const move = isImageMove(event.dataTransfer);
+      if (!move && !Array.from(event.dataTransfer.types).includes('Files')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = move ? 'move' : 'copy';
+    });
+    content.addEventListener('drop', event => {
+      if (!this.editingRightNodeId || !event.dataTransfer) return;
+      const move = isImageMove(event.dataTransfer);
+      const files = Array.from(event.dataTransfer.files).filter(file => file.type.startsWith('image/'));
+      if (!move && !files.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (move && event.target === draggedImage) return;
+
+      let range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+      if (!range) {
+        const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY);
+        if (caret) {
+          range = document.createRange();
+          range.setStart(caret.offsetNode, caret.offset);
+          range.collapse(true);
+        }
+      }
+      if (!range || !content.contains(range.startContainer)) {
+        range = document.createRange();
+        range.selectNodeContents(content);
+        range.collapse(false);
+      }
+
+      if (!move) {
+        this.insertEditorImages(files, range);
+        return;
+      }
+      const image = draggedImage;
+      draggedImage = null;
+      image.style.float = 'none';
+      image.style.display = 'inline-block';
+      range.insertNode(image);
+      range.setStartAfter(image);
+      range.collapse(true);
+      content.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      this.savedRightRange = range.cloneRange();
+      this.saveRightEditorLocalState();
+    });
+  }
+
   setupRightEditorPanelListeners() {
     $('#btn-close-right-editor')?.addEventListener('click', () => this.closeRightEditorPanel());
     $('#btn-cancel-right-editor')?.addEventListener('click', () => this.closeRightEditorPanel());
@@ -3187,12 +3450,56 @@ class App {
     $('#btn-autofit-right-editor')?.addEventListener('click', () => this.applyRightEditorToNode(true));
 
     // Local Undo / Redo in Context Box
-    $('#right-fmt-undo')?.addEventListener('click', () => this.undoRightEditor());
-    $('#right-fmt-redo')?.addEventListener('click', () => this.redoRightEditor());
 
     // Horizontal Drag Resize Handle for Context Box
     const resizeHandle = $('#right-editor-resize-handle');
     const drawer = $('#right-editor-panel');
+    const viewport = window.visualViewport;
+    const textField = $('#right-editor-content');
+    const toolsToggle = $('#right-typing-tools');
+    const updateTypingLayout = () => {
+      const unzoomed = viewport && Math.abs(viewport.scale - 1) < .01;
+      const visibleTop = unzoomed ? viewport.offsetTop : 0;
+      const visibleHeight = unzoomed ? viewport.height : window.innerHeight;
+      const covered = Math.max(0, document.documentElement.clientHeight - visibleHeight - visibleTop);
+      const style = document.documentElement.style;
+      style.setProperty('--editor-keyboard-inset', covered + 'px');
+      style.setProperty('--visible-top', visibleTop + 'px');
+      style.setProperty('--visible-height', visibleHeight + 'px');
+      for (const box of document.querySelectorAll('#context-menu.open, #line-context-box:not(.hidden), #node-formatting-bar:not(.hidden)')) {
+        this.clampToViewport(box);
+      }
+      if (!drawer.classList.contains('open')) return;
+      if (document.activeElement === textField) {
+        const compact = covered > 80 || visibleHeight < 480 || window.matchMedia('(pointer: coarse)').matches;
+        drawer.classList.toggle('typing', compact);
+        if (compact) requestAnimationFrame(revealCaret);
+      }
+    };
+    const revealCaret = () => {
+      if (!drawer.classList.contains('typing') || document.activeElement !== textField) return;
+      const selection = window.getSelection();
+      if (!selection?.rangeCount || !textField.contains(selection.focusNode)) return;
+      const range = document.createRange();
+      range.setStart(selection.focusNode, selection.focusOffset);
+      range.collapse(true);
+      const line = range.getBoundingClientRect();
+      const area = textField.getBoundingClientRect();
+      if (!line.height) return;
+      if (line.bottom > area.bottom - 8) textField.scrollTop += line.bottom - area.bottom + 8;
+      else if (line.top < area.top + 8) textField.scrollTop += line.top - area.top - 8;
+    };
+    textField.addEventListener('focus', updateTypingLayout);
+    textField.addEventListener('input', () => requestAnimationFrame(revealCaret));
+    viewport?.addEventListener('resize', updateTypingLayout);
+    viewport?.addEventListener('scroll', updateTypingLayout);
+    window.addEventListener('resize', updateTypingLayout);
+    toolsToggle.addEventListener('click', () => {
+      const shown = drawer.classList.toggle('show-type-tools');
+      toolsToggle.setAttribute('aria-expanded', String(shown));
+      if (!shown) textField.focus({ preventScroll: true });
+    });
+    updateTypingLayout();
     let isResizingDrawer = false;
     let startX = 0;
     let startWidth = 0;
@@ -3269,6 +3576,10 @@ class App {
     // Quick Width Toggle Button (Standard 580px vs Wide Mode)
     $('#btn-toggle-width-right-editor')?.addEventListener('click', () => {
       if (!drawer) return;
+      if (window.getComputedStyle(drawer).getPropertyValue('--bottom-sheet').trim() === '1') {
+        drawer.classList.toggle('expanded-sheet');
+        return;
+      }
       const currentWidth = drawer.offsetWidth;
       const isWide = currentWidth >= 700;
       if (isWide) {
@@ -3360,93 +3671,165 @@ class App {
 
     imageBtn?.addEventListener('click', () => imageInput?.click());
 
-    imageInput?.addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
-      for (const file of files) {
-        if (file.type.startsWith('image/')) {
-          const b64 = await compressImageFile(file, 900);
-          const img = document.createElement('img');
-          img.src = b64;
-          img.className = 'inline-editor-image';
-          img.style.width = '160px';
-          img.style.maxWidth = '100%';
-          img.style.display = 'inline-block';
-          img.style.verticalAlign = 'middle';
-          img.style.margin = '4px 6px';
-          img.contentEditable = 'false';
-          contentEl.appendChild(img);
-          this.saveRightEditorLocalState();
-          showToast('📷 Đã chèn hình ảnh vào nội dung!', 'success', 2000);
-        }
-      }
+    imageInput?.addEventListener('change', async () => {
+      const files = Array.from(imageInput.files).filter(file => file.type.startsWith('image/'));
       imageInput.value = '';
+      releaseToolbarRange();
+      await this.insertEditorImages(files, this.savedRightRange);
     });
 
-    contentEl?.addEventListener('paste', async (e) => {
-      const items = e.clipboardData ? e.clipboardData.items : [];
-      let imagePasted = false;
-
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf('image') !== -1) {
-          imagePasted = true;
-          e.preventDefault();
-          e.stopPropagation();
-          const file = items[i].getAsFile();
-          if (file) {
-            this.saveRightEditorLocalState();
-            const b64 = await compressImageFile(file, 900);
-            const sel = window.getSelection();
-            const img = document.createElement('img');
-            img.src = b64;
-            img.className = 'inline-editor-image';
-            img.style.width = '160px';
-            img.style.maxWidth = '100%';
-            img.style.display = 'inline-block';
-            img.style.verticalAlign = 'middle';
-            img.style.margin = '4px 6px';
-            img.contentEditable = 'false';
-
-            if (sel && sel.rangeCount > 0 && contentEl.contains(sel.anchorNode)) {
-              const range = sel.getRangeAt(0);
-              range.deleteContents();
-              range.insertNode(img);
-              range.setStartAfter(img);
-              range.collapse(true);
-              sel.removeAllRanges();
-              sel.addRange(range);
-              this.savedRightRange = range.cloneRange();
-            } else {
-              contentEl.appendChild(img);
-            }
-            this.saveRightEditorLocalState();
-            showToast('📷 Đã chèn hình ảnh trực tiếp vào dòng chữ!', 'success', 2000);
-          }
-        }
-      }
-      if (imagePasted) {
-        e.preventDefault();
-      }
+    contentEl?.addEventListener('paste', async e => {
+      const copied = readEditorClipboardImage(e.clipboardData);
+      const files = this.clipboardImages(e);
+      if (!copied && !files.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const range = editorSelection();
+      if (copied) this.insertEditorImageSources(contentEl, range, [copied]);
+      else await this.insertEditorImages(files, range);
     });
 
     // Track selection in Right Editor content
     this.savedRightRange = null;
+    const fontSizeSelect = $('#right-fmt-font-size');
+    const boldButton = $('#right-fmt-bold');
+    const panelEl = $('#right-editor-panel');
+    let toolbarRange = null;
+    let toolbarSession = null;
+
+    const editorSelection = () => {
+      const selection = window.getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      return range && contentEl.contains(range.commonAncestorContainer) ? range : null;
+    };
+    const releaseToolbarRange = () => {
+      toolbarRange = null;
+      toolbarSession = null;
+    };
+    const keepToolbarRange = () => {
+      if (!this.editingRightNodeId || (toolbarSession === this.imageSession && toolbarRange)) return;
+      const range = editorSelection() || this.savedRightRange;
+      if (!range || !contentEl.contains(range.commonAncestorContainer)) return;
+      toolbarRange = range.cloneRange();
+      toolbarSession = this.imageSession;
+      this.savedRightRange = toolbarRange.cloneRange();
+    };
+    const formattingControl = '.right-formatting-toolbar :is(button, select, .palette-swatch), #right-typing-tools';
+    for (const type of ['pointerdown', 'focusin']) {
+      panelEl.addEventListener(type, event => {
+        if (event.target.closest(formattingControl)) keepToolbarRange();
+      }, true);
+    }
+    for (const type of ['pointerdown', 'keydown', 'input']) {
+      contentEl.addEventListener(type, releaseToolbarRange);
+    }
+    $('#right-fmt-undo').addEventListener('click', () => {
+      releaseToolbarRange();
+      this.undoRightEditor();
+    });
+    $('#right-fmt-redo').addEventListener('click', () => {
+      releaseToolbarRange();
+      this.redoRightEditor();
+    });
+
+    const updateBoldButton = (range) => {
+      const start = range.startContainer;
+      const element = start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement;
+      const bold = isBoldText(element);
+      boldButton.classList.toggle('active', bold);
+      boldButton.setAttribute('aria-pressed', String(bold));
+    };
     const saveSelection = () => {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0);
-        if (contentEl.contains(range.commonAncestorContainer)) {
-          this.savedRightRange = range.cloneRange();
-        }
-      }
+      if (!this.editingRightNodeId || (toolbarSession === this.imageSession && toolbarRange)) return;
+      const range = editorSelection();
+      if (!range || (range.collapsed && document.activeElement !== contentEl)) return;
+      this.savedRightRange = range.cloneRange();
+      setFontSizeOption(fontSizeSelect, getFontSizeAt(range));
+      updateBoldButton(range);
     };
 
+    document.addEventListener('selectionchange', saveSelection);
+    const imageWidth = $('#image-width');
+    const selectImageAtCaret = (image) => {
+      this.selectRightEditorImage(image);
+      const caret = document.createRange();
+      caret.setStartAfter(image);
+      caret.collapse(true);
+      setEditorSelection(caret);
+    };
+    contentEl.addEventListener('input', () => {
+      if (this.activeImage) this.selectRightEditorImage(null);
+    });
+    contentEl.addEventListener('click', event => {
+      if (event.target.tagName !== 'IMG') {
+        if (this.activeImage) this.selectRightEditorImage(null);
+        return;
+      }
+      selectImageAtCaret(event.target);
+    });
+
+    // The touch target stays on the image even if the drawer changes layout when the editor gets focus.
+    let imageTap = null;
+    contentEl.addEventListener('touchstart', (event) => {
+      const touch = event.touches[0];
+      imageTap = event.touches.length === 1 && event.target.tagName === 'IMG'
+        ? { image: event.target, touch, time: event.timeStamp } : null;
+    }, { passive: true });
+    contentEl.addEventListener('touchcancel', () => { imageTap = null; });
+    contentEl.addEventListener('touchend', (event) => {
+      const tap = imageTap;
+      imageTap = null;
+      if (!tap || !event.cancelable || !contentEl.contains(tap.image) || event.timeStamp - tap.time > 450) return;
+      const touch = Array.from(event.changedTouches).find(item => item.identifier === tap.touch.identifier);
+      if (!touch || Math.hypot(touch.clientX - tap.touch.clientX, touch.clientY - tap.touch.clientY) > 10) return;
+      event.preventDefault();
+      selectImageAtCaret(tap.image);
+    }, { passive: false });
+    imageWidth.addEventListener('change', () => {
+      const image = this.activeImage;
+      if (!contentEl.contains(image)) return;
+      const value = imageWidth.valueAsNumber;
+      const width = Number.isFinite(value) ? Math.max(24, Math.min(1600, Math.round(value))) : editorImageWidth(image);
+      imageWidth.value = width;
+      image.style.width = `${width}px`;
+      this.saveRightEditorLocalState();
+    });
+
+    const copySelectedImage = async () => {
+      const image = this.activeImage;
+      if (!contentEl.contains(image)) return;
+      const caret = editorSelection()?.cloneRange() || this.savedRightRange;
+      contentEl.focus({ preventScroll: true });
+      if (caret && contentEl.contains(caret.commonAncestorContainer)) setEditorSelection(caret);
+      try {
+        await writeEditorClipboardImage(image);
+        showToast(this.i18n.t('editor.imageCopied'), 'success', 1800);
+      } catch {
+        if (image !== this.activeImage || !contentEl.contains(image)) return;
+        contentEl.focus({ preventScroll: true });
+        const copied = document.execCommand('copy');
+        showToast(this.i18n.t(copied ? 'editor.imageCopied' : 'editor.imageCopyFailed'), copied ? 'success' : 'error', 2200);
+      }
+    };
+    $('#copy-editor-image').addEventListener('click', copySelectedImage);
+    panelEl.addEventListener('keydown', event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return;
+      if (!contentEl.contains(this.activeImage) || event.target.closest('input, select, textarea') || editorSelection()?.toString()) return;
+      event.preventDefault();
+      copySelectedImage();
+    });
+    contentEl.addEventListener('copy', event => {
+      if (!event.clipboardData || !contentEl.contains(this.activeImage) || editorSelection()?.toString()) return;
+      event.clipboardData.setData('text/html', editorImageClipboardHTML(this.activeImage));
+      event.preventDefault();
+    });
+    this.setupEditorImageDrag(contentEl);
     contentEl?.addEventListener('mouseup', saveSelection);
     contentEl?.addEventListener('keyup', saveSelection);
 
     // Prevent toolbar buttons and swatches from taking focus and clearing selection (EXCLUDE select elements!)
-    const panelEl = $('#right-editor-panel');
-    panelEl?.querySelectorAll('.right-formatting-toolbar button, .right-formatting-toolbar .palette-swatch').forEach(el => {
-      el.addEventListener('mousedown', (e) => e.preventDefault());
+    panelEl.addEventListener('mousedown', event => {
+      if (event.target.closest(formattingControl) && !event.target.closest('select')) event.preventDefault();
     });
 
     mathBtn?.addEventListener('click', () => {
@@ -3455,39 +3838,67 @@ class App {
         if (contentEl && latexFormula) {
           this.saveRightEditorLocalState();
           restoreSelection();
-          const mathBlock = `\\[ ${latexFormula} \\]`;
-          document.execCommand('insertText', false, mathBlock);
+          document.execCommand('insertText', false, latexFormula);
           this.saveRightEditorLocalState();
         }
       });
     });
 
     const restoreSelection = () => {
-      contentEl?.focus();
-      if (this.savedRightRange) {
-        const sel = window.getSelection();
-        if (sel) {
-          sel.removeAllRanges();
-          sel.addRange(this.savedRightRange);
-        }
-      }
+      const captured = toolbarSession === this.imageSession ? toolbarRange : null;
+      const range = (captured || editorSelection() || this.savedRightRange)?.cloneRange();
+      releaseToolbarRange();
+      contentEl.focus({ preventScroll: true });
+      if (!range || !contentEl.contains(range.commonAncestorContainer)) return editorSelection();
+      setEditorSelection(range);
+      return range;
+    };
+
+    const setEditorSelection = (range) => {
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      this.savedRightRange = range.cloneRange();
     };
 
     const applyCmd = (cmd, val = null) => {
       this.saveRightEditorLocalState();
-      restoreSelection();
-      document.execCommand(cmd, false, val);
+      const range = restoreSelection();
+      if (!range) return;
+      if (cmd === 'bold' && !range.collapsed) {
+        const result = toggleBoldSelection(contentEl, range);
+        if (!result) return;
+        setEditorSelection(result);
+        updateBoldButton(result);
+      } else {
+        document.execCommand(cmd, false, val);
+        if (cmd === 'bold') {
+          const bold = document.queryCommandState('bold');
+          boldButton.classList.toggle('active', bold);
+          boldButton.setAttribute('aria-pressed', String(bold));
+        }
+      }
       this.saveRightEditorLocalState();
     };
 
     const applyStyleToSelection = (styleProp, styleVal) => {
       this.saveRightEditorLocalState();
-      restoreSelection();
+      const range = restoreSelection();
       const sel = window.getSelection();
       const targetVal = (styleVal === 'inherit' || styleVal === 'none' || styleVal === 'transparent' || !styleVal) ? '' : styleVal;
 
-      if (!sel || !sel.rangeCount) return;
-      const range = sel.getRangeAt(0);
+      if (!range) return;
+
+      if (!range.collapsed && styleProp === 'color') {
+        const white = ['#ffffff', 'white', '#fafafa', '#f8fafc'].includes(targetVal.toLowerCase());
+        const formatted = styleTextSelection(contentEl, range, {
+          color: targetVal || 'var(--node-text-base-color, var(--color-text))',
+          textShadow: white ? '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000' : 'none'
+        });
+        if (formatted) setEditorSelection(formatted);
+        this.saveRightEditorLocalState();
+        return;
+      }
 
       if (range.collapsed) {
         // Collapsed cursor: handle color/highlight switching without corrupting contentEl
@@ -3569,10 +3980,6 @@ class App {
         let curr = range.commonAncestorContainer;
         while (curr && curr !== contentEl) {
           if (curr.nodeType === 1 && curr.style) {
-            if (styleProp === 'color' && (curr.style.color || curr.tagName === 'FONT')) {
-              parentStyled = curr;
-              break;
-            }
             if (styleProp === 'backgroundColor' && curr.style.backgroundColor) {
               parentStyled = curr;
               break;
@@ -3587,16 +3994,7 @@ class App {
           const isWhole = (range.compareBoundaryPoints(Range.START_TO_START, spanRange) <= 0 &&
                            range.compareBoundaryPoints(Range.END_TO_END, spanRange) >= 0);
           if (isWhole) {
-            if (styleProp === 'color') {
-              parentStyled.style.color = targetVal;
-              if (targetVal.toLowerCase() === '#ffffff' || targetVal.toLowerCase() === 'white' || targetVal.toLowerCase() === '#fafafa' || targetVal.toLowerCase() === '#f8fafc') {
-                parentStyled.style.textShadow = '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000';
-              } else {
-                parentStyled.style.textShadow = '';
-              }
-            } else if (styleProp === 'backgroundColor') {
-              parentStyled.style.backgroundColor = targetVal;
-            }
+            parentStyled.style.backgroundColor = targetVal;
             if (!targetVal && (!parentStyled.getAttribute('style') || parentStyled.getAttribute('style').trim() === '')) {
               const p = parentStyled.parentNode;
               if (p) {
@@ -3615,14 +4013,8 @@ class App {
         tempDiv.appendChild(fragment);
 
         tempDiv.querySelectorAll('*').forEach(child => {
-          if (styleProp === 'color') {
-            child.style.color = '';
-            child.style.textShadow = '';
-            if (child.tagName === 'FONT') child.removeAttribute('color');
-          } else if (styleProp === 'backgroundColor') {
+          if (styleProp === 'backgroundColor') {
             child.style.backgroundColor = '';
-          } else if (styleProp === 'fontSize') {
-            child.style.fontSize = '';
           } else if (styleProp === 'fontFamily') {
             child.style.fontFamily = '';
           }
@@ -3639,15 +4031,8 @@ class App {
         let toInsert;
         if (targetVal) {
           const span = document.createElement('span');
-          if (styleProp === 'color') {
-            span.style.color = targetVal;
-            if (targetVal.toLowerCase() === '#ffffff' || targetVal.toLowerCase() === 'white' || targetVal.toLowerCase() === '#fafafa' || targetVal.toLowerCase() === '#f8fafc') {
-              span.style.textShadow = '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000';
-            }
-          } else if (styleProp === 'backgroundColor') {
+          if (styleProp === 'backgroundColor') {
             span.style.backgroundColor = targetVal;
-          } else if (styleProp === 'fontSize') {
-            span.style.fontSize = `${targetVal}px`;
           } else if (styleProp === 'fontFamily') {
             span.style.fontFamily = targetVal;
           }
@@ -3671,73 +4056,30 @@ class App {
       this.saveRightEditorLocalState();
     };
 
-    // Save selection before dropdown opens for select elements (DO NOT call e.preventDefault() so select opens!)
-    const saveRightSelectionOnMousedown = (el) => {
-      if (!el) return;
-      el.addEventListener('mousedown', (e) => {
-        e.stopPropagation();
-        const sel = window.getSelection();
-        if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
-          this.savedRightRange = sel.getRangeAt(0).cloneRange();
-        }
-      });
-    };
-
-    saveRightSelectionOnMousedown($('#right-fmt-font-family'));
-    saveRightSelectionOnMousedown($('#right-fmt-font-size'));
-
-    // Prevent mousedown from clearing text selection focus for button tools only
-    const formatButtons = [
-      '#right-fmt-font-grow', '#right-fmt-font-shrink',
-      '#right-fmt-bold', '#right-fmt-italic', '#right-fmt-underline', '#right-fmt-strike',
-      '#right-fmt-bullet-list', '#right-fmt-numbered-list', '#right-fmt-indent', '#right-fmt-outdent',
-      '#right-fmt-align-left', '#right-fmt-align-center', '#right-fmt-align-right',
-      '#right-fmt-color-btn', '#right-fmt-highlight-btn'
-    ];
-    formatButtons.forEach(selector => {
-      const el = $(selector);
-      el?.addEventListener('mousedown', (e) => e.preventDefault());
-    });
-
     $('#right-fmt-font-family')?.addEventListener('change', (e) => {
       applyStyleToSelection('fontFamily', e.target.value);
     });
 
-    $('#right-fmt-font-size')?.addEventListener('change', (e) => {
-      const px = parseInt(e.target.value || 14);
-      applyStyleToSelection('fontSize', px);
-    });
-
-    const getCurrentSelectedFontSize = () => {
-      restoreSelection();
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        let node = sel.getRangeAt(0).startContainer;
-        if (node.nodeType === 3) node = node.parentNode;
-        const comp = window.getComputedStyle(node);
-        if (comp && comp.fontSize) {
-          return parseInt(comp.fontSize);
-        }
+    const applyRightFontSize = (value, relative = false) => {
+      const range = restoreSelection();
+      if (!range) return;
+      const current = getFontSizeAt(range);
+      const size = relative ? Math.max(10, Math.min(60, current + value)) : value;
+      if (relative && size === current) return;
+      this.saveRightEditorLocalState();
+      const formatted = resizeTextSelection(contentEl, range, size);
+      if (!formatted) {
+        setFontSizeOption(fontSizeSelect, current);
+        return;
       }
-      const select = $('#right-fmt-font-size');
-      return parseInt(select?.value || 14);
+      setEditorSelection(formatted);
+      setFontSizeOption(fontSizeSelect, size);
+      this.saveRightEditorLocalState();
     };
 
-    $('#right-fmt-font-grow')?.addEventListener('click', () => {
-      const current = getCurrentSelectedFontSize();
-      const next = Math.min(60, current + 2);
-      const select = $('#right-fmt-font-size');
-      if (select) select.value = String(next);
-      applyStyleToSelection('fontSize', next);
-    });
-
-    $('#right-fmt-font-shrink')?.addEventListener('click', () => {
-      const current = getCurrentSelectedFontSize();
-      const next = Math.max(10, current - 2);
-      const select = $('#right-fmt-font-size');
-      if (select) select.value = String(next);
-      applyStyleToSelection('fontSize', next);
-    });
+    fontSizeSelect.addEventListener('change', (event) => applyRightFontSize(Number(event.target.value)));
+    $('#right-fmt-font-grow')?.addEventListener('click', () => applyRightFontSize(2, true));
+    $('#right-fmt-font-shrink')?.addEventListener('click', () => applyRightFontSize(-2, true));
 
     $('#right-fmt-bold')?.addEventListener('click', () => applyCmd('bold'));
     $('#right-fmt-italic')?.addEventListener('click', () => applyCmd('italic'));
@@ -3746,24 +4088,28 @@ class App {
 
     $('#right-fmt-bullet-list')?.addEventListener('click', () => {
       this.saveRightEditorLocalState();
+      restoreSelection();
       toggleBulletList(contentEl);
       this.saveRightEditorLocalState();
     });
 
     $('#right-fmt-numbered-list')?.addEventListener('click', () => {
       this.saveRightEditorLocalState();
+      restoreSelection();
       toggleNumberedList(contentEl);
       this.saveRightEditorLocalState();
     });
 
     $('#right-fmt-indent')?.addEventListener('click', () => {
       this.saveRightEditorLocalState();
+      restoreSelection();
       indentSelection(contentEl);
       this.saveRightEditorLocalState();
     });
 
     $('#right-fmt-outdent')?.addEventListener('click', () => {
       this.saveRightEditorLocalState();
+      restoreSelection();
       outdentSelection(contentEl);
       this.saveRightEditorLocalState();
     });
@@ -3803,12 +4149,14 @@ class App {
 
     colorBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
+      keepToolbarRange();
       colorPal?.classList.toggle('hidden');
       hlPal?.classList.add('hidden');
     });
 
     hlBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
+      keepToolbarRange();
       hlPal?.classList.toggle('hidden');
       colorPal?.classList.add('hidden');
     });

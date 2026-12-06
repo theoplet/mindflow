@@ -4,11 +4,14 @@
 
 /* 1. Canvas container */
 #mindmap-canvas {
-  width: 100vw;
+  width: 100%;
   height: 100vh;
+  height: 100dvh;
+  touch-action: none;
   overflow: hidden;
   position: relative;
-  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-color: var(--canvas-background, var(--color-bg));
+  background-image: radial-gradient(var(--canvas-grid, var(--color-border)) 1px, transparent 1px);
   background-size: 24px 24px;
   background-position: 0 0;
   cursor: default;
@@ -17,6 +20,17 @@
 
 #mindmap-canvas:active {
   cursor: grabbing;
+}
+
+.canvas-background-image {
+  position: absolute;
+  inset: calc(-2 * var(--background-blur, 0px));
+  width: calc(100% + 4 * var(--background-blur, 0px));
+  height: calc(100% + 4 * var(--background-blur, 0px));
+  object-fit: cover;
+  opacity: var(--background-opacity, 1);
+  filter: blur(var(--background-blur, 0px));
+  pointer-events: none;
 }
 
 /* 2. Canvas transform layer */
@@ -79,23 +93,12 @@
   pointer-events: auto;
 }
 
-.connector-path {
-  pointer-events: stroke;
-  fill: none;
-  stroke: var(--color-border);
-  stroke-width: 2;
-  stroke-linecap: round;
-  opacity: 0.6;
-  transition: stroke var(--transition-normal);
-}
-
-.connector-path.active {
-  stroke: var(--color-primary);
-  opacity: 0.8;
-}
-
 /* 3. Mindmap nodes */
+:root { --node-color-strength: 45%; }
+[data-theme='light'] { --node-color-strength: 26%; }
+
 .mindmap-node {
+  --node-text-base-color: var(--color-text);
   pointer-events: auto;
   position: absolute;
   background-color: var(--color-surface);
@@ -106,7 +109,7 @@
   max-width: none;
   box-sizing: border-box;
   font-size: var(--text-base);
-  color: var(--color-text);
+  color: var(--node-text-base-color);
   cursor: pointer;
   user-select: none;
   box-shadow: var(--shadow-sm);
@@ -173,13 +176,24 @@
 }
 
 .mindmap-node.root-node {
+  --node-text-base-color: #fff;
   font-size: var(--text-xl);
   font-weight: 700;
   background: var(--color-gradient);
-  color: #FFFFFF;
   padding: 8px 20px;
   border: none;
   box-shadow: var(--shadow-md);
+}
+
+.mindmap-node[data-node-color] {
+  --node-text-base-color: var(--color-text);
+  background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--color-surface));
+  border-left: none;
+}
+
+.mindmap-node:is([data-node-color='#000000'], [data-node-color='#000'], [data-node-color='black']) {
+  --node-text-base-color: #f8fafc;
+  background: #000;
 }
 
 .node-header {
@@ -319,8 +333,9 @@
   display: block;
   text-align: left;
   outline: none;
+  min-width: 0;
   word-break: normal;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   tab-size: 4;
   -moz-tab-size: 4;
@@ -335,7 +350,6 @@
 
 .mindmap-node.editing {
   z-index: 100 !important;
-  min-width: max-content;
 }
 
 .mindmap-node.editing .node-text {
@@ -347,8 +361,7 @@
 .collapse-toggle {
   position: absolute;
   right: -24px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: -10px;
   width: 20px;
   height: 20px;
   border-radius: var(--radius-full);
@@ -373,7 +386,98 @@
   background-color: var(--color-primary);
   color: #FFFFFF;
   border-color: var(--color-primary);
-  transform: translateY(-50%) scale(1.25);
+  transform: scale(1.25);
+}
+
+.hide-node-toggle,
+.hidden-node-control > summary {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.hide-node-toggle {
+  position: absolute;
+  right: 3px;
+  top: -10px;
+  font-size: 15px;
+  line-height: 1;
+  z-index: 1;
+}
+
+.mindmap-node:has(.node-notes-badge) .hide-node-toggle {
+  right: 15px;
+}
+
+.hidden-node-control {
+  position: absolute;
+  left: 12px;
+  bottom: -10px;
+  z-index: 2;
+}
+
+.hidden-node-control > summary {
+  padding-inline: 6px;
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.hidden-node-control > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hide-node-toggle:hover,
+.hidden-node-control > summary:hover,
+.hidden-node-control[open] > summary {
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.mindmap-node:has(.hidden-node-control[open]) {
+  z-index: calc(var(--z-nodes) + 20);
+}
+
+.hidden-node-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 190px;
+  max-height: 180px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.hidden-node-list button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.hidden-node-list button:hover {
+  background: var(--color-surface-hover);
 }
 
 /* 8. Child count badge */
@@ -396,21 +500,22 @@
 }
 
 /* 9. SVG Connectors & Path Customization */
-.connector-path {
+:is(.connector-path, .free-connector-path) {
   fill: none;
-  stroke: var(--color-border);
   stroke-linecap: round;
-  opacity: 0.85;
-  transition: stroke 0.2s, opacity 0.2s;
+  transition: filter 0.2s;
   pointer-events: stroke;
   cursor: pointer;
 }
 
-.connector-path:hover,
-.connector-path.selected-connector {
-  stroke: var(--color-secondary) !important;
-  opacity: 1 !important;
-  filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.6));
+:is(.connector-path, .free-connector-path):hover,
+.connector-path:has(+ .connector-hit-area:hover),
+.free-connector-path:has(+ .free-connector-hit-area:hover) {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+:is(.connector-path, .free-connector-path).selected-connector {
+  filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 2px currentColor);
 }
 
 /* 10. Connecting Node Mode Highlight */
@@ -426,14 +531,6 @@
   100% { transform: scale(1); }
 }
 
-.connector-path.dashed {
-  stroke-dasharray: 8, 5;
-}
-
-.connector-path.dotted {
-  stroke-dasharray: 2, 5;
-}
-
 /* Image grid: max 3 per row with tight gap */
 .node-images-container {
   display: flex;
@@ -446,18 +543,16 @@
   box-sizing: border-box;
 }
 .node-image-wrapper {
-  position: relative !important;
-  display: inline-block !important;
+  position: relative;
+  align-self: flex-start;
+  min-width: 0;
   max-width: 100%;
-  box-sizing: border-box;
 }
 .node-image-item {
-  max-width: 100%;
-  max-height: 280px;
+  display: block;
+  width: 100%;
   height: auto;
-  border-radius: 4px;
-  object-fit: contain;
-  border: 1px solid var(--color-border);
+  border-radius: 6px;
 }
 
 /* Collapse toggle - prevent text selection */
@@ -486,19 +581,9 @@
   margin: 2px 4px;
 }
 
-/* Image sharpness & quality */
-.node-image-item {
-  max-width: 100%;
-  border-radius: 6px;
-  object-fit: contain;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
-}
-
 .node-text .katex-rendered.katex-block,
-.katex-display {
-  display: block !important;
-  width: 100%;
+.node-text .katex-display {
+  display: block;
   text-align: center;
   margin: 6px 0;
   overflow-x: auto !important;
@@ -507,14 +592,17 @@
   user-select: text !important;
 }
 
-.mindmap-node.has-math {
-  min-width: 480px !important;
-  max-width: 1250px !important;
+/* Let a narrow node keep its width while displaying the whole formula vertically. */
+.node-text .katex-rendered {
+  max-width: 100%;
+  overflow-x: auto;
+  pointer-events: auto;
 }
 
-.mindmap-node.has-math .node-text {
-  overflow: visible !important;
-  max-width: none !important;
+.node-text .katex-rendered.katex-block {
+  max-height: none;
+  margin-inline: 0;
+  padding-right: 0;
 }
 
 /* Custom scrollbars for long math formulas & node content */
@@ -557,37 +645,29 @@
 }
 
 .connector-label-bg {
-  fill: #0F172A;
-  stroke: var(--color-primary);
+  fill: var(--color-surface);
   stroke-width: 1.2px;
   rx: 5px;
   ry: 5px;
-  transition: all var(--transition-fast);
+  transition: fill var(--transition-fast);
 }
 
 .connector-label-text {
   font-family: var(--font-family);
   font-size: 11px;
   font-weight: 600;
-  fill: #F8FAFC;
+  fill: var(--color-text);
   text-anchor: middle;
   dominant-baseline: central;
 }
 
 .connector-label-group:hover .connector-label-bg {
-  fill: #1E293B;
-  stroke: #A855F7;
-  filter: drop-shadow(0 2px 4px rgba(168, 85, 247, 0.4));
+  fill: var(--color-surface-hover);
 }
 
 /* Image resize handle at bottom-right corner of node images */
-.node-image-wrapper {
-  position: relative !important;
-  display: inline-block !important;
-  max-width: 100%;
-}
-
 .img-resize-handle {
+  touch-action: none;
   position: absolute;
   right: 2px;
   bottom: 2px;
@@ -604,6 +684,7 @@
 }
 
 .node-image-wrapper:hover .img-resize-handle,
+.inline-image-frame:hover .img-resize-handle,
 .img-resize-handle:hover {
   opacity: 1;
   transform: scale(1.35);
@@ -613,9 +694,10 @@
 .node-text img,
 .inline-editor-image {
   max-width: 100% !important;
-  max-height: 260px !important;
+  max-height: none !important;
+  margin-inline: 0 !important;
   width: auto;
-  height: auto;
+  height: auto !important;
   border-radius: var(--radius-sm, 4px);
   display: block;
   margin: 6px auto;
@@ -629,26 +711,27 @@
   outline: 2px solid var(--color-primary, #8B5CF6);
 }
 
-/* Free Connector Path (independent line connecting any two nodes) */
-.free-connector-path {
-  stroke: #38BDF8;
-  stroke-width: 2;
-  fill: none;
-  cursor: pointer;
-  transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
-  pointer-events: stroke;
+.inline-image-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  vertical-align: middle;
 }
 
-.free-connector-path:hover {
-  stroke: #60A5FA !important;
-  stroke-width: 3.5 !important;
-  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.75));
+.node-text .inline-image-frame > img {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  float: none !important;
 }
 
-.free-connector-path.selected-connector {
-  stroke: #38BDF8 !important;
-  stroke-width: 3 !important;
-  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.9));
+#right-editor-content img {
+  cursor: grab;
+}
+
+#right-editor-content img[data-editor-image-selected] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .free-connector-hit-area {
@@ -659,3 +742,30 @@
   pointer-events: stroke;
   cursor: pointer;
 }
+
+#nodes-container.instant-layout .mindmap-node { transition: none !important; }
+
+[data-theme='dark'] {
+  --canvas-background: #191c25;
+  --canvas-grid: #2a303e;
+  --canvas-connector: #6d778f;
+}
+[data-theme='dark'][data-palette='paper'] {
+  --canvas-background: #242125;
+  --canvas-grid: #37323a;
+}
+[data-theme='dark'][data-palette='sage'] {
+  --canvas-background: #1e2729;
+  --canvas-grid: #303c3d;
+}
+[data-theme='dark'][data-palette='slate'] {
+  --canvas-background: #1a2633;
+  --canvas-grid: #2c3b4d;
+}
+[data-theme='dark'][data-palette='dusk'] {
+  --canvas-background: #252238;
+  --canvas-grid: #37324a;
+}
+[data-theme='light'][data-palette='paper'] { --canvas-background: #f3eee4; }
+[data-theme='light'][data-palette='sage'] { --canvas-background: #e5eee8; }
+.mindmap-node.dragging.drag-root, .mindmap-node.drop-target { transform: none; }

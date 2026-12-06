@@ -1,13 +1,37 @@
-import { $, createElement, compressImageFile, createBezierEasing } from './utils.js';
+import { $, createElement, createBezierEasing } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
+import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
+import { addImageResizeHandle } from './image_resize.js';
+import { resolveArrowSize } from './mindmap.js';
+
+const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
+const NODE_CORNER_RADIUS = 12;
+
+function distanceToNodeOutline(halfWidth, halfHeight, unitX, unitY) {
+  const x = Math.abs(unitX);
+  const y = Math.abs(unitY);
+  const wallDistance = 1 / Math.max(x / halfWidth, y / halfHeight);
+  const radius = Math.min(NODE_CORNER_RADIUS, halfWidth, halfHeight);
+  const cornerX = halfWidth - radius;
+  const cornerY = halfHeight - radius;
+  if (x * wallDistance <= cornerX || y * wallDistance <= cornerY) return wallDistance;
+
+  // The ray reaches a rounded corner. Use its intersection with the corner arc.
+  const projection = x * cornerX + y * cornerY;
+  const perpendicular = x * cornerY - y * cornerX;
+  return projection + Math.sqrt(Math.max(0, radius * radius - perpendicular * perpendicular));
+}
 
 export class Renderer {
-  constructor(canvasElement, svgElement) {
+  constructor(canvasElement, svgElement, i18n) {
     this.canvas = canvasElement;
+    this.i18n = i18n;
     this.nodesContainer = document.getElementById('nodes-container') || canvasElement;
     this.svg = svgElement;
     this.nodeElements = new Map();
+    this.renderedNodeText = new WeakMap();
     this.connectorElements = new Map();
+    this.arrowMarkerCache = new Map();
     
     // Callbacks
     this.onNodeClick = null;
@@ -18,6 +42,7 @@ export class Renderer {
     this.onNodeDragEnd = null;
     this.onNodeTextChange = null;
     this.onCollapseToggle = null;
+    this.onNodeVisibilityToggle = null;
     this.onNodeResize = null;
     this.onNodeImagesUpdate = null;
     this.onLineClick = null;
@@ -60,14 +85,21 @@ export class Renderer {
   /**
    * Full render of entire mindmap tree(s)
    */
-  renderTree(rootNode, layoutData, globalLineStyle = {}, allLinesSelected = false, connections = []) {
+  renderTree(rootNode, layoutData, globalLineStyle = {}, allLinesSelected = false, connections = [], selectedLineChildId = null) {
     if (!layoutData) return;
     this.currentRootNode = rootNode;
     this.currentLayoutData = layoutData;
     this.globalLineStyle = globalLineStyle;
     this.allLinesSelected = allLinesSelected;
+    this.selectedLineChildId = selectedLineChildId;
     this.currentConnections = connections || [];
 
+    // A dense map would otherwise rewrite every connector on every animation frame.
+    const compactBudget = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
+    const animationLimit = compactBudget ? 60 : 150;
+    const instantLayout = layoutData.length + this.currentConnections.length >= animationLimit
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.nodesContainer.classList.toggle('instant-layout', instantLayout);
     const currentLayoutIds = new Set(layoutData.map(item => item.id));
 
     // 1. Remove DOM elements no longer in layout
@@ -108,7 +140,7 @@ export class Renderer {
       }
     }
 
-    if (!hasMoved) {
+    if (!hasMoved || instantLayout) {
       this.renderConnectors(rootNode, layoutData, this.currentConnections);
       this.lastRenderedPositions = new Map(layoutData.map(l => [l.id, { x: l.x, y: l.y, width: l.width, height: l.height }]));
     } else {
@@ -167,13 +199,10 @@ export class Renderer {
     if (layoutInfo.width) element.style.width = `${layoutInfo.width}px`;
     if (layoutInfo.height) {
       element.style.minHeight = `${layoutInfo.height}px`;
-      element.style.height = node.customHeight ? `${node.customHeight}px` : 'auto';
+      element.style.height = 'auto';
     }
 
-    if (node.color) {
-      element.style.background = node.color;
-      element.style.borderLeft = 'none';
-    }
+    this.updateNodeColor(element, node.color);
 
     // Top-Left Icon Badge
     if (node.icon) {
@@ -224,10 +253,10 @@ export class Renderer {
     const header = document.createElement('div');
     header.className = 'node-header';
 
-    const textSpan = document.createElement('span');
+    const textSpan = document.createElement('div');
     textSpan.className = 'node-text';
     textSpan.contentEditable = 'false';
-    textSpan.innerHTML = this.formatNodeText(node.text);
+    this.renderNodeText(textSpan, node);
 
     if (this.containsRealMath(node.text)) {
       element.classList.add('has-math');
@@ -249,15 +278,8 @@ export class Renderer {
       } else {
         textSpan.style.textShadow = '';
       }
-    } else if (node.color) {
-      const contrastColor = this.getContrastTextColor(node.color);
-      textSpan.style.color = contrastColor;
-      if (contrastColor === '#FFFFFF') {
-        textSpan.style.textShadow = '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000';
-      } else {
-        textSpan.style.textShadow = 'none';
-      }
     }
+    textSpan.style.setProperty('--node-text-base-color', textSpan.style.color);
     if (node.fontWeight) textSpan.style.fontWeight = node.fontWeight;
     if (node.fontStyle) textSpan.style.fontStyle = node.fontStyle;
     if (node.textDecoration) textSpan.style.textDecoration = node.textDecoration;
@@ -266,28 +288,7 @@ export class Renderer {
     header.appendChild(textSpan);
     element.appendChild(header);
 
-    // Collapse toggle (Outset)
-    if (node.children && node.children.length > 0) {
-      const toggle = document.createElement('button');
-      toggle.className = 'collapse-toggle';
-      toggle.textContent = node.collapsed ? '+' : '-';
-      toggle.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-      toggle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this.onCollapseToggle) this.onCollapseToggle(node.id);
-      });
-      element.appendChild(toggle);
-
-      if (node.collapsed) {
-        const badge = document.createElement('span');
-        badge.className = 'child-count';
-        badge.textContent = node.children.length.toString();
-        element.appendChild(badge);
-      }
-    }
+    this.updateCollapseControls(node, element, isRoot);
 
     // Resize Handle
     const resizeHandle = document.createElement('div');
@@ -304,14 +305,14 @@ export class Renderer {
       const scale = this.getCanvasScale ? this.getCanvasScale() : 1.0;
 
       const onMove = (moveEvt) => {
-        const currentX = moveEvt.clientX || (moveEvt.touches && moveEvt.touches[0].clientX);
-        const currentY = moveEvt.clientY || (moveEvt.touches && moveEvt.touches[0].clientY);
-        if (!currentX || !currentY) return;
+        const currentX = moveEvt.clientX ?? moveEvt.touches?.[0]?.clientX;
+        const currentY = moveEvt.clientY ?? moveEvt.touches?.[0]?.clientY;
+        if (currentX == null || currentY == null) return;
 
-        const newW = Math.max(120, startWidth + (currentX - startX) / scale);
-        const newH = Math.max(40, startHeight + (currentY - startY) / scale);
+        const newW = Math.max(120, Math.round(startWidth + (currentX - startX) / scale));
+        const newH = Math.max(40, Math.round(startHeight + (currentY - startY) / scale));
         element.style.width = `${newW}px`;
-        element.style.height = `${newH}px`;
+        element.style.minHeight = `${newH}px`;
         if (this.onNodeResize) this.onNodeResize(node.id, newW, newH);
       };
 
@@ -346,28 +347,8 @@ export class Renderer {
       const clipboardData = e.clipboardData || window.clipboardData;
       if (!clipboardData) return;
 
-      const items = clipboardData.items;
-      if (items) {
-        let hasImage = false;
-        for (let i = 0; i < items.length; i++) {
-          if (items[i].type.indexOf('image') !== -1) {
-            e.preventDefault();
-            e.stopPropagation();
-            hasImage = true;
-            const blob = items[i].getAsFile();
-            if (blob) {
-              compressImageFile(blob, 1200).then((compressedSrc) => {
-                const currentImages = Array.isArray(node.images) ? [...node.images] : (node.image ? [node.image] : []);
-                currentImages.push({ src: compressedSrc, width: 160, height: 100 });
-                if (this.onNodeImagesUpdate) {
-                  this.onNodeImagesUpdate(node.id, currentImages);
-                }
-              });
-            }
-          }
-        }
-        if (hasImage) return;
-      }
+      // Image paste is handled by the app's rich-text editor.
+      if (Array.from(clipboardData.items || []).some(item => item.type.startsWith('image/'))) return;
 
       if (textSpan.isContentEditable) {
         e.preventDefault();
@@ -377,19 +358,18 @@ export class Renderer {
     });
 
     // Touch Interaction State
-    let touchTimer = null;
     let touchStartX = 0;
     let touchStartY = 0;
     let lastTapTime = 0;
 
     element.addEventListener('touchstart', (e) => {
-      if (e.target.closest('.collapse-toggle') || e.target.closest('.resize-handle') || e.target.closest('.node-notes-badge') || textSpan.isContentEditable) return;
+      if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`) || textSpan.isContentEditable) return;
       
       const touch = e.touches[0];
       touchStartX = touch.clientX;
       touchStartY = touch.clientY;
 
-      touchTimer = setTimeout(() => {
+      this.dragState.timeout = setTimeout(() => {
         if (this.onNodeContextMenu) {
           this.onNodeContextMenu(node.id, { clientX: touchStartX, clientY: touchStartY });
         }
@@ -406,13 +386,18 @@ export class Renderer {
     element.addEventListener('touchmove', (e) => {
       const touch = e.touches[0];
       if (Math.abs(touch.clientX - touchStartX) > 10 || Math.abs(touch.clientY - touchStartY) > 10) {
-        clearTimeout(touchTimer);
+        clearTimeout(this.dragState.timeout);
+        this.dragState.timeout = null;
       }
-      this.handleMouseMove(e);
     }, { passive: true });
 
     element.addEventListener('touchend', (e) => {
-      clearTimeout(touchTimer);
+      if (e.target.closest(nodeToggleSelector)) return;
+      if (this.dragState.isDragging) {
+        this.handleMouseUp(e);
+        lastTapTime = 0;
+        return;
+      }
       
       const now = Date.now();
       if (now - lastTapTime < 300) {
@@ -427,6 +412,7 @@ export class Renderer {
 
     element.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (e.target.closest(nodeToggleSelector)) return;
       // Prevent click from putting caret into text if not in editing mode
       if (!textSpan.isContentEditable || textSpan.contentEditable === 'false') {
         window.getSelection()?.removeAllRanges();
@@ -436,7 +422,12 @@ export class Renderer {
 
     element.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      if (e.target.closest(nodeToggleSelector)) return;
       if (this.onNodeDoubleClick) this.onNodeDoubleClick(node.id);
+    });
+
+    element.addEventListener('keydown', (e) => {
+      if (e.target.closest(nodeToggleSelector) && [' ', 'Enter', 'Tab'].includes(e.key)) e.stopPropagation();
     });
 
     element.addEventListener('contextmenu', (e) => {
@@ -453,7 +444,7 @@ export class Renderer {
 
     element.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // Only drag on left click (button 0)
-      if (e.target.closest('.collapse-toggle') || e.target.closest('.resize-handle') || e.target.closest('.node-notes-badge')) return;
+      if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`)) return;
       // If currently editing this node, allow normal text interaction
       if (textSpan.isContentEditable && textSpan.contentEditable !== 'false') return;
       // Prevent browser from placing cursor/selecting text on single click
@@ -473,6 +464,27 @@ export class Renderer {
     return element;
   }
 
+  measureNode(node) {
+    const element = this.nodeElements.get(node.id);
+    const isRoot = element.classList.contains('root-node');
+    const { width, height, minHeight, transition } = element.style;
+    element.style.transition = 'none';
+    element.style.minHeight = '0';
+    element.style.height = 'auto';
+    // Measure the height at the exact width that layout will use.
+    element.style.width = node.customWidth ? `${node.customWidth}px` : 'max-content';
+    const automaticMinWidth = isRoot ? 0 : BASIC_NODE_MIN_WIDTH;
+    const measuredWidth = node.customWidth ? element.offsetWidth : Math.max(automaticMinWidth, Math.min(element.offsetWidth, 720));
+    element.style.width = `${measuredWidth}px`;
+    const automaticMinHeight = isRoot ? 0 : BASIC_NODE_MIN_HEIGHT;
+    const measuredHeight = Math.max(element.offsetHeight, node.customHeight || automaticMinHeight);
+    Object.assign(element.style, { width, height, minHeight });
+    // Flush the restored geometry before transitions are re-enabled.
+    void element.offsetWidth;
+    element.style.transition = transition;
+    return { width: measuredWidth, height: measuredHeight };
+  }
+
   /**
    * Update existing node element
    */
@@ -485,7 +497,7 @@ export class Renderer {
     if (layoutInfo.width) element.style.width = `${layoutInfo.width}px`;
     if (layoutInfo.height) {
       element.style.minHeight = `${layoutInfo.height}px`;
-      element.style.height = node.customHeight ? `${node.customHeight}px` : 'auto';
+      element.style.height = 'auto';
     }
 
     const isRoot = layoutInfo.depth === 0;
@@ -493,10 +505,7 @@ export class Renderer {
     // Update text & formatting
     const textSpan = element.querySelector('.node-text');
     if (textSpan && !textSpan.isContentEditable) {
-      const formatted = this.formatNodeText(node.text);
-      if (textSpan.innerHTML !== formatted) {
-        textSpan.innerHTML = formatted;
-      }
+      this.renderNodeText(textSpan, node);
       if (this.containsRealMath(node.text)) {
         element.classList.add('has-math');
       } else {
@@ -520,17 +529,6 @@ export class Renderer {
         } else {
           textSpan.style.textShadow = '';
         }
-      } else if (node.color) {
-        textSpan.style.backgroundColor = '';
-        textSpan.style.padding = '';
-        textSpan.style.borderRadius = '';
-        const contrastColor = this.getContrastTextColor(node.color);
-        textSpan.style.color = contrastColor;
-        if (contrastColor === '#FFFFFF') {
-          textSpan.style.textShadow = '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000';
-        } else {
-          textSpan.style.textShadow = 'none';
-        }
       } else {
         textSpan.style.backgroundColor = '';
         textSpan.style.padding = '';
@@ -538,6 +536,7 @@ export class Renderer {
         textSpan.style.color = '';
         textSpan.style.textShadow = '';
       }
+      textSpan.style.setProperty('--node-text-base-color', textSpan.style.color);
       textSpan.style.fontWeight = node.fontWeight || 'normal';
       textSpan.style.fontStyle = node.fontStyle || 'normal';
       textSpan.style.textDecoration = node.textDecoration || 'none';
@@ -599,21 +598,99 @@ export class Renderer {
         imgContainer.className = 'node-images-container';
         element.insertBefore(imgContainer, element.querySelector('.node-header'));
       }
-      imgContainer.innerHTML = '';
-      imagesList.forEach((srcObj, idx) => {
-        imgContainer.appendChild(this.renderImageWrapper(srcObj, idx, node));
+      imagesList.forEach((item, idx) => {
+        const src = typeof item === 'string' ? item : item.src;
+        const width = Number(item.width) || 160;
+        const current = imgContainer.children[idx];
+        if (current?.firstElementChild.getAttribute('src') === src &&
+            current.dataset.width === String(width)) return;
+        const wrapper = this.renderImageWrapper(item, idx, node);
+        if (current) current.replaceWith(wrapper);
+        else imgContainer.appendChild(wrapper);
       });
+      while (imgContainer.children.length > imagesList.length) imgContainer.lastElementChild.remove();
     } else if (imgContainer) {
       imgContainer.remove();
     }
 
-    // Update collapse toggle
+    this.updateCollapseControls(node, element, isRoot);
+
+    // Update colors
+    const wasSelected = element.classList.contains('selected');
+    const wasEditing = element.classList.contains('editing');
+    const hadMath = element.classList.contains('has-math');
+    element.className = `mindmap-node ${isRoot ? 'root-node' : ''}`;
+    if (wasSelected) element.classList.add('selected');
+    if (wasEditing) element.classList.add('editing');
+    if (hadMath) element.classList.add('has-math');
+    this.updateNodeColor(element, node.color);
+  }
+
+  updateNodeColor(element, color) {
+    if (typeof color === 'string' && color.trim()) {
+      element.dataset.nodeColor = color.trim().toLowerCase();
+      element.style.setProperty('--custom-node-color', color);
+    } else {
+      delete element.dataset.nodeColor;
+      element.style.removeProperty('--custom-node-color');
+    }
+  }
+
+  renderNodeText(element, node) {
+    const markup = this.formatNodeText(node.text);
+    if (this.renderedNodeText.get(element) === markup) return;
+    const matchesCurrentText = this.renderedNodeText.has(element) && this.getNodeTextHTML(element) === markup;
+    this.renderedNodeText.set(element, markup);
+    if (matchesCurrentText) return;
+    element.innerHTML = markup;
+
+    const occurrences = new Map();
+    for (const image of element.querySelectorAll('img[src]')) {
+      const source = image.getAttribute('src');
+      const occurrence = occurrences.get(source) || 0;
+      occurrences.set(source, occurrence + 1);
+
+      const frame = document.createElement('span');
+      frame.className = 'inline-image-frame';
+      const oldWidth = parseFloat(image.getAttribute('width'));
+      frame.style.width = image.style.width || (oldWidth > 0 ? `${oldWidth}px` : '');
+      frame.style.display = image.style.display || 'block';
+      frame.style.float = image.style.float;
+      frame.style.verticalAlign = image.style.verticalAlign;
+      frame.style.marginTop = image.style.marginTop || '6px';
+      frame.style.marginBottom = image.style.marginBottom || '6px';
+      image.before(frame);
+      frame.appendChild(image);
+      image.addEventListener('load', () => {
+        if (image.isConnected) this.onImageLoad?.();
+      }, { once: true });
+      addImageResizeHandle(frame, image, {
+        getScale: () => this.getCanvasScale?.() || 1,
+        minWidth: 24,
+        maxWidth: 1600,
+        onResize: width => this.onInlineImageResize?.(node.id, source, occurrence, width)
+      });
+    }
+  }
+
+  getNodeTextHTML(element) {
+    if (!element.querySelector('.inline-image-frame')) return element.innerHTML;
+    const copy = element.cloneNode(true);
+    copy.querySelectorAll('.inline-image-frame').forEach(frame => {
+      const image = frame.querySelector('img');
+      if (image) frame.replaceWith(image);
+    });
+    return copy.innerHTML;
+  }
+
+  updateCollapseControls(node, element, isRoot) {
     let toggle = element.querySelector('.collapse-toggle');
     let badge = element.querySelector('.child-count');
     
     if (node.children && node.children.length > 0) {
       if (!toggle) {
         toggle = document.createElement('button');
+        toggle.type = 'button';
         toggle.className = 'collapse-toggle';
         toggle.addEventListener('mousedown', (e) => {
           e.preventDefault();
@@ -625,7 +702,10 @@ export class Renderer {
         });
         element.appendChild(toggle);
       }
-      toggle.textContent = node.collapsed ? '+' : '-';
+      toggle.textContent = node.collapsed ? '▸' : '▾';
+      toggle.title = this.i18n.t(node.collapsed ? 'context.expand' : 'context.collapse');
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-expanded', String(!node.collapsed));
       
       if (node.collapsed) {
         if (!badge) {
@@ -642,138 +722,99 @@ export class Renderer {
       if (badge) badge.remove();
     }
 
-    // Update colors
-    const wasSelected = element.classList.contains('selected');
-    const wasEditing = element.classList.contains('editing');
-    const hadMath = element.classList.contains('has-math');
-    element.className = `mindmap-node ${isRoot ? 'root-node' : ''}`;
-    if (wasSelected) element.classList.add('selected');
-    if (wasEditing) element.classList.add('editing');
-    if (hadMath) element.classList.add('has-math');
-    if (node.color) {
-      element.style.background = node.color;
-      element.style.borderLeft = 'none';
+    let hideButton = element.querySelector('.hide-node-toggle');
+    if (isRoot) {
+      hideButton?.remove();
     } else {
-      element.style.background = '';
-      element.style.borderLeft = '';
+      if (!hideButton) {
+        hideButton = document.createElement('button');
+        hideButton.type = 'button';
+        hideButton.className = 'hide-node-toggle node-visibility-control';
+        hideButton.textContent = '−';
+        hideButton.addEventListener('click', () => this.onNodeVisibilityToggle?.(node.id));
+        element.appendChild(hideButton);
+      }
+      hideButton.title = this.i18n.t('node.hide');
+      hideButton.setAttribute('aria-label', hideButton.title);
     }
+
+    this.updateHiddenChildren(node, element);
+  }
+
+  updateHiddenChildren(node, element) {
+    const children = node.children?.filter(child => child.hidden) || [];
+    let details = element.querySelector('.hidden-node-control');
+    if (children.length === 0) {
+      details?.remove();
+      return;
+    }
+    if (!details) {
+      details = document.createElement('details');
+      details.className = 'hidden-node-control node-visibility-control';
+      const summary = document.createElement('summary');
+      const list = document.createElement('div');
+      list.className = 'hidden-node-list';
+      list.addEventListener('wheel', event => event.stopPropagation());
+      details.append(summary, list);
+      element.appendChild(details);
+    }
+
+    const summary = details.firstElementChild;
+    summary.textContent = `+${children.length}`;
+    summary.title = this.i18n.t('node.restoreHidden');
+    summary.setAttribute('aria-label', `${summary.title} (${children.length})`);
+
+    const list = details.lastElementChild;
+    const existing = new Map(Array.from(list.children, button => [button.dataset.hiddenNodeId, button]));
+    children.forEach((child, index) => {
+      let button = existing.get(child.id);
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.hiddenNodeId = child.id;
+        button.addEventListener('click', () => this.onNodeVisibilityToggle?.(child.id));
+      }
+      const label = String(child.text).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      button.textContent = label || this.i18n.t('node.defaultText');
+      button.title = button.textContent;
+      if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
+      existing.delete(child.id);
+    });
+    existing.forEach(button => button.remove());
   }
 
   renderImageWrapper(srcObj, idx, node) {
     const src = typeof srcObj === 'string' ? srcObj : srcObj.src;
     const w = typeof srcObj === 'object' ? srcObj.width : null;
-    const h = typeof srcObj === 'object' ? srcObj.height : null;
+    const width = Number(w) || 160;
 
     const imgWrapper = document.createElement('div');
     imgWrapper.className = 'node-image-wrapper';
 
     const img = document.createElement('img');
     img.className = 'node-image-item';
+    img.addEventListener('load', () => {
+      if (img.isConnected) this.onImageLoad?.();
+    }, { once: true });
+    imgWrapper.style.width = width + 'px';
+    imgWrapper.dataset.width = String(width);
     img.src = src;
-    img.style.width = w ? `${w}px` : '160px';
-    if (h) img.style.height = `${h}px`;
     imgWrapper.appendChild(img);
 
-    // Image Resize Handle at bottom-right corner of image wrapper!
-    const imgResizeHandle = document.createElement('div');
-    imgResizeHandle.className = 'img-resize-handle';
-    imgResizeHandle.title = 'Kéo để phóng to / thu nhỏ hình ảnh này';
-    imgWrapper.appendChild(imgResizeHandle);
-
-    const initImgResize = (clientX, clientY) => {
-      const startW = img.offsetWidth || 160;
-      const startH = img.offsetHeight || 100;
-      const startX = clientX;
-      const startY = clientY;
-      const scale = this.getCanvasScale ? this.getCanvasScale() : 1.0;
-      const aspectRatio = startW / (startH || 1);
-
-      const onMove = (moveEvt) => {
-        const currX = moveEvt.clientX || (moveEvt.touches && moveEvt.touches[0].clientX);
-        const currY = moveEvt.clientY || (moveEvt.touches && moveEvt.touches[0].clientY);
-        if (!currX || !currY) return;
-
-        const deltaX = (currX - startX) / scale;
-        const newW = Math.max(60, Math.min(800, startW + deltaX));
-        const newH = Math.max(40, Math.round(newW / aspectRatio));
-
-        img.style.width = `${newW}px`;
-        img.style.height = `${newH}px`;
-      };
-
-      const onEnd = () => {
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onEnd);
-        document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', onEnd);
-        window.removeEventListener('touchmove', onMove);
-        window.removeEventListener('touchend', onEnd);
-
-        const finalW = img.offsetWidth;
-        const finalH = img.offsetHeight;
-        if (this.onImageResize) {
-          this.onImageResize(node.id, idx, finalW, finalH);
-        }
-      };
-
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onEnd);
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onEnd);
-      window.addEventListener('touchmove', onMove, { passive: true });
-      window.addEventListener('touchend', onEnd);
-    };
-
-    imgResizeHandle.addEventListener('mousedown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      initImgResize(e.clientX, e.clientY);
+    addImageResizeHandle(imgWrapper, img, {
+      getScale: () => this.getCanvasScale?.() || 1,
+      minWidth: 60,
+      maxWidth: 800,
+      onResize: (width, height) => this.onImageResize?.(node.id, idx, width, height)
     });
-
-    imgResizeHandle.addEventListener('touchstart', (e) => {
-      e.stopPropagation();
-      if (e.touches && e.touches[0]) {
-        initImgResize(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    }, { passive: true });
 
     return imgWrapper;
   }
 
-  /**
-   * Tính toán màu chữ tương phản dựa trên luminance của nền (trắng hoặc tối)
-   */
-  getContrastTextColor(hex) {
-    if (!hex) return '#FFFFFF';
-    let c = String(hex).replace('#', '').trim();
-    if (c.length === 3) c = c.split('').map(x => x + x).join('');
-    if (c.length === 6) {
-      const r = parseInt(c.substr(0, 2), 16) || 0;
-      const g = parseInt(c.substr(2, 2), 16) || 0;
-      const b = parseInt(c.substr(4, 2), 16) || 0;
-      const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-      return yiq >= 165 ? '#0F172A' : '#FFFFFF';
-    }
-    return '#FFFFFF';
-  }
-
-  /**
-   * Tạo (hoặc tái sử dụng) marker mũi tên với màu + kích thước cố định,
-   * không phụ thuộc stroke-width của line để tránh mũi tên bị phóng to
-   * bất thường trên line dày.
-   */
-  getOrCreateArrowMarker(color, lineWidth, direction) {
-    if (!this.arrowMarkerCache) this.arrowMarkerCache = new Map();
-
-    // Kích thước mũi tên: có scale nhẹ theo độ dày line nhưng luôn được
-    // clamp trong khoảng hợp lý để không bao giờ quá to hoặc quá nhỏ.
-    const size = Math.max(9, Math.min(18, 8 + lineWidth * 1.2));
-    const safeColor = (color || '#94A3B8').replace(/[^a-zA-Z0-9#]/g, '');
-    const key = `${direction}-${safeColor}-${Math.round(size)}`;
-
-    if (this.arrowMarkerCache.has(key)) {
-      return key;
-    }
+  getOrCreateArrowMarker(color, { arrowLength, arrowWidth }) {
+    const key = JSON.stringify([color, arrowLength, arrowWidth]);
+    const cached = this.arrowMarkerCache.get(key);
+    if (cached) return cached;
 
     let defs = this.svg.querySelector('defs');
     if (!defs) {
@@ -781,26 +822,71 @@ export class Renderer {
       this.svg.insertBefore(defs, this.svg.firstChild);
     }
 
+    const id = `connector-arrow-${this.arrowMarkerCache.size}`;
     const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
-    marker.setAttribute('id', key);
-    marker.setAttribute('viewBox', '0 0 10 10');
-    marker.setAttribute('markerWidth', size);
-    marker.setAttribute('markerHeight', size);
+    marker.setAttribute('id', id);
+    marker.setAttribute('viewBox', `0 0 ${arrowLength} ${arrowWidth}`);
+    marker.setAttribute('markerWidth', arrowLength);
+    marker.setAttribute('markerHeight', arrowWidth);
     marker.setAttribute('markerUnits', 'userSpaceOnUse');
-    marker.setAttribute('orient', 'auto');
-    marker.setAttribute('refX', direction === 'end' ? '8' : '2');
-    marker.setAttribute('refY', '5');
+    marker.setAttribute('orient', 'auto-start-reverse');
+    marker.setAttribute('refX', arrowLength);
+    marker.setAttribute('refY', arrowWidth / 2);
 
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute(
-      'd',
-      direction === 'end' ? 'M 0 1.2 L 10 5 L 0 8.8 z' : 'M 10 1.2 L 0 5 L 10 8.8 z'
-    );
-    path.setAttribute('fill', color || '#94A3B8');
+    path.setAttribute('d', `M 0 0 L ${arrowLength} ${arrowWidth / 2} L 0 ${arrowWidth} Z`);
+    path.setAttribute('fill', color);
     marker.appendChild(path);
     defs.appendChild(marker);
-    this.arrowMarkerCache.set(key, true);
-    return key;
+    this.arrowMarkerCache.set(key, id);
+    return id;
+  }
+
+  renderConnectorArrows(path, direction, color, style) {
+    const start = direction === 'start' || direction === 'both';
+    const end = direction === 'end' || direction === 'both' || direction === true;
+    const marker = start || end
+      ? `url(#${this.getOrCreateArrowMarker(color, resolveArrowSize(style, this.globalLineStyle))})`
+      : '';
+    if (start) path.setAttribute('marker-start', marker);
+    else path.removeAttribute('marker-start');
+    if (end) path.setAttribute('marker-end', marker);
+    else path.removeAttribute('marker-end');
+  }
+
+  renderConnectorLabel(pathId, activePaths, value, color, { midX, midY }, onClick) {
+    const id = `${pathId}-label`;
+    const text = String(value ?? '').trim();
+    if (!text) return;
+    activePaths.add(id);
+    let label = this.connectorElements.get(id);
+    if (!label) {
+      const namespace = 'http://www.w3.org/2000/svg';
+      label = document.createElementNS(namespace, 'g');
+      label.setAttribute('class', 'connector-label-group');
+      const badge = document.createElementNS(namespace, 'rect');
+      badge.setAttribute('class', 'connector-label-bg');
+      badge.setAttribute('y', '-11');
+      badge.setAttribute('height', '22');
+      const caption = document.createElementNS(namespace, 'text');
+      caption.setAttribute('class', 'connector-label-text');
+      label.append(badge, caption);
+      label.addEventListener('click', event => {
+        event.stopPropagation();
+        onClick(event);
+      });
+      this.connectorElements.set(id, label);
+      this.svg.append(label);
+    }
+    const [badge, caption] = label.children;
+    if (caption.textContent !== text) {
+      caption.textContent = text;
+      const width = Math.max(34, Math.ceil(caption.getComputedTextLength()) + 16);
+      badge.setAttribute('x', -width / 2);
+      badge.setAttribute('width', width);
+    }
+    badge.setAttribute('stroke', color);
+    label.setAttribute('transform', `translate(${midX} ${midY})`);
   }
 
   /**
@@ -829,18 +915,8 @@ export class Renderer {
         activePaths.add(pathId);
         activePaths.add(hitPathId);
         
-        const pw = parentInfo.width || 100;
-        const ph = parentInfo.height || 40;
-        const cw = childInfo.width || 100;
-        const ch = childInfo.height || 40;
-
-        const connectorInfo = this.getConnectorPath(
-          parentInfo.x, parentInfo.y, pw, ph,
-          childInfo.x, childInfo.y, cw, ch
-        );
+        const connectorInfo = this.getConnectorPath(parentInfo, childInfo);
         const pathData = connectorInfo.d;
-        const midX = connectorInfo.midX;
-        const midY = connectorInfo.midY;
 
         let pathElement = this.connectorElements.get(pathId);
         let hitPath = this.connectorElements.get(hitPathId);
@@ -882,9 +958,10 @@ export class Renderer {
         const lineW = child.lineWidth || gStyle.width || 2;
         const lineOp = child.lineOpacity !== null && child.lineOpacity !== undefined ? child.lineOpacity : (gStyle.opacity !== undefined ? gStyle.opacity : 1.0);
         const lineD = child.lineDash || gStyle.dash || 'solid';
-        const lineColor = child.lineColor || gStyle.color || node.color || 'var(--color-border)';
+        const lineColor = child.lineColor || gStyle.color || node.color || 'var(--canvas-connector, var(--color-border))';
 
-        pathElement.setAttribute('stroke', lineColor);
+        pathElement.style.color = lineColor;
+        pathElement.setAttribute('stroke', 'currentColor');
         pathElement.setAttribute('stroke-width', `${lineW}`);
         pathElement.setAttribute('opacity', `${lineOp}`);
 
@@ -896,79 +973,13 @@ export class Renderer {
           pathElement.removeAttribute('stroke-dasharray');
         }
 
-        pathElement.setAttribute('class', `connector-path ${lineD} ${this.allLinesSelected ? 'selected-connector' : ''}`);
+        const isSelected = this.allLinesSelected || this.selectedLineChildId === child.id;
+        pathElement.setAttribute('class', `connector-path ${lineD}${isSelected ? ' selected-connector' : ''}`);
 
-        const arrowDir = child.lineArrow || gStyle.arrow || 'none';
-        if (arrowDir === 'none') {
-          pathElement.removeAttribute('marker-end');
-          pathElement.removeAttribute('marker-start');
-        } else {
-          if (arrowDir === 'end' || arrowDir === true || arrowDir === 'both') {
-            const endKey = this.getOrCreateArrowMarker(lineColor, lineW, 'end');
-            pathElement.setAttribute('marker-end', `url(#${endKey})`);
-          } else {
-            pathElement.removeAttribute('marker-end');
-          }
-          if (arrowDir === 'start' || arrowDir === 'both') {
-            const startKey = this.getOrCreateArrowMarker(lineColor, lineW, 'start');
-            pathElement.setAttribute('marker-start', `url(#${startKey})`);
-          } else {
-            pathElement.removeAttribute('marker-start');
-          }
-        }
-
-        // Render Line Text Label if present
-        const labelGroupId = `${pathId}-label`;
-        activePaths.add(labelGroupId);
-        let labelGroup = this.connectorElements.get(labelGroupId);
-
-        if (child.lineText && String(child.lineText).trim()) {
-          const textVal = String(child.lineText).trim();
-          if (!labelGroup) {
-            labelGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-            labelGroup.setAttribute('class', 'connector-label-group');
-
-            const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            bgRect.setAttribute('class', 'connector-label-bg');
-
-            const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-            textEl.setAttribute('class', 'connector-label-text');
-
-            labelGroup.appendChild(bgRect);
-            labelGroup.appendChild(textEl);
-
-            labelGroup.addEventListener('click', (e) => {
-              e.stopPropagation();
-              if (this.onLineClick) {
-                this.onLineClick(node.id, child.id, pathElement, e);
-              }
-            });
-
-            this.svg.appendChild(labelGroup);
-            this.connectorElements.set(labelGroupId, labelGroup);
-          }
-
-          const bgRect = labelGroup.querySelector('.connector-label-bg');
-          const textEl = labelGroup.querySelector('.connector-label-text');
-
-          textEl.textContent = textVal;
-          textEl.setAttribute('x', `${midX}`);
-          textEl.setAttribute('y', `${midY + 4}`);
-
-          const textWidth = Math.max(34, textVal.length * 7.5 + 16);
-          const textHeight = 22;
-
-          bgRect.setAttribute('x', `${midX - textWidth / 2}`);
-          bgRect.setAttribute('y', `${midY - textHeight / 2}`);
-          bgRect.setAttribute('width', `${textWidth}`);
-          bgRect.setAttribute('height', `${textHeight}`);
-          bgRect.setAttribute('stroke', lineColor);
-          labelGroup.style.display = 'block';
-        } else {
-          if (labelGroup) {
-            labelGroup.style.display = 'none';
-          }
-        }
+        this.renderConnectorArrows(pathElement, child.lineArrow || gStyle.arrow, lineColor, child);
+        this.renderConnectorLabel(pathId, activePaths, child.lineText, lineColor, connectorInfo, event => {
+          this.onLineClick?.(node.id, child.id, pathElement, event);
+        });
 
         traverse(child);
       });
@@ -1007,18 +1018,8 @@ export class Renderer {
       activePaths.add(pathId);
       activePaths.add(hitPathId);
 
-      const fw = fromInfo.width || 100;
-      const fh = fromInfo.height || 40;
-      const tw = toInfo.width || 100;
-      const th = toInfo.height || 40;
-
-      const connectorInfo = this.getConnectorPath(
-        fromInfo.x, fromInfo.y, fw, fh,
-        toInfo.x, toInfo.y, tw, th
-      );
+      const connectorInfo = this.getConnectorPath(fromInfo, toInfo);
       const pathData = connectorInfo.d;
-      const midX = connectorInfo.midX;
-      const midY = connectorInfo.midY;
 
       let pathElement = this.connectorElements.get(pathId);
       let hitPath = this.connectorElements.get(hitPathId);
@@ -1057,7 +1058,8 @@ export class Renderer {
       const lineD = conn.lineDash || 'solid';
       const lineColor = conn.lineColor || '#38BDF8';
 
-      pathElement.setAttribute('stroke', lineColor);
+      pathElement.style.color = lineColor;
+      pathElement.setAttribute('stroke', 'currentColor');
       pathElement.setAttribute('stroke-width', `${lineW}`);
       pathElement.setAttribute('opacity', `${lineOp}`);
 
@@ -1072,117 +1074,55 @@ export class Renderer {
       const isSelected = this.selectedConnectionId === conn.id;
       pathElement.setAttribute('class', `free-connector-path ${lineD} ${isSelected ? 'selected-connector' : ''}`);
 
-      const arrowDir = conn.lineArrow || 'none';
-      if (arrowDir === 'none') {
-        pathElement.removeAttribute('marker-end');
-        pathElement.removeAttribute('marker-start');
-      } else {
-        if (arrowDir === 'end' || arrowDir === true || arrowDir === 'both') {
-          const endKey = this.getOrCreateArrowMarker(lineColor, lineW, 'end');
-          pathElement.setAttribute('marker-end', `url(#${endKey})`);
-        } else {
-          pathElement.removeAttribute('marker-end');
-        }
-        if (arrowDir === 'start' || arrowDir === 'both') {
-          const startKey = this.getOrCreateArrowMarker(lineColor, lineW, 'start');
-          pathElement.setAttribute('marker-start', `url(#${startKey})`);
-        } else {
-          pathElement.removeAttribute('marker-start');
-        }
-      }
-
-      // Line Text Label
-      const labelGroupId = `${pathId}-label`;
-      activePaths.add(labelGroupId);
-      let labelGroup = this.connectorElements.get(labelGroupId);
-
-      if (conn.lineText && String(conn.lineText).trim()) {
-        const textVal = String(conn.lineText).trim();
-        if (!labelGroup) {
-          labelGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-          labelGroup.setAttribute('class', 'connector-label-group');
-
-          const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          bgRect.setAttribute('class', 'connector-label-bg');
-
-          const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-          textEl.setAttribute('class', 'connector-label-text');
-
-          labelGroup.appendChild(bgRect);
-          labelGroup.appendChild(textEl);
-
-          labelGroup.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (this.onFreeLineClick) {
-              this.onFreeLineClick(conn.id, pathElement, e);
-            }
-          });
-
-          this.svg.appendChild(labelGroup);
-          this.connectorElements.set(labelGroupId, labelGroup);
-        }
-
-        const bgRect = labelGroup.querySelector('.connector-label-bg');
-        const textEl = labelGroup.querySelector('.connector-label-text');
-
-        textEl.textContent = textVal;
-        textEl.setAttribute('x', `${midX}`);
-        textEl.setAttribute('y', `${midY + 4}`);
-
-        const textWidth = Math.max(34, textVal.length * 7.5 + 16);
-        const textHeight = 22;
-
-        bgRect.setAttribute('x', `${midX - textWidth / 2}`);
-        bgRect.setAttribute('y', `${midY - textHeight / 2}`);
-        bgRect.setAttribute('width', `${textWidth}`);
-        bgRect.setAttribute('height', `${textHeight}`);
-        bgRect.setAttribute('stroke', lineColor);
-        labelGroup.style.display = 'block';
-      } else {
-        if (labelGroup) {
-          labelGroup.style.display = 'none';
-        }
-      }
+      this.renderConnectorArrows(pathElement, conn.lineArrow, lineColor, conn);
+      this.renderConnectorLabel(pathId, activePaths, conn.lineText, lineColor, connectorInfo, event => {
+        this.onFreeLineClick?.(conn.id, pathElement, event);
+      });
     });
   }
 
-  /**
-   * Calculate cubic Bezier path
-   */
-  getConnectorPath(px, py, pw, ph, cx, cy, cw, ch) {
-    const parentCenterX = px + pw / 2;
-    const parentCenterY = py + ph / 2;
-    const childCenterX = cx + cw / 2;
-    const childCenterY = cy + ch / 2;
-
-    let startX, startY, endX, endY;
-
-    if (childCenterX >= parentCenterX) {
-      startX = px + pw;
-      startY = parentCenterY;
-      endX = cx;
-      endY = childCenterY;
-    } else {
-      startX = px;
-      startY = parentCenterY;
-      endX = cx + cw;
-      endY = childCenterY;
+  getConnectorPath(from, to, offsetX = 0, offsetY = 0, moveFrom = false, moveTo = false) {
+    const fromHalfW = (from.width || 100) / 2;
+    const fromHalfH = (from.height || 40) / 2;
+    const toHalfW = (to.width || 100) / 2;
+    const toHalfH = (to.height || 40) / 2;
+    const fromX = from.x + fromHalfW + (moveFrom ? offsetX : 0);
+    const fromY = from.y + fromHalfH + (moveFrom ? offsetY : 0);
+    const toX = to.x + toHalfW + (moveTo ? offsetX : 0);
+    const toY = to.y + toHalfH + (moveTo ? offsetY : 0);
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const horizontalRoom = 2 * Math.max(0, Math.abs(dx) - fromHalfW - toHalfW);
+    const verticalRoom = Math.max(0, Math.abs(dy) - fromHalfH - toHalfH);
+    const room = horizontalRoom + verticalRoom + 40;
+    // Blend toward the axis with more room, keeping some of the diagonal so
+    // that both attachments move continuously along the outlines.
+    const tangentX = dx * (1 - 0.85 * verticalRoom / room);
+    const tangentY = dy * (1 - 0.85 * horizontalRoom / room);
+    const tangentLength = Math.hypot(tangentX, tangentY);
+    const unitX = tangentLength ? tangentX / tangentLength : 1;
+    const unitY = tangentLength ? tangentY / tangentLength : 0;
+    const startDistance = distanceToNodeOutline(fromHalfW, fromHalfH, unitX, unitY);
+    const endDistance = distanceToNodeOutline(toHalfW, toHalfH, unitX, unitY);
+    const gap = dx * unitX + dy * unitY - startDistance - endDistance;
+    if (gap <= 0) {
+      const midX = (fromX + toX) / 2;
+      const midY = (fromY + toY) / 2;
+      return { d: `M ${midX} ${midY} L ${midX} ${midY}`, midX, midY };
     }
 
-    const dx = endX - startX;
-    const controlOffset = Math.max(Math.abs(dx) * 0.5, 30);
-
-    const cp1x = childCenterX >= parentCenterX ? startX + controlOffset : startX - controlOffset;
-    const cp2x = childCenterX >= parentCenterX ? endX - controlOffset : endX + controlOffset;
-
-    // Cubic Bezier midpoint at t = 0.5
-    const midX = 0.125 * startX + 0.375 * cp1x + 0.375 * cp2x + 0.125 * endX;
-    const midY = 0.5 * startY + 0.5 * endY;
-
+    const startX = fromX + unitX * startDistance;
+    const startY = fromY + unitY * startDistance;
+    const endX = toX - unitX * endDistance;
+    const endY = toY - unitY * endDistance;
+    // Match the path tangents to the rays from the centers, so the markers
+    // continue the curve and point directly into their respective nodes.
+    const handleX = unitX * gap / 2;
+    const handleY = unitY * gap / 2;
     return {
-      d: `M ${startX} ${startY} C ${cp1x} ${startY}, ${cp2x} ${endY}, ${endX} ${endY}`,
-      midX,
-      midY
+      d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
+      midX: (startX + endX) / 2,
+      midY: (startY + endY) / 2
     };
   }
 
@@ -1239,25 +1179,48 @@ export class Renderer {
     if (this.connectorAnimFrame) {
       cancelAnimationFrame(this.connectorAnimFrame);
       this.connectorAnimFrame = null;
+      this.nodesContainer.classList.add('instant-layout');
+      this.renderConnectors(this.currentRootNode, this.currentLayoutData, this.currentConnections);
     }
 
-    const addDraggingClass = (nId, isRoot = false) => {
-      const el = this.nodeElements.get(nId);
-      if (el) {
-        el.classList.add('dragging');
-        if (isRoot) {
-          el.classList.add('drag-root');
-        } else {
-          el.classList.add('drag-subtree');
-        }
+    const layout = new Map(this.currentLayoutData.map(info => [info.id, info]));
+    const moving = new Map();
+    const edges = [];
+    const internalLines = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    this.svg.append(internalLines);
+    const addEdge = (fromId, toId, key) => {
+      const from = layout.get(fromId);
+      const to = layout.get(toId);
+      const path = this.connectorElements.get(key);
+      if (!from || !to || !path) return;
+      const label = this.connectorElements.get(key + '-label');
+      const hit = this.connectorElements.get(key + '-hit');
+      if (moving.has(fromId) && moving.has(toId)) {
+        for (const element of [path, hit, label]) if (element) internalLines.append(element);
+        return;
       }
-      const n = this.findNodeInTree(this.currentRootNode, nId);
-      if (n && !n.collapsed && n.children) {
-        n.children.forEach(c => addDraggingClass(c.id, false));
-      }
+      edges.push({ from, to, path, hit, label });
     };
-    addDraggingClass(nodeId, true);
-    
+    const visit = (node, parent, inherited) => {
+      if (!node || !layout.has(node.id)) return;
+      const moves = inherited || node.id === nodeId;
+      if (moves) {
+        const el = this.nodeElements.get(node.id);
+        if (el) {
+          moving.set(node.id, { el, info: layout.get(node.id) });
+          el.classList.add('dragging', node.id === nodeId ? 'drag-root' : 'drag-subtree');
+        }
+        if (parent) addEdge(parent.id, node.id, parent.id + '-' + node.id);
+      }
+      if (!node.collapsed) node.children?.forEach(child => visit(child, node, moves));
+    };
+    const roots = Array.isArray(this.currentRootNode) ? this.currentRootNode : [this.currentRootNode];
+    roots.forEach(root => visit(root, null, false));
+    for (const conn of this.currentConnections || []) {
+      if (moving.has(conn.fromId) || moving.has(conn.toId)) addEdge(conn.fromId, conn.toId, 'free-' + conn.id);
+    }
+    this.dragGeometry = { moving, edges, internalLines };
+
     if (this.onNodeDragStart) {
       this.onNodeDragStart(nodeId);
     }
@@ -1276,18 +1239,10 @@ export class Renderer {
       this.dragState.currentDropTargetEl.classList.remove('drop-target');
       this.dragState.currentDropTargetEl = null;
     }
-    if (this.dragState.dragNodeId) {
-      const removeDraggingClass = (nId) => {
-        const el = this.nodeElements.get(nId);
-        if (el) el.classList.remove('dragging', 'drag-root', 'drag-subtree');
-        const n = this.findNodeInTree(this.currentRootNode, nId);
-        if (n && !n.collapsed && n.children) {
-          n.children.forEach(c => removeDraggingClass(c.id));
-        }
-      };
-      removeDraggingClass(this.dragState.dragNodeId);
+    if (this.dragGeometry) {
+      this.updateLiveConnectors(0, 0);
+      this.finishDragGeometry();
     }
-    this.nodeElements.forEach(el => el.classList.remove('drop-target'));
     this.dragState.dragNodeId = null;
     this.dragState.isDragging = false;
   }
@@ -1318,8 +1273,9 @@ export class Renderer {
           this.dragState.timeout = null;
         }
         this.startDrag(this.dragState.dragNodeId, e);
+      } else {
+        return;
       }
-      return;
     }
 
     // Schedule high-performance rAF drag frame to lock to display refresh rate
@@ -1345,19 +1301,14 @@ export class Renderer {
     const newY = this.dragState.initialTop + dy;
 
     // 1. Live update position of dragged DOM element & connected SVG lines + subtree
-    const draggedEl = this.nodeElements.get(this.dragState.dragNodeId);
-    if (draggedEl) {
-      draggedEl.style.left = `${newX}px`;
-      draggedEl.style.top = `${newY}px`;
-      this.updateLiveConnectors(this.dragState.dragNodeId, newX, newY);
-    }
+    this.updateLiveConnectors(dx, dy);
 
     // 2. Efficient drop target detection (ignoring dragged node & its subtree)
     let targetElement = document.elementFromPoint ? document.elementFromPoint(clientX, clientY)?.closest('.mindmap-node') : null;
     let targetId = targetElement ? targetElement.dataset.nodeId : null;
 
     // Do not allow dropping onto self or onto any of its own descendants
-    if (targetId && (targetId === this.dragState.dragNodeId || this.isDescendantOf(this.dragState.dragNodeId, targetId))) {
+    if (targetId && (targetId === this.dragState.dragNodeId || this.dragGeometry.moving.has(targetId))) {
       targetElement = null;
       targetId = null;
     }
@@ -1377,41 +1328,43 @@ export class Renderer {
     }
   }
 
-  updateLiveConnectors(nodeId, newX, newY) {
-    const layoutData = this.currentLayoutData;
-    if (!layoutData) return;
-
-    const layoutMap = new Map();
-    layoutData.forEach(info => layoutMap.set(info.id, { ...info }));
-
-    const currentInfo = layoutMap.get(nodeId);
-    if (!currentInfo) return;
-
-    const deltaX = newX - currentInfo.x;
-    const deltaY = newY - currentInfo.y;
-
-    const updateSubtreePositions = (nId) => {
-      const info = layoutMap.get(nId);
-      if (info) {
-        info.x += deltaX;
-        info.y += deltaY;
-        const el = this.nodeElements.get(nId);
-        if (el && nId !== nodeId) {
-          el.style.left = `${info.x}px`;
-          el.style.top = `${info.y}px`;
-        }
-      }
-      const n = this.findNodeInTree(this.currentRootNode, nId);
-      if (n && !n.collapsed && n.children) {
-        n.children.forEach(child => updateSubtreePositions(child.id));
-      }
-    };
-
-    updateSubtreePositions(nodeId);
-
-    if (this.currentRootNode) {
-      this.renderConnectors(this.currentRootNode, Array.from(layoutMap.values()), this.currentConnections);
+  updateLiveConnectors(dx, dy) {
+    const { moving, edges, internalLines } = this.dragGeometry;
+    internalLines.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')');
+    const offset = dx + 'px ' + dy + 'px';
+    for (const { el } of moving.values()) el.style.translate = offset;
+    for (const edge of edges) {
+      const { from, to } = edge;
+      const moveFrom = moving.has(from.id);
+      const moveTo = moving.has(to.id);
+      const { d, midX, midY } = this.getConnectorPath(
+        from, to, dx, dy, moveFrom, moveTo
+      );
+      edge.path.setAttribute('d', d);
+      edge.hit?.setAttribute('d', d);
+      edge.label?.setAttribute('transform', `translate(${midX} ${midY})`);
     }
+  }
+
+  finishDragGeometry(dx = 0, dy = 0) {
+    const { moving, internalLines } = this.dragGeometry;
+    const dropLayout = this.currentLayoutData.map(info => {
+      const entry = moving.get(info.id);
+      if (!entry) return info;
+      const x = info.x + dx;
+      const y = info.y + dy;
+      entry.el.style.left = x + 'px';
+      entry.el.style.top = y + 'px';
+      entry.el.style.translate = '';
+      this.lastRenderedPositions.set(info.id, { x, y, width: info.width, height: info.height });
+      return { ...info, x, y };
+    });
+    // Commit the final position before re-enabling CSS layout transitions.
+    void this.nodesContainer.offsetWidth;
+    for (const { el } of moving.values()) el.classList.remove('dragging', 'drag-root', 'drag-subtree');
+    internalLines.replaceWith(...Array.from(internalLines.children));
+    this.renderConnectors(this.currentRootNode, dropLayout, this.currentConnections);
+    this.dragGeometry = null;
   }
 
   handleMouseUp(e) {
@@ -1438,50 +1391,20 @@ export class Renderer {
       let targetElement = document.elementFromPoint ? document.elementFromPoint(clientX, clientY)?.closest('.mindmap-node') : null;
       let targetId = targetElement ? targetElement.dataset.nodeId : null;
 
-      if (targetId && (targetId === this.dragState.dragNodeId || this.isDescendantOf(this.dragState.dragNodeId, targetId))) {
+      if (targetId && (targetId === this.dragState.dragNodeId || this.dragGeometry.moving.has(targetId))) {
         targetElement = null;
         targetId = null;
       }
       
-      const removeDraggingClass = (nId) => {
-        const el = this.nodeElements.get(nId);
-        if (el) el.classList.remove('dragging', 'drag-root', 'drag-subtree');
-        const n = this.findNodeInTree(this.currentRootNode, nId);
-        if (n && !n.collapsed && n.children) {
-          n.children.forEach(c => removeDraggingClass(c.id));
-        }
-      };
-      removeDraggingClass(this.dragState.dragNodeId);
-      
+      this.finishDragGeometry(dx, dy);
+
       if (this.dragState.currentDropTargetEl) {
         this.dragState.currentDropTargetEl.classList.remove('drop-target');
         this.dragState.currentDropTargetEl = null;
       }
       this.nodeElements.forEach(el => el.classList.remove('drop-target'));
 
-      // If dropped onto a target, record current visual drop coordinates in lastRenderedPositions
-      // so layout transition animates connectors starting from the exact drop position!
-      if (targetId && targetId !== this.dragState.dragNodeId) {
-        const updateLastPos = (nId, curX, curY) => {
-          const el = this.nodeElements.get(nId);
-          const w = el ? (parseFloat(el.style.width) || el.offsetWidth || 100) : 100;
-          const h = el ? (parseFloat(el.style.height) || el.offsetHeight || 40) : 40;
-          this.lastRenderedPositions.set(nId, { x: curX, y: curY, width: w, height: h });
-          const n = this.findNodeInTree(this.currentRootNode, nId);
-          if (n && !n.collapsed && n.children) {
-            n.children.forEach(c => {
-              const childEl = this.nodeElements.get(c.id);
-              if (childEl) {
-                const cx = parseFloat(childEl.style.left) || 0;
-                const cy = parseFloat(childEl.style.top) || 0;
-                updateLastPos(c.id, cx, cy);
-              }
-            });
-          }
-        };
-        updateLastPos(this.dragState.dragNodeId, finalX, finalY);
-      }
-
+      this.dragState.isDragging = false;
       if (this.onNodeDragEnd) {
         this.onNodeDragEnd(
           this.dragState.dragNodeId,
@@ -1489,8 +1412,6 @@ export class Renderer {
           { canvasX: finalX, canvasY: finalY, x: clientX, y: clientY }
         );
       }
-      
-      this.dragState.isDragging = false;
     }
     this.dragState.dragNodeId = null;
   }
@@ -1542,6 +1463,7 @@ export class Renderer {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/\n/g, '<br>');
+      this.renderedNodeText.delete(textSpan);
       textSpan.innerHTML = safeHtml;
     }
 
@@ -1622,16 +1544,13 @@ export class Renderer {
   renderKaTeX(rawFormula, isDisplay) {
     if (!rawFormula) return '';
     
-    // Clean up HTML tags & unescape entities for valid TeX parsing
-    let formula = String(rawFormula)
-      .replace(/<br\s*\/?>/gi, '\\\\ ')
-      .replace(/<[^>]*>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&nbsp;/g, ' ');
+    // Strip editor markup while keeping literal comparison operators in TeX.
+    const formula = String(rawFormula)
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|ul|ol|li)(?=[\s/>])[^>]*>/gi, '')
+      .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, entity) => ({
+        amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' '
+      })[entity]);
 
     if (!this.katexCache) this.katexCache = new Map();
     const cacheKey = `${isDisplay ? 'D' : 'I'}:${formula}`;
@@ -1649,7 +1568,7 @@ export class Renderer {
       this.katexCache.set(cacheKey, rendered);
       return rendered;
     } catch (e) {
-      return isDisplay ? `<div class="katex-rendered katex-block" style="color:red">Lỗi LaTeX: ${e.message}</div>` : `<span class="katex-rendered" style="color:red">Lỗi LaTeX</span>`;
+      return isDisplay ? `<div class="katex-rendered katex-block" style="color:red">Lỗi LaTeX</div>` : `<span class="katex-rendered" style="color:red">Lỗi LaTeX</span>`;
     }
   }
 
@@ -1657,8 +1576,8 @@ export class Renderer {
     if (!formula || typeof formula !== 'string') return false;
     const trimmed = formula.trim();
     if (!trimmed) return false;
-    // Markdown/LaTeX standard: $ formula $ with leading/trailing spaces is plain text, not inline math
-    if (formula.startsWith(' ') || formula.endsWith(' ')) return false;
+    // Avoid treating spaced currency or prose as inline math.
+    if (formula !== trimmed && !/[\\^_{}=+<>]/.test(trimmed)) return false;
     // LaTeX command or syntax chars (\, ^, _, {, })
     if (/[\\^_{}]/.test(trimmed)) return true;
     // Vietnamese or non-ascii accented language letters
@@ -1678,7 +1597,7 @@ export class Renderer {
     if (text.trim().startsWith('\\')) {
       return true;
     }
-    const mathRegex = /(?<!\\)\$([^$\n]+?)\$/g;
+    const mathRegex = /(?<!\\)\$((?:\\.|[^$\\\n])+?)(?<!\\)\$/g;
     let match;
     while ((match = mathRegex.exec(text)) !== null) {
       if (this.looksLikeInlineMath(match[1])) {
@@ -1718,7 +1637,7 @@ export class Renderer {
     }
 
     // 2. Fast regex pattern matching for block and inline KaTeX math
-    const mathRegex = /(\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|\\begin\{([a-zA-Z*]+)\}[\s\S]*?\\end\{\2\}|(?<!\\)\$[^$\n]+?\$)/g;
+    const mathRegex = /(\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|\\begin\{([a-zA-Z*]+)\}[\s\S]*?\\end\{\2\}|(?<!\\)\$(?:\\.|[^$\\\n])+?(?<!\\)\$)/g;
 
     let lastIdx = 0;
     let result = '';
@@ -1786,6 +1705,7 @@ export class Renderer {
     document.removeEventListener('mouseup', this.handleMouseUp);
     this.nodeElements.clear();
     this.connectorElements.clear();
+    this.arrowMarkerCache.clear();
     this.nodesContainer.innerHTML = '';
     this.svg.innerHTML = '';
   }
