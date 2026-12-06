@@ -1208,19 +1208,19 @@ export class Renderer {
     const startY = fromY + unitY * start;
     const endX = fromX + unitX * end;
     const endY = fromY + unitY * end;
-    const midX = (startX + endX) / 2;
-    const midY = (startY + endY) / 2;
     const spanX = endX - startX;
     const spanY = endY - startY;
-    const bend = Math.min(32, Math.min(Math.abs(spanX), Math.abs(spanY)) * 0.22) * Math.sign(spanX * spanY);
+    const bend = Math.min(14, Math.min(Math.abs(spanX), Math.abs(spanY)) * 0.1) * Math.sign(spanX);
+    const midX = (startX + endX) / 2 - unitY * bend;
+    const midY = (startY + endY) / 2 + unitX * bend;
+    const handleX = spanX / 6;
+    const handleY = spanY / 6;
 
-    // The first and last handles sit on the center-to-center axis, so SVG's
-    // automatic arrow orientation still points into the nodes.
-    const midHandleX = spanX / 6 - unitY * bend;
-    const midHandleY = spanY / 6 + unitX * bend;
+    // Both halves bow toward the same midpoint. The outer handles keep the
+    // arrow tips aimed at the node centers.
     return {
-      d: `M ${startX} ${startY} C ${midX} ${midY}, ${midX - midHandleX} ${midY - midHandleY}, ${midX} ${midY}`
-        + ` C ${midX + midHandleX} ${midY + midHandleY}, ${midX} ${midY}, ${endX} ${endY}`,
+      d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${midX - handleX} ${midY - handleY}, ${midX} ${midY}`
+        + ` S ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
       midX,
       midY
     };

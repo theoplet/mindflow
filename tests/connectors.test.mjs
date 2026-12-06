@@ -59,20 +59,25 @@ test('a diagonal line points through both centers and ends on the rounded outlin
   }
 });
 
-test('the two bends join smoothly and both arrow tangents still point toward the node centers', () => {
+test('the connector bows to one side while both arrow tangents point toward the node centers', () => {
   const route = renderer().getConnectorPath(from, to);
-  assert.match(route.d, /^M [^C]+ C [^C]+ C [^C]+$/);
+  assert.match(route.d, /^M [^CS]+ C [^CS]+ S [^CS]+$/);
   const [startX, startY, firstX, firstY, inX, inY, joinX, joinY,
-    outX, outY, lastX, lastY, endX, endY] = pathCoordinates(route);
+    lastX, lastY, endX, endY] = pathCoordinates(route);
   const cross = (x, y, dx, dy) => x * dy - y * dx;
   const centerDX = (to.x + to.width / 2) - (from.x + from.width / 2);
   const centerDY = (to.y + to.height / 2) - (from.y + from.height / 2);
   assert.ok(Math.abs(cross(firstX - startX, firstY - startY, centerDX, centerDY)) < 1e-8);
   assert.ok(Math.abs(cross(endX - lastX, endY - lastY, centerDX, centerDY)) < 1e-8);
-  assert.ok(Math.abs(cross(inX - joinX, inY - joinY, centerDX, centerDY)) > 1);
-  assert.ok(Math.abs(outX - joinX - (joinX - inX)) < 1e-8);
-  assert.ok(Math.abs(outY - joinY - (joinY - inY)) < 1e-8);
+
+  const side = (x, y) => cross(x - startX, y - startY, centerDX, centerDY);
+  assert.ok(Math.abs(side(joinX, joinY)) > 1);
+  assert.ok(Math.abs(side(inX, inY) - side(joinX, joinY)) < 1e-8);
+  // The S command reflects the incoming handle. Both handles must be on the same side.
+  assert.ok(Math.abs(side(2 * joinX - inX, 2 * joinY - inY) - side(joinX, joinY)) < 1e-8);
   assert.deepEqual([joinX, joinY], [route.midX, route.midY]);
+  const reversed = renderer().getConnectorPath(to, from);
+  assert.ok(Math.hypot(reversed.midX - joinX, reversed.midY - joinY) < 1e-8);
 });
 
 test('a line follows the centers smoothly as a node moves across an aligned column', () => {
