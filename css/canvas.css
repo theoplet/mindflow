@@ -10,7 +10,8 @@
   touch-action: none;
   overflow: hidden;
   position: relative;
-  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-color: var(--canvas-background, var(--color-bg));
+  background-image: radial-gradient(var(--canvas-grid, var(--color-border)) 1px, transparent 1px);
   background-size: 24px 24px;
   background-position: 0 0;
   cursor: default;
@@ -744,9 +745,27 @@
 
 #nodes-container.instant-layout .mindmap-node { transition: none !important; }
 
-[data-palette='paper'] { --canvas-paper: #28251f; }
-[data-palette='sage'] { --canvas-paper: #1d2925; }
-[data-theme='light'][data-palette='paper'] { --canvas-paper: #f3eee4; }
-[data-theme='light'][data-palette='sage'] { --canvas-paper: #e5eee8; }
-#mindmap-canvas { background-color: var(--canvas-paper, var(--color-bg)); }
+[data-theme='dark'] {
+  --canvas-background: #191c25;
+  --canvas-grid: #2a303e;
+  --canvas-connector: #6d778f;
+}
+[data-theme='dark'][data-palette='paper'] {
+  --canvas-background: #242125;
+  --canvas-grid: #37323a;
+}
+[data-theme='dark'][data-palette='sage'] {
+  --canvas-background: #1e2729;
+  --canvas-grid: #303c3d;
+}
+[data-theme='dark'][data-palette='slate'] {
+  --canvas-background: #1a2633;
+  --canvas-grid: #2c3b4d;
+}
+[data-theme='dark'][data-palette='dusk'] {
+  --canvas-background: #252238;
+  --canvas-grid: #37324a;
+}
+[data-theme='light'][data-palette='paper'] { --canvas-background: #f3eee4; }
+[data-theme='light'][data-palette='sage'] { --canvas-background: #e5eee8; }
 .mindmap-node.dragging.drag-root, .mindmap-node.drop-target { transform: none; }

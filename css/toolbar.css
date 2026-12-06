@@ -4,7 +4,8 @@
 
 /* 1. Top toolbar */
 #toolbar,
-.properties-body {
+.properties-body,
+.right-editor-body {
   --ui-scroll-thumb: #77739f;
   scrollbar-width: thin;
   scrollbar-color: var(--ui-scroll-thumb) transparent;
@@ -594,8 +595,8 @@
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background-color: var(--canvas-paper, var(--color-bg));
-  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-color: var(--canvas-background, var(--color-bg));
+  background-image: radial-gradient(var(--canvas-grid, var(--color-border)) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 
@@ -753,7 +754,8 @@
 
 @supports selector(::-webkit-scrollbar) {
   #toolbar,
-  .properties-body {
+  .properties-body,
+  .right-editor-body {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
@@ -763,7 +765,8 @@
     background: transparent;
   }
 
-  .properties-body::-webkit-scrollbar {
+  .properties-body::-webkit-scrollbar,
+  .right-editor-body::-webkit-scrollbar {
     width: 8px;
     background: transparent;
   }
@@ -772,12 +775,14 @@
     margin-inline: 10px;
   }
 
-  .properties-body::-webkit-scrollbar-track {
+  .properties-body::-webkit-scrollbar-track,
+  .right-editor-body::-webkit-scrollbar-track {
     margin-block: 6px;
   }
 
   #toolbar::-webkit-scrollbar-thumb,
-  .properties-body::-webkit-scrollbar-thumb {
+  .properties-body::-webkit-scrollbar-thumb,
+  .right-editor-body::-webkit-scrollbar-thumb {
     background: var(--ui-scroll-thumb);
     background-clip: padding-box;
     border: 1px solid transparent;
@@ -1120,15 +1125,18 @@
 /* ==================== RIGHT-SIDE NODE EDITOR PANEL (CONTEXT BOX) ==================== */
 .right-editor-drawer {
   position: fixed;
+  --editor-radius: 20px;
+  --editor-bottom-radius: var(--editor-radius);
   top: calc(72px + env(safe-area-inset-top, 0px));
-  right: 0;
+  right: max(12px, env(safe-area-inset-right, 0px));
   bottom: max(12px, env(safe-area-inset-bottom, 0px), var(--editor-keyboard-inset, 0px));
   width: 580px;
   min-width: min(380px, 95vw);
   max-width: 95vw;
   background: var(--color-surface);
-  border-left: 1px solid var(--color-border);
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--editor-radius) var(--editor-radius) var(--editor-bottom-radius) var(--editor-bottom-radius);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 32%);
   z-index: 950;
   display: flex;
   flex-direction: column;
@@ -1154,10 +1162,11 @@
 /* Horizontal Drag Resize Handle on left border */
 .right-editor-resize-handle {
   position: absolute;
-  top: 0;
+  top: var(--editor-radius);
+  bottom: var(--editor-radius);
   left: -5px;
   width: 10px;
-  height: 100%;
+  border-radius: var(--radius-full);
   cursor: ew-resize;
   z-index: 960;
   background: transparent;
@@ -1196,6 +1205,7 @@
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--color-border);
+  border-radius: var(--editor-radius) var(--editor-radius) 0 0;
   background: rgba(15, 23, 42, 0.6);
 }
 
@@ -1535,6 +1545,7 @@
   flex-wrap: wrap;
   padding: 10px 16px;
   border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--editor-bottom-radius) var(--editor-bottom-radius);
   background: rgba(15, 23, 42, 0.8);
   display: flex;
   gap: 12px;
@@ -1610,6 +1621,7 @@
 @media (max-width: 760px), (orientation: portrait) and (max-width: 1024px) {
   .right-editor-drawer {
     --bottom-sheet: 1;
+    --editor-bottom-radius: 0px;
     left: env(safe-area-inset-left);
     right: env(safe-area-inset-right);
     top: auto;
@@ -1619,8 +1631,6 @@
     max-width: none;
     height: 70vh;
     height: calc(var(--visible-height, 100dvh) * .72);
-    border: 1px solid var(--color-border);
-    border-radius: 16px 16px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
     transform: translateY(105%);
     visibility: hidden;

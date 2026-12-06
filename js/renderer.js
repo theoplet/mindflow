@@ -958,7 +958,7 @@ export class Renderer {
         const lineW = child.lineWidth || gStyle.width || 2;
         const lineOp = child.lineOpacity !== null && child.lineOpacity !== undefined ? child.lineOpacity : (gStyle.opacity !== undefined ? gStyle.opacity : 1.0);
         const lineD = child.lineDash || gStyle.dash || 'solid';
-        const lineColor = child.lineColor || gStyle.color || node.color || 'var(--color-border)';
+        const lineColor = child.lineColor || gStyle.color || node.color || 'var(--canvas-connector, var(--color-border))';
 
         pathElement.style.color = lineColor;
         pathElement.setAttribute('stroke', 'currentColor');

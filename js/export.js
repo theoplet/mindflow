@@ -119,7 +119,7 @@ function cloneConnectorLayer(svg, x, y, width, height, pixelWidth = width, pixel
   layer.setAttribute('width', pixelWidth);
   layer.setAttribute('height', pixelHeight);
   const canvasStyle = getComputedStyle(svg);
-  for (const property of ['--color-border', '--color-surface', '--color-text', '--font-family']) {
+  for (const property of ['--canvas-connector', '--color-border', '--color-surface', '--color-text', '--font-family']) {
     layer.style.setProperty(property, canvasStyle.getPropertyValue(property));
   }
   layer.querySelectorAll('.connector-hit-area, .free-connector-hit-area').forEach(el => el.remove());

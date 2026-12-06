@@ -1200,8 +1200,7 @@ export class App {
         openBackgroundEditor();
         return;
       }
-      document.documentElement.dataset.palette = palette.value;
-      try { localStorage.setItem('mindflow_palette', palette.value); } catch {}
+      this.theme.setCanvasPalette(palette.value);
     });
     $('#btn-theme').addEventListener('click', () => this.theme.toggle());
 

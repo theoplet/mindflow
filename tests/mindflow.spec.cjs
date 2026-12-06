@@ -184,6 +184,36 @@ test('Drive refresh replaces the file list and remembers the auto-save interval'
   await expect(interval).toHaveValue('5');
 });
 
+test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
+  await page.evaluate(() => window.app.theme.setTheme('light'));
+  const select = page.locator('#canvas-palette');
+  const canvas = page.locator('#mindmap-canvas');
+  const toggle = page.locator('#btn-theme');
+  await select.selectOption('paper');
+  await expect(canvas).toHaveCSS('background-color', 'rgb(243, 238, 228)');
+  await expect(select.locator('option[value="slate"]')).toBeDisabled();
+
+  await activate(toggle, hasTouch);
+  await expect(select.locator('option[value="slate"]')).toBeEnabled();
+  await select.selectOption('slate');
+  await expect(canvas).toHaveCSS('background-color', 'rgb(26, 38, 51)');
+  await expect(canvas).toHaveCSS('background-image', /rgb\(44, 59, 77\)/);
+  await activate(toggle, hasTouch);
+  await expect(select).toHaveValue('paper');
+  await expect(canvas).toHaveCSS('background-color', 'rgb(243, 238, 228)');
+
+  await page.reload();
+  await expect(select).toHaveValue('paper');
+  await activate(toggle, hasTouch);
+  await expect(select).toHaveValue('slate');
+  await activate(toggle, hasTouch);
+  await openRootEditor(page, hasTouch);
+  const editor = page.locator('#right-editor-panel');
+  await expect(editor).toHaveCSS('border-top-left-radius', '20px');
+  await expect(editor).toHaveCSS('border-bottom-right-radius', hasTouch ? '0px' : '20px');
+  await expect(editor.locator('#btn-apply-right-editor')).toBeInViewport();
+});
+
 test('Save during image paste preserves the insertion point after reload', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');
