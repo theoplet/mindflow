@@ -1542,7 +1542,7 @@ export class Renderer {
     // Strip editor markup while keeping literal comparison operators in TeX.
     const formula = String(rawFormula)
       .replace(/<br\s*\/?>/gi, ' ')
-      .replace(/<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|ul|ol|li)(?=[\s/>])[^>]*>/gi, '')
+      .replace(/<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|ul|ol|li)(?=[\s/>])[^>]*>/gi, '')
       .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, entity) => ({
         amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' '
       })[entity]);
@@ -1608,7 +1608,7 @@ export class Renderer {
 
     const escapeText = (str) => {
       if (!str) return '';
-      const tagRegex = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|img|br|ul|ol|li)\b[^>]*>)/gi;
+      const tagRegex = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li)\b[^>]*>)/gi;
       const parts = str.split(tagRegex);
       return parts.map((part, idx) => {
         if (idx % 2 === 1) {

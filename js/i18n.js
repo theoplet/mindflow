@@ -124,6 +124,15 @@ export class I18n {
         'editor.copyImage': 'Copy image',
         'editor.imageCopied': 'Image copied',
         'editor.imageCopyFailed': 'Could not copy the image',
+        'editor.textMenu': 'Text formatting',
+        'editor.copyText': 'Copy text',
+        'editor.bold': 'Bold',
+        'editor.italic': 'Italic',
+        'editor.underline': 'Underline',
+        'editor.noHighlight': 'Remove highlight',
+        'editor.alignLeft': 'Align left',
+        'editor.alignCenter': 'Align center',
+        'editor.alignRight': 'Align right',
         
         // Toasts
         'toast.saved': 'Map saved successfully',
@@ -310,6 +319,15 @@ export class I18n {
         'editor.copyImage': 'Sao chép ảnh',
         'editor.imageCopied': 'Đã sao chép ảnh',
         'editor.imageCopyFailed': 'Không thể sao chép ảnh',
+        'editor.textMenu': 'Định dạng văn bản',
+        'editor.copyText': 'Sao chép',
+        'editor.bold': 'In đậm',
+        'editor.italic': 'In nghiêng',
+        'editor.underline': 'Gạch chân',
+        'editor.noHighlight': 'Bỏ tô sáng',
+        'editor.alignLeft': 'Căn trái',
+        'editor.alignCenter': 'Căn giữa',
+        'editor.alignRight': 'Căn phải',
         
         // Toasts
         'toast.saved': 'Đã lưu bản đồ',

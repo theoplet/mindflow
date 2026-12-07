@@ -34,6 +34,26 @@ async function revealEditorFormatting(page) {
   }
 }
 
+async function selectEditorText(editor, text) {
+  return editor.evaluate((field, value) => {
+    field.focus();
+    const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const start = node.data.indexOf(value);
+      if (start === -1) continue;
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + value.length);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    throw new Error(`No text run matching ${value}`);
+  }, text);
+}
+
 test.beforeEach(async ({ page, baseURL }) => {
   // Exercise the local app and storage in a fresh browser context for each test.
   const origin = new URL(baseURL).origin;
@@ -269,6 +289,87 @@ test('selected font and literal characters survive saving and reopening a format
   await expect(field).toHaveText(sample);
   await expect(styled).toHaveCSS('font-family', /Courier New/);
   await expect(field).not.toHaveCSS('font-family', /Courier New/);
+});
+
+test('None clears only the selected highlight and keeps the other formatting', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.evaluate(editor => {
+    editor.innerHTML = '<div><mark>Giữ đầu <b>Bỏ tô</b> Giữ cuối</mark></div><div>Dòng khác</div>';
+  });
+  await selectEditorText(field, 'Bỏ tô');
+  if (hasTouch) await revealEditorFormatting(page);
+  await activate(page.locator('#right-fmt-highlight-btn'), hasTouch);
+  await activate(page.locator('#right-highlight-palette [data-highlight="none"]'), hasTouch);
+  await expect(field.locator('b')).toHaveText('Bỏ tô');
+  await expect(field.locator('b')).toHaveCSS('font-weight', '700');
+  await expect(field.locator('span').filter({ hasText: 'Giữ đầu' })).toHaveCSS('background-color', 'rgb(255, 255, 0)');
+  await expect(field.locator('span').filter({ hasText: 'Giữ cuối' })).toHaveCSS('background-color', 'rgb(255, 255, 0)');
+  const selectedStillHighlighted = await field.locator('b').evaluate(bold => {
+    for (let el = bold; el.id !== 'right-editor-content'; el = el.parentElement) {
+      if (getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)') return true;
+    }
+    return false;
+  });
+  expect(selectedStillHighlighted).toBe(false);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text b')).toHaveText('Bỏ tô');
+  await expect(page.locator('.root-node .node-text span').filter({ hasText: 'Giữ đầu' })).toHaveCSS('background-color', 'rgb(255, 255, 0)');
+});
+
+test('alignment applies to the selected logical paragraph across line breaks and lists', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.evaluate(editor => {
+    editor.innerHTML = 'Dòng đầu<br><b>Dòng giữa</b><br>Dòng cuối\nDòng dán<ul><li>Mục đầu</li><li>Mục sau</li></ul>';
+  });
+  const getAlignment = async text => field.evaluate((editor, value) => {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.data.includes(value)) return getComputedStyle(node.parentElement).textAlign;
+    }
+    return null;
+  }, text);
+  for (const [text, alignment, expected] of [['Dòng giữa', 'center', 'center'], ['Dòng dán', 'right', 'right'], ['Mục sau', 'right', 'right'], ['Dòng giữa', 'left', 'left']]) {
+    await selectEditorText(field, text);
+    if (hasTouch) await revealEditorFormatting(page);
+    await activate(page.locator(`#right-fmt-align-${alignment}`), hasTouch);
+    await expect.poll(() => getAlignment(text)).toBe(expected);
+    expect(await page.evaluate(() => window.getSelection().toString())).toBe(text);
+  }
+  expect(await getAlignment('Dòng đầu')).toBe('left');
+  expect(await getAlignment('Dòng cuối')).toBe('left');
+  await expect(field.locator('li')).toHaveText(['Mục đầu', 'Mục sau']);
+  await expect(field.locator('b')).toHaveText('Dòng giữa');
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text li').last()).toHaveCSS('text-align', 'right');
+  await openRootEditor(page, hasTouch);
+  expect(await getAlignment('Dòng dán')).toBe('right');
+  expect(await getAlignment('Mục sau')).toBe('right');
+  expect(await getAlignment('Dòng cuối')).toBe('left');
+});
+
+test('right click opens text commands for the current selection', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'The browser keeps its native text actions for touch.');
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const menu = page.locator('#editor-text-menu');
+  await expect(field).toBeFocused();
+  await page.locator('#right-editor-panel').evaluate(panel => Promise.allSettled(panel.getAnimations().map(animation => animation.finished)));
+  await field.fill('Chữ bên trái');
+  const { x, y } = await selectEditorText(field, 'Chữ');
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-editor-command="copy"]')).toBeEnabled();
+  await menu.locator('[data-editor-command="bold"]').click();
+  await expect(menu).toBeHidden();
+  await expect(field.locator('span')).toHaveText('Chữ');
+  await expect(field.locator('span')).toHaveCSS('font-weight', '700');
+  await field.press('Shift+F10');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(field).toBeFocused();
 });
 
 test('Save during image paste preserves the insertion point after reload', async ({ page, hasTouch }) => {

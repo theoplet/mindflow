@@ -23,7 +23,8 @@ import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thu
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
 import { resizeInlineImage } from './image_resize.js';
-import { getFontSizeAt, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
+import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
+import { alignEditorParagraphs } from './text_alignment.js';
 import { editorImageClipboardHTML, editorImageWidth, readEditorClipboardImage, writeEditorClipboardImage } from './editor_image_clipboard.js';
 import {
   attachSmartEditor,
@@ -32,6 +33,16 @@ import {
   indentSelection,
   outdentSelection
 } from './smart_editor.js';
+
+function editorCaretAtPoint(editor, x, y) {
+  const range = document.caretRangeFromPoint?.(x, y);
+  if (range && editor.contains(range.startContainer)) return range;
+  const caret = document.caretPositionFromPoint?.(x, y);
+  if (!caret || !editor.contains(caret.offsetNode)) return null;
+  const result = document.createRange();
+  result.setStart(caret.offsetNode, caret.offset);
+  return result;
+}
 
 export class App {
   constructor() {
@@ -2908,7 +2919,7 @@ export class App {
         });
         rawText = tempDiv.innerHTML;
       }
-      const hasHtml = /<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|img|br|ul|ol|li)\b[^>]*>/i.test(rawText);
+      const hasHtml = /<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li)\b[^>]*>/i.test(rawText);
       if (hasHtml) {
         content.innerHTML = rawText;
       } else {
@@ -2961,6 +2972,7 @@ export class App {
 
   closeRightEditorPanel() {
     const drawer = $('#right-editor-panel');
+    $('#editor-text-menu').hidden = true;
     if (drawer) {
       drawer.classList.remove('open', 'expanded-sheet', 'typing', 'show-type-tools');
       $('#right-typing-tools').setAttribute('aria-expanded', 'false');
@@ -3390,16 +3402,8 @@ export class App {
       event.stopPropagation();
       if (move && event.target === draggedImage) return;
 
-      let range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+      let range = editorCaretAtPoint(content, event.clientX, event.clientY);
       if (!range) {
-        const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY);
-        if (caret) {
-          range = document.createRange();
-          range.setStart(caret.offsetNode, caret.offset);
-          range.collapse(true);
-        }
-      }
-      if (!range || !content.contains(range.startContainer)) {
         range = document.createRange();
         range.selectNodeContents(content);
         range.collapse(false);
@@ -3879,12 +3883,14 @@ export class App {
 
       if (!range) return;
 
-      if (!range.collapsed && styleProp === 'color') {
+      if (!range.collapsed) {
         const white = ['#ffffff', 'white', '#fafafa', '#f8fafc'].includes(targetVal.toLowerCase());
-        const formatted = styleTextSelection(contentEl, range, {
-          color: targetVal || 'var(--node-text-base-color, var(--color-text))',
-          textShadow: white ? '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000' : 'none'
-        });
+        const formatted = styleProp === 'backgroundColor'
+          ? highlightTextSelection(contentEl, range, targetVal)
+          : styleTextSelection(contentEl, range, {
+            color: targetVal || 'var(--node-text-base-color, var(--color-text))',
+            textShadow: white ? '0 1px 3px rgba(0,0,0,0.9), 0 0 2px #000' : 'none'
+          });
         if (formatted) setEditorSelection(formatted);
         this.saveRightEditorLocalState();
         return;
@@ -3900,7 +3906,7 @@ export class App {
               parentStyled = node;
               break;
             }
-            if (styleProp === 'backgroundColor' && node.style.backgroundColor) {
+            if (styleProp === 'backgroundColor' && (node.style.backgroundColor || node.matches('mark'))) {
               parentStyled = node;
               break;
             }
@@ -3909,6 +3915,25 @@ export class App {
         }
 
         if (parentStyled) {
+          if (!targetVal && styleProp === 'backgroundColor') {
+            const marker = document.createComment('');
+            range.insertNode(marker);
+            const highlighted = document.createRange();
+            highlighted.selectNodeContents(parentStyled);
+            const result = highlightTextSelection(contentEl, highlighted, '');
+            if (contentEl.contains(marker)) {
+              const caret = document.createRange();
+              caret.setStartBefore(marker);
+              caret.collapse(true);
+              marker.remove();
+              setEditorSelection(caret);
+            } else if (result) {
+              result.collapse(false);
+              setEditorSelection(result);
+            }
+            this.saveRightEditorLocalState();
+            return;
+          }
           if (!targetVal) {
             // User clicked Default: exit the styled span cleanly
             const afterR = document.createRange();
@@ -3964,82 +3989,6 @@ export class App {
         return;
       }
 
-      // Has text selected!
-      try {
-        let parentStyled = null;
-        let curr = range.commonAncestorContainer;
-        while (curr && curr !== contentEl) {
-          if (curr.nodeType === 1 && curr.style) {
-            if (styleProp === 'backgroundColor' && curr.style.backgroundColor) {
-              parentStyled = curr;
-              break;
-            }
-          }
-          curr = curr.parentNode;
-        }
-
-        if (parentStyled) {
-          const spanRange = document.createRange();
-          spanRange.selectNodeContents(parentStyled);
-          const isWhole = (range.compareBoundaryPoints(Range.START_TO_START, spanRange) <= 0 &&
-                           range.compareBoundaryPoints(Range.END_TO_END, spanRange) >= 0);
-          if (isWhole) {
-            parentStyled.style.backgroundColor = targetVal;
-            if (!targetVal && (!parentStyled.getAttribute('style') || parentStyled.getAttribute('style').trim() === '')) {
-              const p = parentStyled.parentNode;
-              if (p) {
-                while (parentStyled.firstChild) p.insertBefore(parentStyled.firstChild, parentStyled);
-                p.removeChild(parentStyled);
-              }
-            }
-            this.savedRightRange = spanRange.cloneRange();
-            this.saveRightEditorLocalState();
-            return;
-          }
-        }
-
-        const fragment = range.extractContents();
-        const tempDiv = document.createElement('div');
-        tempDiv.appendChild(fragment);
-
-        tempDiv.querySelectorAll('*').forEach(child => {
-          if (styleProp === 'backgroundColor') {
-            child.style.backgroundColor = '';
-          }
-
-          if (child.tagName === 'SPAN' && (!child.getAttribute('style') || child.getAttribute('style').trim() === '')) {
-            const p = child.parentNode;
-            if (p) {
-              while (child.firstChild) p.insertBefore(child.firstChild, child);
-              p.removeChild(child);
-            }
-          }
-        });
-
-        let toInsert;
-        if (targetVal) {
-          const span = document.createElement('span');
-          if (styleProp === 'backgroundColor') {
-            span.style.backgroundColor = targetVal;
-          }
-          while (tempDiv.firstChild) span.appendChild(tempDiv.firstChild);
-          toInsert = span;
-        } else {
-          const frag = document.createDocumentFragment();
-          while (tempDiv.firstChild) frag.appendChild(tempDiv.firstChild);
-          toInsert = frag;
-        }
-
-        range.insertNode(toInsert);
-        const newRange = document.createRange();
-        newRange.selectNodeContents(toInsert);
-        sel.removeAllRanges();
-        sel.addRange(newRange);
-        this.savedRightRange = newRange.cloneRange();
-      } catch (err) {
-        console.warn('applyStyleToSelection error:', err);
-      }
-      this.saveRightEditorLocalState();
     };
 
     fontFamilySelect.addEventListener('change', event => {
@@ -4111,25 +4060,10 @@ export class App {
 
     const setRightAlignment = (align) => {
       this.saveRightEditorLocalState();
-      restoreSelection();
-      contentEl.style.textAlign = align;
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && contentEl.contains(sel.anchorNode)) {
-        let node = sel.anchorNode;
-        while (node && node !== contentEl && node.parentNode !== contentEl) {
-          node = node.parentNode;
-        }
-        if (node && node !== contentEl) {
-          if (node.nodeType === 1) {
-            node.style.textAlign = align;
-          } else {
-            const div = document.createElement('div');
-            div.style.textAlign = align;
-            node.parentNode.insertBefore(div, node);
-            div.appendChild(node);
-          }
-        }
-      }
+      const range = restoreSelection();
+      const aligned = range && alignEditorParagraphs(contentEl, range, align);
+      if (aligned) setEditorSelection(aligned);
+      else if (!range || !contentEl.hasChildNodes()) contentEl.style.textAlign = align;
       this.saveRightEditorLocalState();
     };
 
@@ -4172,6 +4106,94 @@ export class App {
         applyStyleToSelection('backgroundColor', hl === 'none' ? 'transparent' : hl);
         hlPal.classList.add('hidden');
       });
+    });
+
+    const textMenu = $('#editor-text-menu');
+    const textMenuActions = {
+      copy: () => {
+        restoreSelection();
+        document.execCommand('copy');
+      },
+      bold: () => applyCmd('bold'),
+      italic: () => applyCmd('italic'),
+      underline: () => applyCmd('underline'),
+      noHighlight: () => applyStyleToSelection('backgroundColor', ''),
+      left: () => setRightAlignment('left'),
+      center: () => setRightAlignment('center'),
+      right: () => setRightAlignment('right')
+    };
+    const selectionAtPointer = (x, y) => {
+      const range = editorSelection();
+      if (!range || range.collapsed) return null;
+      const hit = Array.from(range.getClientRects()).some(rect =>
+        x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+      return hit ? range : null;
+    };
+    const openTextMenu = (x, y, range) => {
+      releaseToolbarRange();
+      if (range) setEditorSelection(range);
+      keepToolbarRange();
+      colorPal.classList.add('hidden');
+      hlPal.classList.add('hidden');
+      textMenu.setAttribute('aria-label', this.i18n.t('editor.textMenu'));
+      textMenu.querySelector('[data-editor-command="copy"]').disabled = !range?.toString();
+      textMenu.style.left = `${x}px`;
+      textMenu.style.top = `${y}px`;
+      textMenu.hidden = false;
+      this.clampToViewport(textMenu);
+      textMenu.querySelector('button:not(:disabled)').focus({ preventScroll: true });
+    };
+
+    let contextRange = null;
+    contentEl.addEventListener('pointerdown', event => {
+      if (event.button !== 2) return;
+      contextRange = selectionAtPointer(event.clientX, event.clientY)?.cloneRange() || null;
+      if (contextRange) event.preventDefault();
+    });
+    contentEl.addEventListener('contextmenu', event => {
+      if (!this.editingRightNodeId || event.pointerType === 'touch') return;
+      event.preventDefault();
+      const { clientX: x, clientY: y } = event;
+      const range = contextRange || selectionAtPointer(x, y) || editorCaretAtPoint(contentEl, x, y) || editorSelection();
+      contextRange = null;
+      openTextMenu(x, y, range);
+    });
+    contentEl.addEventListener('keydown', event => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      event.preventDefault();
+      const range = editorSelection();
+      const bounds = range?.getClientRects()[0] || contentEl.getBoundingClientRect();
+      openTextMenu(bounds.left, bounds.bottom, range);
+    });
+
+    document.addEventListener('pointerdown', event => {
+      if (textMenu.hidden || textMenu.contains(event.target)) return;
+      textMenu.hidden = true;
+      releaseToolbarRange();
+    }, true);
+    textMenu.addEventListener('click', event => {
+      const command = event.target.closest('[data-editor-command]')?.dataset.editorCommand;
+      if (!command) return;
+      textMenu.hidden = true;
+      textMenuActions[command]();
+    });
+    textMenu.addEventListener('keydown', event => {
+      const { key } = event;
+      if (!['Escape', 'Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (key === 'Escape' || key === 'Tab') {
+        textMenu.hidden = true;
+        restoreSelection();
+        return;
+      }
+      const buttons = [...textMenu.querySelectorAll('button:not(:disabled)')];
+      const current = buttons.indexOf(document.activeElement);
+      const offset = key === 'ArrowDown' ? 1 : -1;
+      let next = (current + offset + buttons.length) % buttons.length;
+      if (key === 'Home') next = 0;
+      if (key === 'End') next = buttons.length - 1;
+      buttons[next].focus({ preventScroll: true });
     });
   }
 

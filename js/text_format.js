@@ -31,7 +31,9 @@ function getLineAroundCaret(container, marker) {
           continue;
         }
         const media = child.matches(mediaElements);
-        const block = media ? child.style.display === 'block' && !['left', 'right'].includes(child.style.float) : child.matches(blockElements);
+        const block = media
+          ? child.style.display === 'block' && !['left', 'right'].includes(child.style.float)
+          : child.matches(blockElements) || child.style.display === 'block';
         if (block) boundary(parent, index);
         if (!foundEnd && !media) visit(child);
         if (!foundEnd && block) boundary(parent, index + 1);
@@ -88,6 +90,76 @@ function rangeForText(styled) {
 export function styleTextSelection(container, range, styles) {
   if (!range || range.collapsed || !container.contains(range.commonAncestorContainer)) return null;
   return rangeForText(applyInlineStyles(container, textRuns(container, range), styles));
+}
+
+function getTextHighlight(element) {
+  const color = element.style.backgroundColor || (element.matches('mark') ? getComputedStyle(element).backgroundColor : '');
+  return /^(transparent|rgba\(.*,\s*0\))$/i.test(color) ? '' : color;
+}
+
+export function highlightTextSelection(container, range, color) {
+  if (color && color !== 'none' && color !== 'transparent') {
+    return styleTextSelection(container, range, { backgroundColor: color });
+  }
+  if (!range || range.collapsed || !container.contains(range.commonAncestorContainer)) return null;
+
+  const selected = textRuns(container, range).map(({ text, start, end }) => {
+    if (end < text.length) text.splitText(end);
+    return start ? text.splitText(start) : text;
+  });
+  if (!selected.length) return null;
+
+  const highlights = new Set();
+  for (const text of selected) {
+    for (let parent = text.parentElement; parent !== container; parent = parent.parentElement) {
+      if (getTextHighlight(parent)) highlights.add(parent);
+    }
+  }
+  if (!highlights.size) return rangeForText(selected);
+
+  // A transparent span would still show the ancestor's highlight. Preserve its
+  // color on the unselected text that used it before clearing the ancestor.
+  const selectedNodes = new Set(selected);
+  const remaining = [];
+  const all = document.createRange();
+  all.selectNodeContents(container);
+  for (const run of textRuns(container, all)) {
+    const { text } = run;
+    if (selectedNodes.has(text)) continue;
+    let nearestHighlight = null;
+    let affectedMark = false;
+    for (let parent = text.parentElement; parent !== container; parent = parent.parentElement) {
+      if (!nearestHighlight && getTextHighlight(parent)) nearestHighlight = parent;
+      if (highlights.has(parent) && parent.matches('mark')) affectedMark = true;
+    }
+    const backgroundColor = highlights.has(nearestHighlight) ? getTextHighlight(nearestHighlight) : '';
+    if (backgroundColor || affectedMark) {
+      remaining.push({ run, backgroundColor, textColor: affectedMark ? getComputedStyle(text.parentElement).color : '' });
+    }
+  }
+
+  for (let element of highlights) {
+    const { style } = element;
+    if (style.background === style.backgroundColor) style.removeProperty('background');
+    else style.removeProperty('background-color');
+    if (!element.style.length) element.removeAttribute('style');
+    if (element.matches('mark')) {
+      const span = document.createElement('span');
+      for (const { name, value } of element.attributes) span.setAttribute(name, value);
+      span.append(...element.childNodes);
+      element.replaceWith(span);
+      element = span;
+    }
+    if (element.matches('span') && !element.hasAttributes()) element.replaceWith(...element.childNodes);
+  }
+
+  for (const { run, backgroundColor, textColor } of remaining) {
+    const styles = {};
+    if (backgroundColor) styles.backgroundColor = backgroundColor;
+    if (textColor && textColor !== getComputedStyle(run.text.parentElement).color) styles.color = textColor;
+    if (Object.keys(styles).length) applyInlineStyles(container, [run], styles);
+  }
+  return rangeForText(selected);
 }
 
 export function toggleBoldSelection(container, range) {

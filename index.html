@@ -22,7 +22,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=86.9">
   <link rel="stylesheet" href="css/canvas.css?v=86.13">
-  <link rel="stylesheet" href="css/toolbar.css?v=86.13">
+  <link rel="stylesheet" href="css/toolbar.css?v=86.15">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -653,7 +653,7 @@
         </div>
 
         <div id="right-highlight-palette" class="color-palette-dropdown hidden">
-          <button type="button" class="palette-swatch" data-highlight="none" style="background: transparent; border: 1px dashed #94A3B8;" title="None"></button>
+          <button type="button" class="palette-swatch" data-highlight="none" style="background: transparent; border: 1px dashed #94A3B8; color: var(--color-text);" data-i18n-title="editor.noHighlight" title="None"><span aria-hidden="true">∅</span></button>
           <button type="button" class="palette-swatch" data-highlight="#FEF08A" style="background: #FEF08A;" title="Yellow"></button>
           <button type="button" class="palette-swatch" data-highlight="#BBF7D0" style="background: #BBF7D0;" title="Green"></button>
           <button type="button" class="palette-swatch" data-highlight="#FBCFE8" style="background: #FBCFE8;" title="Pink"></button>
@@ -695,6 +695,19 @@
         Hủy
       </button>
     </div>
+  </div>
+
+  <div id="editor-text-menu" role="menu" aria-label="Định dạng văn bản" hidden>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="copy" data-i18n="editor.copyText">Sao chép</button>
+    <div class="editor-menu-divider" role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="bold" data-i18n="editor.bold">In đậm</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="italic" data-i18n="editor.italic">In nghiêng</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="underline" data-i18n="editor.underline">Gạch chân</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="noHighlight" data-i18n="editor.noHighlight">Bỏ tô sáng</button>
+    <div class="editor-menu-divider" role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="left" data-i18n="editor.alignLeft">Căn trái</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="center" data-i18n="editor.alignCenter">Căn giữa</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="right" data-i18n="editor.alignRight">Căn phải</button>
   </div>
 
   <div id="canvas-background-modal" class="modal-overlay">
@@ -1265,7 +1278,7 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=86.14"></script>
+  <script type="module" src="js/app.js?v=86.15"></script>
 </body>
 </html>
 
