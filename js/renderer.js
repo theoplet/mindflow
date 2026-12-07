@@ -1564,10 +1564,10 @@ export class Renderer {
   renderKaTeX(rawFormula, isDisplay) {
     if (!rawFormula) return '';
     
-    // Strip editor markup while keeping literal comparison operators in TeX.
+    // Preserve source line boundaries so a TeX command or comment stops at the right place.
     const formula = String(rawFormula)
-      .replace(/<br\s*\/?>/gi, ' ')
-      .replace(/<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|ul|ol|li)(?=[\s/>])[^>]*>/gi, '')
+      .replace(/<\/?(?:br|div|p|ul|ol|li)(?=[\s/>])[^>]*>/gi, '\n')
+      .replace(/<\/?(?:span|b|strong|i|em|u|s|strike|font|mark)(?=[\s/>])[^>]*>/gi, '')
       .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, entity) => ({
         amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' '
       })[entity]);
@@ -1658,11 +1658,11 @@ export class Renderer {
     const isDisplayOnOwnLine = (start, end) => {
       lineBreaks ??= getEditorLineBreaks(text);
       while (lineBreaks[breakIndex]?.end <= start) breakIndex++;
-      const next = lineBreaks[breakIndex];
-      if (next && next.start < end) return true; // The formula itself spans explicit lines.
       const lineStart = lineBreaks[breakIndex - 1]?.end || 0;
+      let after = breakIndex;
+      while (lineBreaks[after]?.start < end) after++;
       return !hasVisibleLineContent(text.slice(lineStart, start)) &&
-        !hasVisibleLineContent(text.slice(end, next?.start));
+        !hasVisibleLineContent(text.slice(end, lineBreaks[after]?.start));
     };
 
     let lastIdx = 0;

@@ -22,7 +22,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=86.9">
   <link rel="stylesheet" href="css/canvas.css?v=86.13">
-  <link rel="stylesheet" href="css/toolbar.css?v=86.16">
+  <link rel="stylesheet" href="css/toolbar.css?v=86.17">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -651,13 +651,13 @@
     </div>
 
     <div class="right-editor-footer">
-      <button id="btn-apply-right-editor" class="btn btn-primary btn-lg" style="flex: 1; background: linear-gradient(135deg, #8B5CF6, #EC4899); font-weight: 700;" title="Lưu nội dung vào node (giữ nguyên kích thước đã chỉnh nếu có)">
+      <button id="btn-apply-right-editor" class="btn btn-primary" style="flex: 1; background: linear-gradient(135deg, #8B5CF6, #EC4899); font-weight: 700;" title="Lưu nội dung vào node (giữ nguyên kích thước đã chỉnh nếu có)">
         💾 <span data-i18n="editor.saveNode">Lưu vào Node</span>
       </button>
-      <button id="btn-autofit-right-editor" class="btn btn-secondary btn-lg" style="padding: 10px 14px; background: rgba(139, 92, 246, 0.18); border: 1px solid #8B5CF6; color: #C4B5FD; font-weight: 600;" title="Tự động căn chỉnh kích thước node vừa khít với nội dung">
+      <button id="btn-autofit-right-editor" class="btn btn-secondary" style="background: rgba(139, 92, 246, 0.18); border: 1px solid #8B5CF6; color: #C4B5FD; font-weight: 600;" title="Tự động căn chỉnh kích thước node vừa khít với nội dung">
         📐 <span data-i18n="editor.autofit">Auto-Fit</span>
       </button>
-      <button id="btn-cancel-right-editor" class="btn btn-secondary" style="padding: 10px 16px;">
+      <button id="btn-cancel-right-editor" class="btn btn-secondary">
         Hủy
       </button>
     </div>
@@ -1137,7 +1137,7 @@
           <span style="color: #EC4899; font-weight: 800;">∑</span>
           <span>Đánh & Định dạng Công thức Toán (Math Editor)</span>
         </h2>
-        <button class="toolbar-btn modal-close-btn" id="btn-close-math-modal">
+        <button class="toolbar-btn modal-close-btn" id="btn-close-math-modal" title="Đóng trình soạn công thức">
           <svg viewBox="0 0 24 24" style="width: 18px; height: 18px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -1182,6 +1182,7 @@
             <button class="math-sym-btn" data-latex="\in" title="Thuộc">$\in$</button>
             <button class="math-sym-btn" data-latex="\forall" title="Với mọi">$\forall$</button>
             <button class="math-sym-btn" data-latex="\exists" title="Tồn tại">$\exists$</button>
+            <button class="math-sym-btn" data-latex="\quad" title="Chèn khoảng cách giữa các biểu thức">Khoảng cách</button>
           </div>
 
           <!-- Greek Letters -->
@@ -1217,6 +1218,7 @@
           <div class="math-symbol-grid" id="math-grid-advanced" style="display: none;">
             <button class="math-sym-btn" data-latex="\begin{matrix} a & b \\ c & d \end{matrix}" title="Ma trận 2x2">Ma trận 2x2</button>
             <button class="math-sym-btn" data-latex="\begin{cases} x + y = 1 \\ x - y = 0 \end{cases}" title="Hệ phương trình">Hệ phương trình</button>
+            <button class="math-sym-btn" data-latex="\begin{aligned} x &amp;= 1 \\ y &amp;= 2 \end{aligned}" title="Căn các dấu bằng theo nhiều dòng">Nhiều dòng</button>
             <button class="math-sym-btn" data-latex="\vec{v}" title="Vector">$\vec{v}$</button>
             <button class="math-sym-btn" data-latex="\overline{AB}" title="Đoạn thẳng">$\overline{AB}$</button>
           </div>
@@ -1224,14 +1226,14 @@
 
         <!-- Input Area & Live Preview -->
         <div style="display: flex; flex-direction: column; gap: 8px;">
-          <label style="font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary);">Mã LaTeX Công thức (Nhập hoặc bấm ký hiệu ở trên):</label>
-          <textarea id="math-input-latex" class="ai-prompt-area" rows="3" placeholder="Nhập công thức (VD: \frac{-b \pm \sqrt{b^2-4ac}}{2a})..." style="font-family: monospace; font-size: 14px;"></textarea>
+          <label for="math-input-latex" style="font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary);">Mã LaTeX Công thức (Nhập hoặc bấm ký hiệu ở trên):</label>
+          <textarea id="math-input-latex" class="ai-prompt-area" rows="3" spellcheck="false" placeholder="Nhập công thức (VD: \frac{-b \pm \sqrt{b^2-4ac}}{2a})..." style="font-family: monospace; font-size: 14px;"></textarea>
         </div>
 
         <!-- Live Preview -->
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <label style="font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary);">Xem trước trực tiếp (Live Preview):</label>
-          <div id="math-live-preview" style="min-height: 50px; padding: 12px; background: rgba(30, 41, 59, 0.8); border: 1px dashed var(--color-border); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 18px; color: #F8FAFC;">
+          <div id="math-live-preview" aria-live="polite">
             <span style="color: var(--color-text-muted); font-size: 13px;">(Công thức sẽ hiển thị tại đây)</span>
           </div>
         </div>
@@ -1257,7 +1259,7 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=86.15"></script>
+  <script type="module" src="js/app.js?v=86.17"></script>
 </body>
 </html>
 

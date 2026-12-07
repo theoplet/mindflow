@@ -437,6 +437,81 @@ test('formulas run inline with prose and use display math on their own line', as
   await expect(node.locator('div.katex-block [data-math-mode="display"]')).toHaveCount(1);
 });
 
+test('the formula dialog keeps command boundaries and inserts multiline TeX at the editor caret', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    window.katex = {
+      render: (source, preview) => { preview.textContent = source; },
+      renderToString: (source, { displayMode }) => {
+        const span = document.createElement('span');
+        span.dataset.mathMode = displayMode ? 'display' : 'inline';
+        span.dataset.tex = source;
+        return span.outerHTML;
+      }
+    };
+  });
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.fill('LEFT RIGHT');
+  await field.evaluate(editor => {
+    const range = document.createRange();
+    range.setStart(editor.firstChild, 5);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  if (hasTouch) await revealEditorFormatting(page);
+  const mathButton = page.locator('#right-fmt-math-btn');
+  const modal = page.locator('#math-modal');
+  const input = modal.locator('#math-input-latex');
+  await activate(mathButton, hasTouch);
+  await activate(modal.locator('[data-tab="greek"]'), hasTouch);
+  await activate(modal.getByRole('button', { name: '$\\alpha$', exact: true }), hasTouch);
+  await activate(modal.getByRole('button', { name: '$\\beta$', exact: true }), hasTouch);
+  await input.press('x');
+  await expect(input).toHaveValue(String.raw`\alpha \beta x`);
+  await activate(modal.locator('#btn-cancel-math'), hasTouch);
+  await expect(modal).toBeHidden();
+  await expect(field).toHaveText('LEFT RIGHT');
+
+  await activate(mathButton, hasTouch);
+  await expect(input).toHaveValue('');
+  await input.fill(String.raw`\[a\] and \[b\]`);
+  const insert = modal.locator('#btn-insert-math');
+  await expect(insert).toBeDisabled();
+  const source = ['\\begin{aligned}', 'a &= 1 \\\\', 'b &= 2', '\\end{aligned}'].join('\n');
+  await input.fill(source);
+  await activate(insert, hasTouch);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
+  await expect(field.locator('div')).toHaveCount(0);
+
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  const formula = page.locator('.root-node .node-text [data-math-mode="inline"]');
+  await expect(formula).toHaveAttribute('data-tex', source);
+  await openRootEditor(page, hasTouch);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
+});
+
+test('adding math from the toolbar preserves a formatted node label', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    window.katex = {
+      render: (source, preview) => { preview.textContent = source; },
+      renderToString: () => '<span>rendered formula</span>'
+    };
+    const map = window.mindflowApp.mindmap;
+    map.updateNode(map.root.id, { text: '<b>Existing label</b>' });
+    map.selectNode(map.root.id);
+  });
+  await activate(page.locator('#btn-math-editor'), hasTouch);
+  const input = page.locator('#math-input-latex');
+  await expect(input).toHaveValue('');
+  await input.fill('a=b');
+  await activate(page.locator('#btn-insert-math'), hasTouch);
+  const node = page.locator('.root-node .node-text');
+  await expect(node.locator('b')).toHaveText('Existing label');
+  await expect(node.locator('.katex-block')).toHaveText('rendered formula');
+});
+
 test('image width steps by 10 px from a custom width', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');

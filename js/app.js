@@ -2990,7 +2990,7 @@ export class App {
       if (hasHtml) {
         content.innerHTML = rawText;
       } else {
-        content.innerHTML = escapeNodeText(rawText);
+        content.innerHTML = escapeNodeText(rawText).replaceAll('<br>', '\n');
       }
 
       content.style.textAlign = node.textAlign || 'left';
@@ -3912,14 +3912,27 @@ export class App {
 
     mathBtn?.addEventListener('click', () => {
       if (!this.editingRightNodeId) return;
+      const session = this.imageSession;
+      const captured = toolbarSession === session ? toolbarRange : null;
+      const range = (captured || editorSelection() || this.savedRightRange)?.cloneRange() || document.createRange();
+      releaseToolbarRange();
+      if (!contentEl.contains(range.commonAncestorContainer)) {
+        range.selectNodeContents(contentEl);
+        range.collapse(false);
+      }
       this.mathEditor.open(this.editingRightNodeId, (latexFormula) => {
-        if (contentEl && latexFormula) {
-          this.saveRightEditorLocalState();
-          restoreSelection();
-          document.execCommand('insertText', false, latexFormula);
-          this.saveRightEditorLocalState();
-        }
-      });
+        if (this.imageSession !== session || !this.editingRightNodeId || !contentEl.contains(range.commonAncestorContainer)) return;
+        this.saveRightEditorLocalState();
+        this.selectRightEditorImage(null);
+        const source = document.createTextNode(latexFormula);
+        range.deleteContents();
+        range.insertNode(source);
+        range.setStartAfter(source);
+        range.collapse(true);
+        contentEl.focus({ preventScroll: true });
+        setEditorSelection(range);
+        this.saveRightEditorLocalState();
+      }, range.toString());
     });
 
     const restoreSelection = () => {

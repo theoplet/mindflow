@@ -22,7 +22,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 12px;
+  padding: 4px 12px;
   background: rgba(30, 30, 63, 0.85); /* Dark mode bg */
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -37,6 +37,10 @@
 }
 
 /* 2. Toolbar buttons */
+#toolbar .toolbar-btn {
+  height: 32px;
+}
+
 .toolbar-btn {
   width: 36px;
   height: 36px;
@@ -696,9 +700,9 @@
 }
 
 :root {
-  --status-action-height: 28px;
+  --status-action-height: 26px;
   --status-details-row-height: 0px;
-  --status-bar-height: calc(var(--status-action-height) + var(--status-details-row-height) + 8px + env(safe-area-inset-bottom, 0px));
+  --status-bar-height: calc(var(--status-action-height) + var(--status-details-row-height) + 6px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (max-width: 480px) {
@@ -860,7 +864,7 @@
   grid-template-areas: "save clipboard stats";
   align-items: center;
   gap: 2px 8px;
-  padding: 3px max(8px, env(safe-area-inset-right, 0px)) calc(3px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+  padding: 2px max(8px, env(safe-area-inset-right, 0px)) calc(2px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -1228,6 +1232,27 @@
   color: #FFF;
 }
 
+#math-live-preview {
+  min-height: 50px;
+  padding: 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: rgba(30, 41, 59, 0.8);
+  color: var(--color-text);
+  font-size: 18px;
+  text-align: center;
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+}
+
+#math-live-preview > .katex-display {
+  margin: 0;
+}
+
+#btn-append-math[hidden] {
+  display: none;
+}
+
 /* ==================== RIGHT-SIDE NODE EDITOR PANEL (CONTEXT BOX) ==================== */
 .right-editor-drawer {
   position: fixed;
@@ -1306,13 +1331,24 @@
 
 .right-editor-header {
   flex: 0 0 auto;
-  padding: 16px 20px;
+  padding: 5px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--color-border);
   border-radius: var(--editor-radius) var(--editor-radius) 0 0;
   background: rgba(15, 23, 42, 0.6);
+}
+
+.right-editor-header .toolbar-btn {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+}
+
+#right-typing-tools {
+  padding: 4px 8px;
+  white-space: nowrap;
 }
 
 .right-editor-title {
@@ -1649,13 +1685,33 @@
 .right-editor-footer {
   flex: 0 0 auto;
   flex-wrap: wrap;
-  padding: 10px 16px;
+  padding: 5px 12px;
   border-top: 1px solid var(--color-border);
   border-radius: 0 0 var(--editor-bottom-radius) var(--editor-bottom-radius);
   background: rgba(15, 23, 42, 0.8);
   display: flex;
-  gap: 12px;
+  gap: 6px;
   align-items: center;
+}
+
+.right-editor-footer .btn {
+  min-height: 32px;
+  justify-content: center;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+@media (any-pointer: coarse) {
+  .right-editor-header .toolbar-btn,
+  #right-typing-tools,
+  .right-editor-footer .btn {
+    min-height: 44px;
+  }
+
+  .right-editor-header .toolbar-btn,
+  .right-editor-footer .btn {
+    min-width: 44px;
+  }
 }
 
 /* Open Map List Styling & Active Map Indicator */
@@ -1748,7 +1804,7 @@
   }
   .right-editor-resize-handle { display: none; }
   #btn-toggle-width-right-editor svg { transform: rotate(90deg); }
-  .right-editor-header, .right-editor-footer { padding: 6px 10px; }
+  .right-editor-header, .right-editor-footer { padding: 3px 8px; }
   .right-editor-footer { gap: 4px; }
   .right-editor-body { padding: 10px; gap: 10px; }
   #toolbar #map-name { width: clamp(78px, 18vw, 160px); }
@@ -1770,7 +1826,14 @@
 }
 .right-editor-drawer.typing #right-typing-tools { display: inline-flex; }
 .right-editor-drawer.typing .right-editor-header,
-.right-editor-drawer.typing .right-editor-footer { padding-block: 4px; }
+.right-editor-drawer.typing .right-editor-footer { padding-block: 3px; }
+@media (any-pointer: coarse) {
+  .right-editor-drawer :is(.right-editor-header, .right-editor-footer),
+  .right-editor-drawer.typing :is(.right-editor-header, .right-editor-footer) {
+    padding-block: 1px;
+  }
+}
+
 .right-editor-drawer.typing:not(.show-type-tools) .right-formatting-toolbar,
 .right-editor-drawer.typing:not(.show-type-tools) #right-attachment-preview,
 .right-editor-drawer.typing .editor-label { display: none; }
