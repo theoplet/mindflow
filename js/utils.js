@@ -59,6 +59,15 @@ export function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
+export function escapeNodeText(text) {
+  // Node text may already contain entities from the editor's HTML serialization.
+  return text
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[\da-f]+);)/gi, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r\n?|\n/g, '<br>');
+}
+
 /**
  * Deep clone an object
  * @param {Object} obj 

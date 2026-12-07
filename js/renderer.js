@@ -1,4 +1,4 @@
-import { $, createElement, createBezierEasing } from './utils.js';
+import { $, createElement, createBezierEasing, escapeNodeText } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
 import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
 import { addImageResizeHandle } from './image_resize.js';
@@ -1458,13 +1458,8 @@ export class Renderer {
     if (node) {
       this.editingInitialText = node.text || '';
       textSpan.setAttribute('data-raw', this.editingInitialText);
-      const safeHtml = (this.editingInitialText || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/\n/g, '<br>');
       this.renderedNodeText.delete(textSpan);
-      textSpan.innerHTML = safeHtml;
+      textSpan.innerHTML = escapeNodeText(this.editingInitialText);
     }
 
     textSpan.contentEditable = 'true';
@@ -1619,11 +1614,7 @@ export class Renderer {
         if (idx % 2 === 1) {
           return part;
         }
-        return part
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/\n/g, '<br>');
+        return escapeNodeText(part);
       }).join('');
     };
 

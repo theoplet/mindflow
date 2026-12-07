@@ -4,7 +4,7 @@
  * History, Storage, Exporter, Importer, Theme, I18n, AI
  */
 
-import { $, showToast, generateId, debounce, deepClone, compressImageFile } from './utils.js';
+import { $, showToast, generateId, debounce, deepClone, compressImageFile, escapeNodeText } from './utils.js';
 import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
@@ -2912,19 +2912,16 @@ export class App {
       if (hasHtml) {
         content.innerHTML = rawText;
       } else {
-        content.innerHTML = rawText
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/\n/g, '<br>');
+        content.innerHTML = escapeNodeText(rawText);
       }
 
       content.style.textAlign = node.textAlign || 'left';
       content.style.fontSize = `${baseFontSize}px`;
+      content.style.fontFamily = node.fontFamily || '';
     }
 
     setFontSizeOption($('#right-fmt-font-size'), baseFontSize);
-    if ($('#right-fmt-font-family')) $('#right-fmt-font-family').value = node.fontFamily || 'Inter';
+    $('#right-fmt-font-family').value = node.fontFamily || 'Inter';
 
     const imagesList = node.images || (node.image ? [typeof node.image === 'string' ? { src: node.image } : node.image] : []);
     const row = document.createDocumentFragment();
@@ -2979,17 +2976,12 @@ export class App {
   }
 
   loadOrCreateRightEditorHistory(nodeId) {
-    const contentEl = $('#right-editor-content');
-    const currentSnapshot = {
-      html: this.getRightEditorHTML(contentEl),
-      images: deepClone(this.rightEditorImages || []),
-      fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
-    };
-    const currentSnapJson = JSON.stringify(currentSnapshot);
+    const currentSnapJson = this.getRightEditorSnapshot();
 
     if (this.nodeEditorHistories.has(nodeId)) {
       this.rightEditorHistory = this.nodeEditorHistories.get(nodeId);
       this.rightEditorHistory.isPerforming = false;
+      this.rightEditorHistory.pendingInput = false;
 
       // If the node content changed externally (e.g. from canvas or global undo), record the transition
       if (this.rightEditorHistory.lastSnapshot !== currentSnapJson) {
@@ -3015,19 +3007,38 @@ export class App {
     this.updateRightEditorUndoRedoButtons();
   }
 
+  getRightEditorSnapshot() {
+    const content = $('#right-editor-content');
+    return JSON.stringify({
+      html: this.getRightEditorHTML(content),
+      images: this.rightEditorImages,
+      fontFamily: content.style.fontFamily,
+      textAlign: content.style.textAlign
+    });
+  }
+
+  restoreRightEditorSnapshot(json) {
+    const snapshot = JSON.parse(json);
+    const content = $('#right-editor-content');
+    this.selectRightEditorImage(null);
+    content.innerHTML = snapshot.html;
+    content.style.fontFamily = snapshot.fontFamily;
+    content.style.textAlign = snapshot.textAlign;
+    this.rightEditorImages = snapshot.images;
+    this.renderRightEditorImages();
+    this.savedRightRange = null;
+    setFontSizeOption($('#right-fmt-font-size'), parseFloat(content.style.fontSize) || 14);
+    $('#right-fmt-font-family').value = snapshot.fontFamily || 'Inter';
+  }
+
   saveRightEditorLocalState() {
     if (!this.rightEditorHistory || this.rightEditorHistory.isPerforming) return;
-    const contentEl = $('#right-editor-content');
-    if (!contentEl) return;
-
-    const snapshot = {
-      html: this.getRightEditorHTML(contentEl),
-      images: deepClone(this.rightEditorImages || []),
-      fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
-    };
-
-    const snapJson = JSON.stringify(snapshot);
-    if (this.rightEditorHistory.lastSnapshot === snapJson) return;
+    const snapJson = this.getRightEditorSnapshot();
+    this.rightEditorHistory.pendingInput = false;
+    if (this.rightEditorHistory.lastSnapshot === snapJson) {
+      this.updateRightEditorUndoRedoButtons();
+      return;
+    }
 
     if (this.rightEditorHistory.lastSnapshot !== null) {
       this.rightEditorHistory.undoStack.push(this.rightEditorHistory.lastSnapshot);
@@ -3041,28 +3052,13 @@ export class App {
   }
 
   undoRightEditor() {
+    this.saveRightEditorLocalState();
     if (!this.rightEditorHistory || this.rightEditorHistory.undoStack.length === 0) return;
     this.rightEditorHistory.isPerforming = true;
     try {
-      const contentEl = $('#right-editor-content');
-      const currentSnapshot = {
-        html: this.getRightEditorHTML(contentEl),
-        images: deepClone(this.rightEditorImages || []),
-        fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
-      };
-      this.rightEditorHistory.redoStack.push(JSON.stringify(currentSnapshot));
-
-      const prevJson = this.rightEditorHistory.undoStack.pop();
-      const prev = JSON.parse(prevJson);
-      this.rightEditorHistory.lastSnapshot = prevJson;
-
-      this.selectRightEditorImage(null);
-      if (contentEl) contentEl.innerHTML = prev.html;
-      this.rightEditorImages = prev.images || [];
-      this.renderRightEditorImages();
-      this.savedRightRange = null;
-      setFontSizeOption($('#right-fmt-font-size'), parseFloat(contentEl.style.fontSize) || 14);
-      if ($('#right-fmt-font-family')) $('#right-fmt-font-family').value = prev.fontFamily || 'Inter';
+      this.rightEditorHistory.redoStack.push(this.rightEditorHistory.lastSnapshot);
+      this.rightEditorHistory.lastSnapshot = this.rightEditorHistory.undoStack.pop();
+      this.restoreRightEditorSnapshot(this.rightEditorHistory.lastSnapshot);
     } finally {
       this.rightEditorHistory.isPerforming = false;
       this.updateRightEditorUndoRedoButtons();
@@ -3070,28 +3066,13 @@ export class App {
   }
 
   redoRightEditor() {
+    this.saveRightEditorLocalState();
     if (!this.rightEditorHistory || this.rightEditorHistory.redoStack.length === 0) return;
     this.rightEditorHistory.isPerforming = true;
     try {
-      const contentEl = $('#right-editor-content');
-      const currentSnapshot = {
-        html: this.getRightEditorHTML(contentEl),
-        images: deepClone(this.rightEditorImages || []),
-        fontFamily: $('#right-fmt-font-family')?.value || 'Inter'
-      };
-      this.rightEditorHistory.undoStack.push(JSON.stringify(currentSnapshot));
-
-      const nextJson = this.rightEditorHistory.redoStack.pop();
-      const next = JSON.parse(nextJson);
-      this.rightEditorHistory.lastSnapshot = nextJson;
-
-      this.selectRightEditorImage(null);
-      if (contentEl) contentEl.innerHTML = next.html;
-      this.rightEditorImages = next.images || [];
-      this.renderRightEditorImages();
-      this.savedRightRange = null;
-      setFontSizeOption($('#right-fmt-font-size'), parseFloat(contentEl.style.fontSize) || 14);
-      if ($('#right-fmt-font-family')) $('#right-fmt-font-family').value = next.fontFamily || 'Inter';
+      this.rightEditorHistory.undoStack.push(this.rightEditorHistory.lastSnapshot);
+      this.rightEditorHistory.lastSnapshot = this.rightEditorHistory.redoStack.pop();
+      this.restoreRightEditorSnapshot(this.rightEditorHistory.lastSnapshot);
     } finally {
       this.rightEditorHistory.isPerforming = false;
       this.updateRightEditorUndoRedoButtons();
@@ -3101,8 +3082,9 @@ export class App {
   updateRightEditorUndoRedoButtons() {
     const undoBtn = $('#right-fmt-undo');
     const redoBtn = $('#right-fmt-redo');
-    const canUndo = Boolean(this.rightEditorHistory && this.rightEditorHistory.undoStack.length > 0);
-    const canRedo = Boolean(this.rightEditorHistory && this.rightEditorHistory.redoStack.length > 0);
+    const history = this.rightEditorHistory;
+    const canUndo = Boolean(history && (history.pendingInput || history.undoStack.length > 0));
+    const canRedo = Boolean(history && !history.pendingInput && history.redoStack.length > 0);
     if (undoBtn) undoBtn.disabled = !canUndo;
     if (redoBtn) redoBtn.disabled = !canRedo;
   }
@@ -3338,7 +3320,7 @@ export class App {
       newText = 'Topic';
     }
 
-    const fontFamily = $('#right-fmt-font-family')?.value || 'Inter';
+    const fontFamily = contentEl.style.fontFamily || undefined;
     const textAlign = contentEl.style.textAlign || 'left';
 
     const updatePayload = {
@@ -3597,7 +3579,7 @@ export class App {
     // Intercept keyboard shortcuts in Context Box ONLY when panel is open
     $('#right-editor-panel')?.addEventListener('keydown', (e) => {
       const drawer = $('#right-editor-panel');
-      if (!drawer || !drawer.classList.contains('open')) return;
+      if (!drawer || !drawer.classList.contains('open') || e.isComposing || e.keyCode === 229) return;
 
       const isCtrl = e.ctrlKey || e.metaKey;
       if (isCtrl && (e.key === 'z' || e.key === 'Z')) {
@@ -3649,12 +3631,15 @@ export class App {
     }, { passive: false });
 
     // Debounced local state recording on typing input
-    const debouncedInputSave = debounce(() => {
-      this.saveRightEditorLocalState();
+    const debouncedInputSave = debounce(session => {
+      if (session === this.imageSession) this.saveRightEditorLocalState();
     }, 400);
 
     contentEl?.addEventListener('input', () => {
-      debouncedInputSave();
+      if (!this.rightEditorHistory) return;
+      this.rightEditorHistory.pendingInput = true;
+      this.updateRightEditorUndoRedoButtons();
+      debouncedInputSave(this.imageSession);
     });
 
     // Smart text editor integration (bullet lists, numbered lists, Tab indentation)
@@ -3691,6 +3676,7 @@ export class App {
 
     // Track selection in Right Editor content
     this.savedRightRange = null;
+    const fontFamilySelect = $('#right-fmt-font-family');
     const fontSizeSelect = $('#right-fmt-font-size');
     const boldButton = $('#right-fmt-bold');
     const panelEl = $('#right-editor-panel');
@@ -3744,6 +3730,10 @@ export class App {
       const range = editorSelection();
       if (!range || (range.collapsed && document.activeElement !== contentEl)) return;
       this.savedRightRange = range.cloneRange();
+      const start = range.startContainer;
+      const element = start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement;
+      const family = getComputedStyle(element).fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+      if ([...fontFamilySelect.options].some(option => option.value === family)) fontFamilySelect.value = family;
       setFontSizeOption(fontSizeSelect, getFontSizeAt(range));
       updateBoldButton(range);
     };
@@ -4015,8 +4005,6 @@ export class App {
         tempDiv.querySelectorAll('*').forEach(child => {
           if (styleProp === 'backgroundColor') {
             child.style.backgroundColor = '';
-          } else if (styleProp === 'fontFamily') {
-            child.style.fontFamily = '';
           }
 
           if (child.tagName === 'SPAN' && (!child.getAttribute('style') || child.getAttribute('style').trim() === '')) {
@@ -4033,8 +4021,6 @@ export class App {
           const span = document.createElement('span');
           if (styleProp === 'backgroundColor') {
             span.style.backgroundColor = targetVal;
-          } else if (styleProp === 'fontFamily') {
-            span.style.fontFamily = targetVal;
           }
           while (tempDiv.firstChild) span.appendChild(tempDiv.firstChild);
           toInsert = span;
@@ -4056,8 +4042,17 @@ export class App {
       this.saveRightEditorLocalState();
     };
 
-    $('#right-fmt-font-family')?.addEventListener('change', (e) => {
-      applyStyleToSelection('fontFamily', e.target.value);
+    fontFamilySelect.addEventListener('change', event => {
+      const fontFamily = event.target.value;
+      const range = restoreSelection();
+      this.saveRightEditorLocalState();
+      if (range && !range.collapsed) {
+        const formatted = styleTextSelection(contentEl, range, { fontFamily });
+        if (formatted) setEditorSelection(formatted);
+      } else {
+        contentEl.style.fontFamily = fontFamily;
+      }
+      this.saveRightEditorLocalState();
     });
 
     const applyRightFontSize = (value, relative = false) => {

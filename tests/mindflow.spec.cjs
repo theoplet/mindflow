@@ -27,6 +27,13 @@ async function openRootEditor(page, touch) {
   await expect(page.locator('#right-editor-panel')).toHaveClass(/\bopen\b/);
 }
 
+async function revealEditorFormatting(page) {
+  const toggle = page.locator('#right-typing-tools');
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') {
+    await toggle.tap();
+  }
+}
+
 test.beforeEach(async ({ page, baseURL }) => {
   // Exercise the local app and storage in a fresh browser context for each test.
   const origin = new URL(baseURL).origin;
@@ -212,6 +219,56 @@ test('canvas palettes stay independent across themes and the node editor keeps r
   await expect(editor).toHaveCSS('border-top-left-radius', '20px');
   await expect(editor).toHaveCSS('border-bottom-right-radius', hasTouch ? '0px' : '20px');
   await expect(editor.locator('#btn-apply-right-editor')).toBeInViewport();
+});
+
+test('typing can be undone or redone immediately in the node editor', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const undo = page.locator('#right-fmt-undo');
+  const original = await field.textContent();
+  await field.fill('Đổi chữ ngay');
+  await field.press('Control+z');
+  await expect(field).toHaveText(original);
+  await field.press('Control+y');
+  await expect(field).toHaveText('Đổi chữ ngay');
+
+  await field.fill('Lần sửa tiếp theo');
+  if (hasTouch) await revealEditorFormatting(page);
+  await expect(undo).toBeEnabled();
+  await activate(undo, hasTouch);
+  await expect(field).toHaveText('Đổi chữ ngay');
+});
+
+test('selected font and literal characters survive saving and reopening a formatted node', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const sample = 'Phần riêng < B > C & D, ghi nguyên &lt;';
+  await field.fill(sample);
+  await field.evaluate(editor => {
+    const range = document.createRange();
+    range.setStart(editor.firstChild, 0);
+    range.setEnd(editor.firstChild, 'Phần riêng'.length);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  if (hasTouch) await revealEditorFormatting(page);
+  await page.locator('#right-fmt-font-family').selectOption('Courier New');
+  const styled = field.locator('span').filter({ hasText: 'Phần riêng' });
+  await expect(styled).toHaveCSS('font-family', /Courier New/);
+  await expect(field).not.toHaveCSS('font-family', /Courier New/);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+
+  const node = page.locator('.root-node .node-text');
+  await expect(node).toHaveText(sample);
+  await expect(node).not.toHaveCSS('font-family', /Courier New/);
+  await expect(node.locator('span')).toHaveCSS('font-family', /Courier New/);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(node).toHaveText(sample);
+  await openRootEditor(page, hasTouch);
+  await expect(field).toHaveText(sample);
+  await expect(styled).toHaveCSS('font-family', /Courier New/);
+  await expect(field).not.toHaveCSS('font-family', /Courier New/);
 });
 
 test('Save during image paste preserves the insertion point after reload', async ({ page, hasTouch }) => {
