@@ -22,7 +22,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=86.9">
   <link rel="stylesheet" href="css/canvas.css?v=86.13">
-  <link rel="stylesheet" href="css/toolbar.css?v=86.15">
+  <link rel="stylesheet" href="css/toolbar.css?v=86.16">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -81,45 +81,6 @@
       box-shadow: var(--shadow-md);
     }
     
-    /* Status bar */
-    #status-bar {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: calc(28px + env(safe-area-inset-bottom, 0px));
-      background: var(--color-surface);
-      border-top: 1px solid var(--color-border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
-      font-size: var(--text-xs);
-      color: var(--color-text-muted);
-      z-index: var(--z-toolbar);
-      user-select: none;
-    }
-    #status-bar .status-group {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-    #status-bar .status-item {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .save-indicator {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #22C55E;
-      display: inline-block;
-    }
-    .save-indicator.unsaved {
-      background: #EAB308;
-    }
-
     /* Map name editable */
     #map-name {
       background: transparent;
@@ -976,21 +937,27 @@
     </div>
   </div>
 
-  <div id="canvas-clipboard" role="group" aria-label="Branch clipboard" data-i18n-aria-label="clipboard.group">
-    <button id="btn-copy-branch" type="button" class="toolbar-btn" data-i18n="clipboard.copy" data-i18n-title="context.copy" title="Copy Branch" disabled>Copy</button>
-    <button id="btn-paste-branch" type="button" class="toolbar-btn" data-i18n="clipboard.paste" data-i18n-title="context.paste" title="Paste Branch" disabled>Paste</button>
-    <button id="btn-cut-branch" type="button" class="toolbar-btn" data-i18n="clipboard.cut" data-i18n-title="context.cut" title="Cut Branch" disabled>Cut</button>
-  </div>
-
   <!-- ==================== STATUS BAR ==================== -->
   <div id="status-bar">
-    <div class="status-group">
-      <div class="status-item">
-        <span class="save-indicator" id="save-indicator"></span>
-        <span id="save-status" data-i18n="status.autoSaved">Auto-saved</span>
-      </div>
+    <div class="status-item status-save">
+      <span class="save-indicator" id="save-indicator"></span>
+      <span id="save-status" data-i18n="status.autoSaved">Auto-saved</span>
     </div>
-    <div class="status-group">
+    <div id="canvas-clipboard" role="group" aria-label="Branch clipboard" data-i18n-aria-label="clipboard.group">
+      <button id="btn-copy-branch" type="button" class="toolbar-btn" data-i18n-title="context.copy" title="Copy Branch" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+        <span data-i18n="clipboard.copy">Copy</span>
+      </button>
+      <button id="btn-paste-branch" type="button" class="toolbar-btn" data-i18n-title="context.paste" title="Paste Branch" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M8 12h8m-8 4h6"/></svg>
+        <span data-i18n="clipboard.paste">Paste</span>
+      </button>
+      <button id="btn-cut-branch" type="button" class="toolbar-btn" data-i18n-title="context.cut" title="Cut Branch" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l12 12M8 16l12-12"/></svg>
+        <span data-i18n="clipboard.cut">Cut</span>
+      </button>
+    </div>
+    <div class="status-stats">
       <div class="status-item">
         <span id="node-count">0</span>&nbsp;<span data-i18n="status.nodes">nodes</span>
       </div>

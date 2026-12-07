@@ -464,8 +464,8 @@ test('image width steps by 10 px from a custom width', async ({ page, hasTouch }
   await expect(page.locator('.root-node .node-text img')).toHaveCSS('width', '127px');
 });
 
-test('bottom clipboard copies and moves branches using the selected destination', async ({ page, hasTouch }) => {
-  const clipboard = page.locator('#canvas-clipboard');
+test('status bar clipboard copies and moves branches using the selected destination', async ({ page, hasTouch }) => {
+  const clipboard = page.locator('#status-bar #canvas-clipboard');
   await expect(clipboard).toBeInViewport();
   const copy = clipboard.locator('#btn-copy-branch');
   const paste = clipboard.locator('#btn-paste-branch');
@@ -482,6 +482,9 @@ test('bottom clipboard copies and moves branches using the selected destination'
   const select = id => page.evaluate(nodeId => window.mindflowApp.mindmap.selectNode(nodeId), id);
   await select(ids.source);
   await activate(copy, hasTouch);
+  const feedback = page.locator('#toast-container .toast-success.show');
+  await expect(feedback).toBeVisible();
+  expect(await feedback.evaluate(toast => toast.getBoundingClientRect().bottom <= document.querySelector('#status-bar').getBoundingClientRect().top)).toBe(true);
   await select(ids.target);
   await activate(paste, hasTouch);
   const childrenOfTarget = () => page.evaluate(id => window.mindflowApp.mindmap.findNode(id).children.map(node => node.id), ids.target);
