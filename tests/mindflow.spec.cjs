@@ -1,0 +1,585 @@
+const { test, expect } = require('playwright/test');
+
+async function activate(locator, touch) {
+  if (touch) await locator.tap();
+  else await locator.click();
+}
+
+async function activateLine(page, line, touch) {
+  const { x, y } = await line.evaluate(path => {
+    const point = path.getPointAtLength(path.getTotalLength() / 2);
+    const screen = point.matrixTransform(path.getScreenCTM());
+    return { x: screen.x, y: screen.y };
+  });
+  if (touch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect(line).toHaveClass(/\bselected-connector\b/);
+}
+
+async function openRootEditor(page, touch) {
+  const root = page.locator('.root-node .node-text');
+  if (touch) {
+    await root.tap();
+    await root.tap();
+  } else {
+    await root.dblclick();
+  }
+  await expect(page.locator('#right-editor-panel')).toHaveClass(/\bopen\b/);
+}
+
+async function revealEditorFormatting(page) {
+  const toggle = page.locator('#right-typing-tools');
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') {
+    await toggle.tap();
+  }
+}
+
+async function selectEditorText(editor, text) {
+  return editor.evaluate((field, value) => {
+    field.focus();
+    const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const start = node.data.indexOf(value);
+      if (start === -1) continue;
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + value.length);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    throw new Error(`No text run matching ${value}`);
+  }, text);
+}
+
+test.beforeEach(async ({ page, baseURL }) => {
+  // Exercise the local app and storage in a fresh browser context for each test.
+  const origin = new URL(baseURL).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort());
+  await page.goto('/');
+  await expect(page.locator('.mindmap-node')).toHaveCount(4);
+});
+
+test('a pause after Space preserves the filename and does not open a node', async ({ page }) => {
+  const name = page.locator('#map-name');
+  await name.fill('Điện');
+  await name.press('Space');
+  // The bug appeared only after the previous 300 ms rename timer fired.
+  await page.waitForTimeout(500);
+  await expect(name).toHaveValue('Điện ');
+  await name.pressSequentially('HVDC');
+  await name.press('Tab');
+  await expect(name).toHaveValue('Điện HVDC');
+  await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+  await page.locator('#btn-save-map').click();
+  await page.reload();
+  await expect(name).toHaveValue('Điện HVDC');
+});
+
+test('zoom and free-link controls work on the visible canvas', async ({ page, hasTouch }) => {
+  const level = page.locator('#zoom-level');
+  const startZoom = Number.parseInt(await level.textContent(), 10);
+  await activate(page.locator('#btn-zoom-out'), hasTouch);
+  await expect.poll(async () => Number.parseInt(await level.textContent(), 10)).toBeLessThan(startZoom);
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+  const link = page.locator('path.free-connector-path');
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute('marker-end', /url\(#.+\)/);
+  await expect(link).toHaveCSS('stroke-dasharray', /[1-9]/);
+  await expect(page.locator('path.connector-path')).toHaveCount(3);
+});
+
+test('the line and both arrows keep the saved color when reselected', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+
+  const box = page.locator('#line-context-box');
+  const red = box.locator('[data-line-color="#EF4444"]');
+  const branch = page.locator('path.connector-path').last();
+  const free = page.locator('path.free-connector-path');
+  for (const line of [free, branch]) {
+    await activateLine(page, line, hasTouch);
+    await activate(red, hasTouch);
+    await activate(box.locator('[data-arrow="both"]'), hasTouch);
+    await activate(box.locator('#line-box-close'), hasTouch);
+    await expect(line).not.toHaveClass(/\bselected-connector\b/);
+    await activateLine(page, line, hasTouch);
+    await expect(red).toHaveClass(/\bactive\b/);
+    await expect(line).toHaveCSS('stroke', 'rgb(239, 68, 68)');
+    for (const direction of ['start', 'end']) {
+      await expect.poll(() => line.evaluate((path, end) => {
+        const marker = path.getAttribute('marker-' + end);
+        const tip = path.ownerDocument.getElementById(marker?.slice(5, -1))?.querySelector('path');
+        return tip ? getComputedStyle(tip).fill : null;
+      }, direction)).toBe('rgb(239, 68, 68)');
+    }
+    await activate(box.locator('#line-box-close'), hasTouch);
+  }
+});
+
+test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const [a, b, c] = mindmap.root.children;
+    mindmap.updateNode(c.id, { lineText: 'Nhãn Đường Nối', lineArrow: 'both', lineColor: '#F59E0B' });
+    mindmap.addConnection(a.id, b.id, { lineArrow: 'both', lineWidth: 8 });
+  });
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const branch = page.locator('path.connector-path').last();
+  const free = page.locator('path.free-connector-path');
+  const label = page.locator('.connector-label-group');
+  await expect(label.locator('text')).toHaveText('Nhãn Đường Nối');
+  await expect(label.locator('rect')).toHaveCSS('stroke', 'rgb(245, 158, 11)');
+  const bounds = await label.evaluate(group => {
+    const [badge, caption] = [...group.children].map(el => el.getBBox());
+    return { centerDifference: Math.abs(badge.y + badge.height / 2 - (caption.y + caption.height / 2)),
+      padding: badge.width - caption.width };
+  });
+  expect(bounds.centerDifference).toBeLessThan(2);
+  expect(bounds.padding).toBeGreaterThan(12);
+
+  const expectArrowSize = async (line, length, width) => {
+    await expect.poll(() => line.evaluate(path => ['marker-start', 'marker-end'].map(attr => {
+      const id = path.getAttribute(attr)?.slice(5, -1);
+      const marker = path.ownerDocument.getElementById(id);
+      return marker && [Number(marker.getAttribute('markerWidth')), Number(marker.getAttribute('markerHeight'))];
+    }))).toEqual([[length, width], [length, width]]);
+  };
+  await expectArrowSize(branch, 14, 10);
+  await expectArrowSize(free, 14, 10);
+  await activateLine(page, branch, hasTouch);
+  const length = page.locator('#line-arrow-length');
+  const width = page.locator('#line-arrow-width');
+  await length.fill('24');
+  await width.fill('16');
+  await width.press('Tab');
+  await expectArrowSize(branch, 24, 16);
+  await expectArrowSize(free, 14, 10);
+  await activate(page.locator('#btn-apply-arrow-size-all'), hasTouch);
+  await expectArrowSize(free, 24, 16);
+  await activate(page.locator('#line-box-close'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expectArrowSize(branch, 24, 16);
+  await expectArrowSize(free, 24, 16);
+});
+
+test('Drive refresh replaces the file list and remembers the auto-save interval', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const drive = window.app.gdrive;
+    let reads = 0;
+    drive.token = 'test-drive-token';
+    drive.listFiles = async () => [{ id: 'map', name: reads++ ? 'Tên mới.mindflow' : 'Tên cũ.mindflow' }];
+  });
+
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  const files = page.locator('#gdrive-file-list .map-name');
+  const interval = page.locator('#gdrive-auto-save-interval');
+  await expect(interval).toHaveValue('0');
+  await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
+  await expect(files).toHaveText('📄 Tên cũ.mindflow');
+  await activate(page.locator('#btn-gdrive-reload-files'), hasTouch);
+  await expect(files).toHaveText('📄 Tên mới.mindflow');
+  await interval.selectOption('5');
+
+  await page.clock.install();
+  await page.evaluate(() => {
+    const app = window.app;
+    app.gdrive.setMapLink(app.currentMapId, { fileId: 'map' });
+    app.gdrive.saveLinkedMap = async (id, name, content) => {
+      window.savedDriveText = JSON.parse(content).tree.roots[0].text;
+    };
+    app.mindmap.updateNode(app.mindmap.root.id, { text: 'Đã sửa' });
+  });
+  await page.clock.fastForward(299_000);
+  expect(await page.evaluate(() => window.savedDriveText)).toBeUndefined();
+  await page.clock.fastForward(1_000);
+  expect(await page.evaluate(() => window.savedDriveText)).toBe('Đã sửa');
+
+  await page.reload();
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await expect(interval).toHaveValue('5');
+});
+
+test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
+  await page.evaluate(() => window.app.theme.setTheme('light'));
+  const select = page.locator('#canvas-palette');
+  const canvas = page.locator('#mindmap-canvas');
+  const toggle = page.locator('#btn-theme');
+  await select.selectOption('paper');
+  await expect(canvas).toHaveCSS('background-color', 'rgb(243, 238, 228)');
+  await expect(select.locator('option[value="slate"]')).toBeDisabled();
+
+  await activate(toggle, hasTouch);
+  await expect(select.locator('option[value="slate"]')).toBeEnabled();
+  await select.selectOption('slate');
+  await expect(canvas).toHaveCSS('background-color', 'rgb(26, 38, 51)');
+  await expect(canvas).toHaveCSS('background-image', /rgb\(44, 59, 77\)/);
+  await activate(toggle, hasTouch);
+  await expect(select).toHaveValue('paper');
+  await expect(canvas).toHaveCSS('background-color', 'rgb(243, 238, 228)');
+
+  await page.reload();
+  await expect(select).toHaveValue('paper');
+  await activate(toggle, hasTouch);
+  await expect(select).toHaveValue('slate');
+  await activate(toggle, hasTouch);
+  await openRootEditor(page, hasTouch);
+  const editor = page.locator('#right-editor-panel');
+  await expect(editor).toHaveCSS('border-top-left-radius', '20px');
+  await expect(editor).toHaveCSS('border-bottom-right-radius', hasTouch ? '0px' : '20px');
+  await expect(editor.locator('#btn-apply-right-editor')).toBeInViewport();
+});
+
+test('typing can be undone or redone immediately in the node editor', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const undo = page.locator('#right-fmt-undo');
+  const original = await field.textContent();
+  await field.fill('Đổi chữ ngay');
+  await field.press('Control+z');
+  await expect(field).toHaveText(original);
+  await field.press('Control+y');
+  await expect(field).toHaveText('Đổi chữ ngay');
+
+  await field.fill('Lần sửa tiếp theo');
+  if (hasTouch) await revealEditorFormatting(page);
+  await expect(undo).toBeEnabled();
+  await activate(undo, hasTouch);
+  await expect(field).toHaveText('Đổi chữ ngay');
+});
+
+test('selected font and literal characters survive saving and reopening a formatted node', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const sample = 'Phần riêng < B > C & D, ghi nguyên &lt;';
+  await field.fill(sample);
+  await field.evaluate(editor => {
+    const range = document.createRange();
+    range.setStart(editor.firstChild, 0);
+    range.setEnd(editor.firstChild, 'Phần riêng'.length);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  if (hasTouch) await revealEditorFormatting(page);
+  await page.locator('#right-fmt-font-family').selectOption('Courier New');
+  const styled = field.locator('span').filter({ hasText: 'Phần riêng' });
+  await expect(styled).toHaveCSS('font-family', /Courier New/);
+  await expect(field).not.toHaveCSS('font-family', /Courier New/);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+
+  const node = page.locator('.root-node .node-text');
+  await expect(node).toHaveText(sample);
+  await expect(node).not.toHaveCSS('font-family', /Courier New/);
+  await expect(node.locator('span')).toHaveCSS('font-family', /Courier New/);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(node).toHaveText(sample);
+  await openRootEditor(page, hasTouch);
+  await expect(field).toHaveText(sample);
+  await expect(styled).toHaveCSS('font-family', /Courier New/);
+  await expect(field).not.toHaveCSS('font-family', /Courier New/);
+});
+
+test('None clears only the selected highlight and keeps the other formatting', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.evaluate(editor => {
+    editor.innerHTML = '<div><mark>Giữ đầu <b>Bỏ tô</b> Giữ cuối</mark></div><div>Dòng khác</div>';
+  });
+  await selectEditorText(field, 'Bỏ tô');
+  if (hasTouch) await revealEditorFormatting(page);
+  await activate(page.locator('#right-fmt-highlight-btn'), hasTouch);
+  await activate(page.locator('#right-highlight-palette [data-highlight="none"]'), hasTouch);
+  await expect(field.locator('b')).toHaveText('Bỏ tô');
+  await expect(field.locator('b')).toHaveCSS('font-weight', '700');
+  await expect(field.locator('span').filter({ hasText: 'Giữ đầu' })).toHaveCSS('background-color', 'rgb(255, 255, 0)');
+  await expect(field.locator('span').filter({ hasText: 'Giữ cuối' })).toHaveCSS('background-color', 'rgb(255, 255, 0)');
+  const selectedStillHighlighted = await field.locator('b').evaluate(bold => {
+    for (let el = bold; el.id !== 'right-editor-content'; el = el.parentElement) {
+      if (getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)') return true;
+    }
+    return false;
+  });
+  expect(selectedStillHighlighted).toBe(false);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text b')).toHaveText('Bỏ tô');
+  await expect(page.locator('.root-node .node-text span').filter({ hasText: 'Giữ đầu' })).toHaveCSS('background-color', 'rgb(255, 255, 0)');
+});
+
+test('alignment applies to the selected logical paragraph across line breaks and lists', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.evaluate(editor => {
+    editor.innerHTML = 'Dòng đầu<br><b>Dòng giữa</b><br>Dòng cuối\nDòng dán<ul><li>Mục đầu</li><li>Mục sau</li></ul>';
+  });
+  const getAlignment = async text => field.evaluate((editor, value) => {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.data.includes(value)) return getComputedStyle(node.parentElement).textAlign;
+    }
+    return null;
+  }, text);
+  for (const [text, alignment, expected] of [['Dòng giữa', 'center', 'center'], ['Dòng dán', 'right', 'right'], ['Mục sau', 'right', 'right'], ['Dòng giữa', 'left', 'left']]) {
+    await selectEditorText(field, text);
+    if (hasTouch) await revealEditorFormatting(page);
+    await activate(page.locator(`#right-fmt-align-${alignment}`), hasTouch);
+    await expect.poll(() => getAlignment(text)).toBe(expected);
+    expect(await page.evaluate(() => window.getSelection().toString())).toBe(text);
+  }
+  expect(await getAlignment('Dòng đầu')).toBe('left');
+  expect(await getAlignment('Dòng cuối')).toBe('left');
+  await expect(field.locator('li')).toHaveText(['Mục đầu', 'Mục sau']);
+  await expect(field.locator('b')).toHaveText('Dòng giữa');
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text li').last()).toHaveCSS('text-align', 'right');
+  await openRootEditor(page, hasTouch);
+  expect(await getAlignment('Dòng dán')).toBe('right');
+  expect(await getAlignment('Mục sau')).toBe('right');
+  expect(await getAlignment('Dòng cuối')).toBe('left');
+});
+
+test('right click opens text commands for the current selection', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'The browser keeps its native text actions for touch.');
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const menu = page.locator('#editor-text-menu');
+  await expect(field).toBeFocused();
+  await page.locator('#right-editor-panel').evaluate(panel => Promise.allSettled(panel.getAnimations().map(animation => animation.finished)));
+  await field.fill('Chữ bên trái');
+  const { x, y } = await selectEditorText(field, 'Chữ');
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-editor-command="copy"]')).toBeEnabled();
+  await menu.locator('[data-editor-command="bold"]').click();
+  await expect(menu).toBeHidden();
+  await expect(field.locator('span')).toHaveText('Chữ');
+  await expect(field.locator('span')).toHaveCSS('font-weight', '700');
+  await field.press('Shift+F10');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(field).toBeFocused();
+});
+
+test('Save during image paste preserves the insertion point after reload', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.fill('AB');
+  await expect(field).toBeInViewport();
+  await expect(page.locator('#btn-apply-right-editor')).toBeInViewport();
+
+  // A file-backed paste event and an immediate save occur in the same turn.
+  // FileReader, image decoding and compression still run asynchronously.
+  await field.evaluate(el => {
+    const range = document.createRange();
+    range.setStart(el.firstChild, 1);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 8;
+    const bytes = Uint8Array.from(atob(canvas.toDataURL('image/png').split(',')[1]), char => char.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], 'pixel.png', { type: 'image/png' }));
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: transfer });
+    el.dispatchEvent(paste);
+    document.querySelector('#btn-apply-right-editor').click();
+  });
+
+  const image = page.locator('.root-node .node-text img');
+  await expect(image).toHaveCount(1);
+  const neighbors = img => {
+    const inlineImage = img.closest('.inline-image-frame') || img;
+    return [inlineImage.previousSibling?.textContent, inlineImage.nextSibling?.textContent];
+  };
+  expect(await image.evaluate(neighbors)).toEqual(['A', 'B']);
+  // Wait for the local autosave before exercising the actual reload path.
+  await expect.poll(() => page.evaluate(async () => {
+    const id = window.storage.getPreference('lastMapId');
+    return JSON.stringify((await window.storage.loadMapAsync(id))?.tree).includes('data:image/');
+  }), { timeout: 10000 }).toBe(true);
+  await page.reload();
+  await expect(image).toHaveCount(1);
+  await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await image.evaluate(neighbors)).toEqual(['A', 'B']);
+  await openRootEditor(page, hasTouch);
+  expect(await field.locator('img').evaluate(neighbors)).toEqual(['A', 'B']);
+});
+
+test('formulas run inline with prose and use display math on their own line', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    // KaTeX's CDN is blocked in the local suite. Expose the mode requested by the renderer.
+    window.katex = {
+      renderToString: (_formula, { displayMode }) => `<span data-math-mode="${displayMode ? 'display' : 'inline'}"></span>`
+    };
+  });
+  await openRootEditor(page, hasTouch);
+  const formulaLine = String.raw`We have \[x_n\] and \[\{x\}\], and \[\pi\], and \[\omega\lambda\Sigma\]`;
+  await page.locator('#right-editor-content').evaluate((editor, text) => {
+    editor.replaceChildren(document.createTextNode(text), document.createElement('br'), document.createTextNode(String.raw`\[a=b\]`));
+  }, formulaLine);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  const node = page.locator('.root-node .node-text');
+  await expect(node.locator('span.katex-rendered [data-math-mode="inline"]')).toHaveCount(4);
+  await expect(node.locator('div.katex-block [data-math-mode="display"]')).toHaveCount(1);
+});
+
+test('the formula dialog keeps command boundaries and inserts multiline TeX at the editor caret', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    window.katex = {
+      render: (source, preview) => { preview.textContent = source; },
+      renderToString: (source, { displayMode }) => {
+        const span = document.createElement('span');
+        span.dataset.mathMode = displayMode ? 'display' : 'inline';
+        span.dataset.tex = source;
+        return span.outerHTML;
+      }
+    };
+  });
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.fill('LEFT RIGHT');
+  await field.evaluate(editor => {
+    const range = document.createRange();
+    range.setStart(editor.firstChild, 5);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  if (hasTouch) await revealEditorFormatting(page);
+  const mathButton = page.locator('#right-fmt-math-btn');
+  const modal = page.locator('#math-modal');
+  const input = modal.locator('#math-input-latex');
+  await activate(mathButton, hasTouch);
+  await activate(modal.locator('[data-tab="greek"]'), hasTouch);
+  await activate(modal.getByRole('button', { name: '$\\alpha$', exact: true }), hasTouch);
+  await activate(modal.getByRole('button', { name: '$\\beta$', exact: true }), hasTouch);
+  await input.press('x');
+  await expect(input).toHaveValue(String.raw`\alpha \beta x`);
+  await activate(modal.locator('#btn-cancel-math'), hasTouch);
+  await expect(modal).toBeHidden();
+  await expect(field).toHaveText('LEFT RIGHT');
+
+  await activate(mathButton, hasTouch);
+  await expect(input).toHaveValue('');
+  await input.fill(String.raw`\[a\] and \[b\]`);
+  const insert = modal.locator('#btn-insert-math');
+  await expect(insert).toBeDisabled();
+  const source = ['\\begin{aligned}', 'a &= 1 \\\\', 'b &= 2', '\\end{aligned}'].join('\n');
+  await input.fill(source);
+  await activate(insert, hasTouch);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
+  await expect(field.locator('div')).toHaveCount(0);
+
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  const formula = page.locator('.root-node .node-text [data-math-mode="inline"]');
+  await expect(formula).toHaveAttribute('data-tex', source);
+  await openRootEditor(page, hasTouch);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
+});
+
+test('adding math from the toolbar preserves a formatted node label', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    window.katex = {
+      render: (source, preview) => { preview.textContent = source; },
+      renderToString: () => '<span>rendered formula</span>'
+    };
+    const map = window.mindflowApp.mindmap;
+    map.updateNode(map.root.id, { text: '<b>Existing label</b>' });
+    map.selectNode(map.root.id);
+  });
+  await activate(page.locator('#btn-math-editor'), hasTouch);
+  const input = page.locator('#math-input-latex');
+  await expect(input).toHaveValue('');
+  await input.fill('a=b');
+  await activate(page.locator('#btn-insert-math'), hasTouch);
+  const node = page.locator('.root-node .node-text');
+  await expect(node.locator('b')).toHaveText('Existing label');
+  await expect(node.locator('.katex-block')).toHaveText('rendered formula');
+});
+
+test('image width steps by 10 px from a custom width', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.evaluate(editor => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 8;
+    const image = document.createElement('img');
+    image.src = canvas.toDataURL('image/png');
+    image.style.width = '127px';
+    editor.replaceChildren(image);
+  });
+  await activate(field.locator('img'), hasTouch);
+  const width = page.locator('#image-width');
+  await expect(width).toHaveValue('127');
+  await activate(page.locator('#image-width-larger'), hasTouch);
+  await expect(width).toHaveValue('137');
+  await activate(page.locator('#image-width-smaller'), hasTouch);
+  await expect(width).toHaveValue('127');
+  if (!hasTouch) {
+    await width.press('ArrowUp');
+    await expect(width).toHaveValue('137');
+    await width.press('ArrowDown');
+  }
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text img')).toHaveCSS('width', '127px');
+});
+
+test('status bar clipboard copies and moves branches using the selected destination', async ({ page, hasTouch }) => {
+  const clipboard = page.locator('#status-bar #canvas-clipboard');
+  await expect(clipboard).toBeInViewport();
+  const copy = clipboard.locator('#btn-copy-branch');
+  const paste = clipboard.locator('#btn-paste-branch');
+  const cut = clipboard.locator('#btn-cut-branch');
+  await expect(paste).toBeDisabled();
+  await expect(cut).toBeDisabled();
+  const ids = await page.evaluate(() => {
+    const map = window.mindflowApp.mindmap;
+    const [source, target] = map.root.children;
+    const child = map.addChild(source.id, 'Nested topic');
+    const link = map.addConnection(child.id, target.id);
+    return { source: source.id, target: target.id, child: child.id, link: link.id };
+  });
+  const select = id => page.evaluate(nodeId => window.mindflowApp.mindmap.selectNode(nodeId), id);
+  await select(ids.source);
+  await activate(copy, hasTouch);
+  const feedback = page.locator('#toast-container .toast-success.show');
+  await expect(feedback).toBeVisible();
+  expect(await feedback.evaluate(toast => toast.getBoundingClientRect().bottom <= document.querySelector('#status-bar').getBoundingClientRect().top)).toBe(true);
+  await select(ids.target);
+  await activate(paste, hasTouch);
+  const childrenOfTarget = () => page.evaluate(id => window.mindflowApp.mindmap.findNode(id).children.map(node => node.id), ids.target);
+  const [copiedId] = await childrenOfTarget();
+  expect(copiedId).toBeTruthy();
+  expect(copiedId).not.toBe(ids.source);
+
+  await select(ids.source);
+  await activate(cut, hasTouch);
+  const source = page.locator(`.mindmap-node[data-node-id="${ids.source}"]`);
+  await expect(source).toHaveClass(/\bcut-pending\b/);
+  await select(ids.child);
+  await expect(paste).toBeDisabled();
+  await select(ids.target);
+  await activate(paste, hasTouch);
+  expect(await childrenOfTarget()).toEqual([copiedId, ids.source]);
+  expect(await page.evaluate(({ child, link }) => {
+    const map = window.mindflowApp.mindmap;
+    return map.findNode(child).text === 'Nested topic' && map.connections.some(connection => connection.id === link);
+  }, ids)).toBe(true);
+  await expect(paste).toBeDisabled();
+  await expect(source).not.toHaveClass(/\bcut-pending\b/);
+});

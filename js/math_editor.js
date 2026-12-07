@@ -1,4 +1,11 @@
-import { $ } from './utils.js';
+import { $, showToast } from './utils.js';
+
+const mathDelimiters = [
+  ['\\[', /^\\\[([\s\S]*?)\\\]/, true],
+  ['$$', /^\$\$((?:\\[\s\S]|\$(?!\$)|[^$\\])*)\$\$/, true],
+  ['\\(', /^\\\(([\s\S]*?)\\\)/, false],
+  ['$', /^\$((?:\\[\s\S]|[^$\\])*)\$/, false]
+];
 
 export class MathEditor {
   constructor(app) {
@@ -6,6 +13,8 @@ export class MathEditor {
     this.modal = $('#math-modal');
     this.textarea = $('#math-input-latex');
     this.preview = $('#math-live-preview');
+    this.insertButton = $('#btn-insert-math');
+    this.appendButton = $('#btn-append-math');
     this.activeNodeId = null;
   }
 
@@ -16,24 +25,24 @@ export class MathEditor {
     this.setupActionListeners();
   }
 
-  open(nodeId = null, callback = null) {
+  open(nodeId = null, callback = null, selectedText = '') {
     if (!this.modal) return;
-    this.activeNodeId = nodeId || (this.app.mindmap.getSelectedNode() ? this.app.mindmap.getSelectedNode().id : null);
+    const node = this.app.mindmap.findNode(nodeId || this.app.mindmap.selectedNodeId);
+    if (!node) {
+      showToast(this.app.i18n.t('toast.noSelection'), 'info', 2000);
+      return;
+    }
+    const existing = this.getFormula(callback ? selectedText : node.text);
+    const editingFormula = Boolean(existing?.delimited);
+    this.activeNodeId = node.id;
     this.onInsertCallback = callback;
-    
-    let initialText = '';
-    if (this.activeNodeId && !callback) {
-      const node = this.app.mindmap.findNode(this.activeNodeId);
-      if (node) initialText = node.text || '';
-    }
-
-    if (this.textarea) {
-      this.textarea.value = initialText;
-    }
-
+    this.appendByDefault = !editingFormula;
+    this.textarea.value = editingFormula ? existing.raw : '';
+    this.insertButton.textContent = editingFormula ? 'Cập nhật công thức' : 'Chèn công thức';
+    this.appendButton.hidden = Boolean(callback) || !editingFormula;
     this.updatePreview();
     this.modal.classList.add('open');
-    setTimeout(() => this.textarea?.focus(), 100);
+    this.textarea.focus({ preventScroll: true });
   }
 
   close() {
@@ -64,7 +73,12 @@ export class MathEditor {
       btn.addEventListener('click', () => {
         const latex = btn.dataset.latex;
         if (latex && this.textarea) {
-          this.insertAtCursor(this.textarea, latex);
+          const field = this.textarea;
+          const before = field.value.slice(0, field.selectionStart);
+          const prefix = /^[a-z]/i.test(latex) && /\\[a-z]+$/i.test(before) ? ' ' : '';
+          const suffix = /\\[a-z]+$/i.test(latex) ? ' ' : '';
+          field.setRangeText(prefix + latex + suffix, field.selectionStart, field.selectionEnd, 'end');
+          field.focus({ preventScroll: true });
           this.updatePreview();
         }
       });
@@ -77,84 +91,66 @@ export class MathEditor {
 
   setupActionListeners() {
     $('#btn-close-math-modal')?.addEventListener('click', () => this.close());
-    const hasMathDelimiters = (str) => /^(\\+\[|\$\$|\$|\\+\(|\\begin)/.test(str.trim());
-
-    $('#btn-insert-math')?.addEventListener('click', () => {
-      let latexText = this.textarea ? this.textarea.value.trim() : '';
-      if (latexText) {
-        if (this.onInsertCallback) {
-          this.onInsertCallback(latexText);
-        } else if (this.activeNodeId) {
-          if (!hasMathDelimiters(latexText)) {
-            latexText = `\\[ ${latexText} \\]`;
-          }
-          this.app.mindmap.updateNode(this.activeNodeId, { text: latexText });
-          this.app.renderMap();
-        }
-      }
+    $('#btn-cancel-math')?.addEventListener('click', () => this.close());
+    this.modal?.addEventListener('click', event => {
+      if (event.target === this.modal) this.close();
+    });
+    this.modal?.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
       this.close();
     });
-
-    $('#btn-append-math')?.addEventListener('click', () => {
-      let latexText = this.textarea ? this.textarea.value.trim() : '';
-      if (latexText) {
-        if (this.onInsertCallback) {
-          this.onInsertCallback(latexText);
-        } else if (this.activeNodeId) {
-          if (!hasMathDelimiters(latexText)) {
-            latexText = `\\[ ${latexText} \\]`;
-          }
-          const node = this.app.mindmap.findNode(this.activeNodeId);
-          const currentText = node ? (node.text || '') : '';
-          const newText = currentText ? `${currentText}\n${latexText}` : latexText;
-          this.app.mindmap.updateNode(this.activeNodeId, { text: newText });
-          this.app.renderMap();
-        }
-      }
+    const insert = (append) => {
+      const latex = this.getFormula();
+      if (!latex || !this.isValid) return;
+      const value = latex.delimited ? latex.raw : '\\[' + latex.source + '\\]';
+      const callback = this.onInsertCallback;
+      const node = this.app.mindmap.findNode(this.activeNodeId);
       this.close();
-    });
+      if (callback) {
+        callback(value);
+      } else if (node) {
+        this.app.mindmap.updateNode(node.id, {
+          text: (append || this.appendByDefault) && node.text ? node.text + '\n' + value : value
+        });
+      }
+    };
+    this.insertButton?.addEventListener('click', () => insert(false));
+    this.appendButton?.addEventListener('click', () => insert(true));
   }
 
-  insertAtCursor(field, value) {
-    if (field.selectionStart || field.selectionStart === 0) {
-      const startPos = field.selectionStart;
-      const endPos = field.selectionEnd;
-      field.value = field.value.substring(0, startPos) + value + field.value.substring(endPos, field.value.length);
-      field.selectionStart = startPos + value.length;
-      field.selectionEnd = startPos + value.length;
-    } else {
-      field.value += value;
-    }
-    field.focus();
+  getFormula(input = this.textarea?.value) {
+    const raw = input?.trim();
+    if (!raw) return null;
+    const delimiter = mathDelimiters.find(([open]) => raw.startsWith(open));
+    if (!delimiter) return { raw, source: raw, delimited: false, display: true };
+    const [, pattern, display] = delimiter;
+    const match = raw.match(pattern);
+    const source = match?.[1].trim();
+    if (!source || match[0] !== raw) return null;
+    return { raw, source, delimited: true, display };
   }
 
   updatePreview() {
     if (!this.preview || !this.textarea) return;
-    const val = this.textarea.value.trim();
-
-    if (!val) {
-      this.preview.innerHTML = '<span style="color: var(--color-text-muted); font-size: 13px;">(Công thức sẽ hiển thị tại đây)</span>';
-      return;
-    }
-
-    if (window.katex) {
+    const formula = this.getFormula();
+    this.isValid = false;
+    if (!this.textarea.value.trim()) {
+      this.preview.textContent = '(Công thức sẽ hiển thị tại đây)';
+    } else if (!formula) {
+      this.preview.textContent = 'Nhập một công thức mỗi lần và kiểm tra cặp dấu LaTeX.';
+    } else if (window.katex) {
       try {
-        let cleanVal = val;
-
-        // Strip delimiters if user pasted \[ ... \], $$ ... $$, \( ... \), $ ... $
-        cleanVal = cleanVal
-          .replace(/^\\\[\s*/, '').replace(/\s*\\\]$/, '')
-          .replace(/^\$\$\s*/, '').replace(/\s*\$\$$/, '')
-          .replace(/^\\\(\s*/, '').replace(/\s*\\\)$/, '')
-          .replace(/^\$\s*/, '').replace(/\s*\$$/, '');
-
-        const html = window.katex.renderToString(cleanVal, { displayMode: true, throwOnError: false });
-        this.preview.innerHTML = html;
-      } catch (err) {
-        this.preview.innerHTML = `<span style="color: #EF4444; font-size: 13px;">Lỗi cú pháp LaTeX: ${err.message}</span>`;
+        window.katex.render(formula.source, this.preview, { displayMode: formula.display, throwOnError: true, maxExpand: 1000 });
+        this.isValid = true;
+      } catch (error) {
+        this.preview.textContent = 'Lỗi cú pháp LaTeX: ' + error.message;
       }
     } else {
-      this.preview.textContent = val;
+      this.preview.textContent = 'Chưa tải được KaTeX. Hãy tải lại trang.';
     }
+    this.insertButton.disabled = !this.isValid;
+    this.appendButton.disabled = !this.isValid;
   }
 }

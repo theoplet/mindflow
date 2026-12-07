@@ -1,4 +1,26 @@
-import { generateId, deepClone } from './utils.js';
+import { clamp, generateId, deepClone } from './utils.js';
+import { normalizeBackground } from './background.js';
+
+export const ARROW_DIMENSIONS = {
+  arrowLength: { min: 6, max: 40, defaultValue: 14 },
+  arrowWidth: { min: 4, max: 32, defaultValue: 10 }
+};
+
+function normalizeArrowDimension(value, { min, max, defaultValue }) {
+  const number = value === '' ? NaN : Number(value ?? NaN);
+  return Number.isFinite(number) ? clamp(Math.round(number), min, max) : defaultValue;
+}
+
+export function resolveArrowSize(style, fallback) {
+  return {
+    arrowLength: normalizeArrowDimension(style?.arrowLength ?? fallback?.arrowLength, ARROW_DIMENSIONS.arrowLength),
+    arrowWidth: normalizeArrowDimension(style?.arrowWidth ?? fallback?.arrowWidth, ARROW_DIMENSIONS.arrowWidth)
+  };
+}
+
+export function getVisibleChildren(node) {
+  return !node || node.collapsed ? [] : (node.children || []).filter(child => !child.hidden);
+}
 
 export class MindMap {
   constructor() {
@@ -14,6 +36,7 @@ export class MindMap {
     };
     this.smartAutoLayout = true;
     this.connections = [];
+    this.background = null;
   }
 
   get root() {
@@ -67,11 +90,14 @@ export class MindMap {
       toId,
       lineWidth: style.lineWidth || 2,
       lineOpacity: style.lineOpacity !== undefined ? style.lineOpacity : 1.0,
-      lineDash: style.lineDash || 'solid',
+      lineDash: style.lineDash ?? 'dashed',
       lineColor: style.lineColor || null,
-      lineArrow: style.lineArrow || 'none',
+      lineArrow: style.lineArrow ?? 'end',
       lineText: style.lineText || ''
     };
+    if (style.arrowLength != null || style.arrowWidth != null) {
+      Object.assign(connection, resolveArrowSize(style, this.globalLineStyle));
+    }
     this.connections.push(connection);
     this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
     return connection;
@@ -101,6 +127,7 @@ export class MindMap {
 
   createDefault() {
     this.roots = [];
+    Object.assign(this.globalLineStyle, resolveArrowSize());
     const root = this.createNode('Central Topic', null, '🧠');
     this.roots.push(root);
     this.nodeMap.set(root.id, root);
@@ -390,6 +417,31 @@ export class MindMap {
     return false;
   }
 
+  setBackground(background) {
+    const next = normalizeBackground(background);
+    const current = this.background;
+    if (next?.image === current?.image && next?.blur === current?.blur && next?.opacity === current?.opacity) return;
+
+    this.background = next;
+    this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  toggleNodeVisibility(nodeId) {
+    const node = this.findNode(nodeId);
+    const parent = this.getParent(nodeId);
+    if (!node || !parent) return false;
+
+    if (!node.hidden && this.getSubtree(nodeId).some(item => item.id === this.selectedNodeId)) {
+      this.selectNode(parent.id);
+    }
+    return this.updateNode(nodeId, { hidden: node.hidden ? undefined : true });
+  }
+
+  isNodeVisible(nodeId) {
+    const containsNode = node => node.id === nodeId || getVisibleChildren(node).some(containsNode);
+    return this.roots.some(containsNode);
+  }
+
   findNode(nodeId) {
     return this.nodeMap.get(nodeId) || null;
   }
@@ -453,35 +505,33 @@ export class MindMap {
   }
 
   getFirstChild(nodeId) {
-    const node = this.findNode(nodeId);
-    return (node && node.children.length > 0) ? node.children[0] : null;
+    return getVisibleChildren(this.findNode(nodeId))[0] || null;
   }
 
   getLastChild(nodeId) {
-    const node = this.findNode(nodeId);
-    return (node && node.children.length > 0) ? node.children[node.children.length - 1] : null;
+    return getVisibleChildren(this.findNode(nodeId)).at(-1) || null;
   }
 
   getPreviousSibling(nodeId) {
-    const parent = this.getParent(nodeId);
-    if (!parent) return null;
-    const index = parent.children.findIndex(c => c.id === nodeId);
-    return index > 0 ? parent.children[index - 1] : null;
+    const siblings = getVisibleChildren(this.getParent(nodeId));
+    const index = siblings.findIndex(node => node.id === nodeId);
+    return index > 0 ? siblings[index - 1] : null;
   }
 
   getNextSibling(nodeId) {
-    const parent = this.getParent(nodeId);
-    if (!parent) return null;
-    const index = parent.children.findIndex(c => c.id === nodeId);
-    return index !== -1 && index < parent.children.length - 1 ? parent.children[index + 1] : null;
+    const siblings = getVisibleChildren(this.getParent(nodeId));
+    const index = siblings.findIndex(node => node.id === nodeId);
+    return index < 0 ? null : siblings[index + 1] || null;
   }
 
   toJSON(dedupeImages = true) {
     if (!this.roots || this.roots.length === 0) return { roots: [] };
+    const background = this.background ? { ...this.background } : undefined;
 
     if (!dedupeImages) {
       return {
         roots: deepClone(this.roots),
+        background,
         connections: deepClone(this.connections || []),
         globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
         smartAutoLayout: this.smartAutoLayout
@@ -523,6 +573,7 @@ export class MindMap {
     const cleanRoots = this.roots.map(processNode);
     return {
       roots: cleanRoots,
+      background,
       connections: deepClone(this.connections || []),
       imagePool: Object.keys(imagePool).length > 0 ? imagePool : undefined,
       globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
@@ -578,7 +629,7 @@ export class MindMap {
 
       if (Array.isArray(data.roots)) {
         this.roots = data.roots.map(normalizeNode).filter(Boolean);
-        if (data.globalLineStyle) this.globalLineStyle = data.globalLineStyle;
+        if (data.globalLineStyle) this.globalLineStyle = { ...data.globalLineStyle };
         if (typeof data.smartAutoLayout === 'boolean') this.smartAutoLayout = data.smartAutoLayout;
       } else if (Array.isArray(data)) {
         this.roots = data.map(normalizeNode).filter(Boolean);
@@ -593,6 +644,9 @@ export class MindMap {
         return false;
       }
 
+      Object.assign(this.globalLineStyle, resolveArrowSize(data.globalLineStyle));
+      this.background = normalizeBackground(data.background);
+
       if (this.roots.length === 0) {
         this.createDefault();
       }
@@ -604,12 +658,12 @@ export class MindMap {
       }
 
       this._rebuildNodeMap();
-      if (!this.selectedNodeId || !this.nodeMap.has(this.selectedNodeId)) {
+      if (!this.selectedNodeId || !this.isNodeVisible(this.selectedNodeId)) {
         this.selectedNodeId = this.roots[0] ? this.roots[0].id : null;
       }
 
       if (emitEvent) {
-        this.emit('structureChanged', { root: this.root, roots: this.roots });
+        this.emit('structureChanged', { root: this.root, roots: this.roots, loaded: true });
       }
       return true;
     } catch (error) {
@@ -711,6 +765,14 @@ export class MindMap {
   setGlobalLineStyle(style = {}) {
     this.globalLineStyle = { ...this.globalLineStyle, ...style };
     this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  setAllArrowSizes(size) {
+    for (const line of [...this.getAllNodes(), ...this.connections]) {
+      delete line.arrowLength;
+      delete line.arrowWidth;
+    }
+    this.setGlobalLineStyle(resolveArrowSize(size));
   }
 
   _rebuildNodeMap() {

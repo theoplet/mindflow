@@ -120,22 +120,19 @@ export class Importer {
    * Regenerate unique IDs across all nodes in the map.
    * @param {Object} node 
    */
-  _regenerateIds(node) {
-    if (!node) return;
-
-    if (Array.isArray(node)) {
-      node.forEach(root => this._regenerateIds(root));
-      return;
-    }
-
-    if (Array.isArray(node.roots)) {
-      node.roots.forEach(root => this._regenerateIds(root));
-      return;
-    }
-
-    node.id = this._generateId();
-    if (node.children && Array.isArray(node.children)) {
-      node.children.forEach(child => this._regenerateIds(child));
+  _regenerateIds(tree) {
+    const nodeIds = new Map();
+    const visit = node => {
+      const original = node.id;
+      node.id = this._generateId();
+      if (original != null && !nodeIds.has(original)) nodeIds.set(original, node.id);
+      node.children.forEach(visit);
+    };
+    tree.roots.forEach(visit);
+    if (Array.isArray(tree.connections)) {
+      tree.connections = tree.connections
+        .filter(link => link && nodeIds.has(link.fromId) && nodeIds.has(link.toId))
+        .map(link => ({ ...link, fromId: nodeIds.get(link.fromId), toId: nodeIds.get(link.toId) }));
     }
   }
 
