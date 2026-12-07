@@ -418,3 +418,90 @@ test('Save during image paste preserves the insertion point after reload', async
   await openRootEditor(page, hasTouch);
   expect(await field.locator('img').evaluate(neighbors)).toEqual(['A', 'B']);
 });
+
+test('formulas run inline with prose and use display math on their own line', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    // KaTeX's CDN is blocked in the local suite. Expose the mode requested by the renderer.
+    window.katex = {
+      renderToString: (_formula, { displayMode }) => `<span data-math-mode="${displayMode ? 'display' : 'inline'}"></span>`
+    };
+  });
+  await openRootEditor(page, hasTouch);
+  const formulaLine = String.raw`We have \[x_n\] and \[\{x\}\], and \[\pi\], and \[\omega\lambda\Sigma\]`;
+  await page.locator('#right-editor-content').evaluate((editor, text) => {
+    editor.replaceChildren(document.createTextNode(text), document.createElement('br'), document.createTextNode(String.raw`\[a=b\]`));
+  }, formulaLine);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  const node = page.locator('.root-node .node-text');
+  await expect(node.locator('span.katex-rendered [data-math-mode="inline"]')).toHaveCount(4);
+  await expect(node.locator('div.katex-block [data-math-mode="display"]')).toHaveCount(1);
+});
+
+test('image width steps by 10 px from a custom width', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.evaluate(editor => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 8;
+    const image = document.createElement('img');
+    image.src = canvas.toDataURL('image/png');
+    image.style.width = '127px';
+    editor.replaceChildren(image);
+  });
+  await activate(field.locator('img'), hasTouch);
+  const width = page.locator('#image-width');
+  await expect(width).toHaveValue('127');
+  await activate(page.locator('#image-width-larger'), hasTouch);
+  await expect(width).toHaveValue('137');
+  await activate(page.locator('#image-width-smaller'), hasTouch);
+  await expect(width).toHaveValue('127');
+  if (!hasTouch) {
+    await width.press('ArrowUp');
+    await expect(width).toHaveValue('137');
+    await width.press('ArrowDown');
+  }
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text img')).toHaveCSS('width', '127px');
+});
+
+test('bottom clipboard copies and moves branches using the selected destination', async ({ page, hasTouch }) => {
+  const clipboard = page.locator('#canvas-clipboard');
+  await expect(clipboard).toBeInViewport();
+  const copy = clipboard.locator('#btn-copy-branch');
+  const paste = clipboard.locator('#btn-paste-branch');
+  const cut = clipboard.locator('#btn-cut-branch');
+  await expect(paste).toBeDisabled();
+  await expect(cut).toBeDisabled();
+  const ids = await page.evaluate(() => {
+    const map = window.mindflowApp.mindmap;
+    const [source, target] = map.root.children;
+    const child = map.addChild(source.id, 'Nested topic');
+    const link = map.addConnection(child.id, target.id);
+    return { source: source.id, target: target.id, child: child.id, link: link.id };
+  });
+  const select = id => page.evaluate(nodeId => window.mindflowApp.mindmap.selectNode(nodeId), id);
+  await select(ids.source);
+  await activate(copy, hasTouch);
+  await select(ids.target);
+  await activate(paste, hasTouch);
+  const childrenOfTarget = () => page.evaluate(id => window.mindflowApp.mindmap.findNode(id).children.map(node => node.id), ids.target);
+  const [copiedId] = await childrenOfTarget();
+  expect(copiedId).toBeTruthy();
+  expect(copiedId).not.toBe(ids.source);
+
+  await select(ids.source);
+  await activate(cut, hasTouch);
+  const source = page.locator(`.mindmap-node[data-node-id="${ids.source}"]`);
+  await expect(source).toHaveClass(/\bcut-pending\b/);
+  await select(ids.child);
+  await expect(paste).toBeDisabled();
+  await select(ids.target);
+  await activate(paste, hasTouch);
+  expect(await childrenOfTarget()).toEqual([copiedId, ids.source]);
+  expect(await page.evaluate(({ child, link }) => {
+    const map = window.mindflowApp.mindmap;
+    return map.findNode(child).text === 'Nested topic' && map.connections.some(connection => connection.id === link);
+  }, ids)).toBe(true);
+  await expect(paste).toBeDisabled();
+  await expect(source).not.toHaveClass(/\bcut-pending\b/);
+});

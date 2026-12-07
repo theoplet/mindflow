@@ -6,6 +6,31 @@ import { resolveArrowSize } from './mindmap.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
 const NODE_CORNER_RADIUS = 12;
+const nodeTextTags = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li)\b[^>]*>)/gi;
+
+function getEditorLineBreaks(text) {
+  const breaks = [];
+  const spans = [];
+  const tokens = /\r\n?|\n|<(\/?)(br|div|p|ul|ol|li|span)(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+  for (const match of text.matchAll(tokens)) {
+    const [token, closing, tag] = match;
+    if (tag?.toLowerCase() === 'span') {
+      // The paragraph editor can use block spans inside an existing wrapper.
+      const block = closing ? spans.pop() : /\sstyle\s*=\s*(?:"[^"]*\bdisplay\s*:\s*block\b[^"]*"|'[^']*\bdisplay\s*:\s*block\b[^']*')/i.test(token);
+      if (!closing) spans.push(block);
+      if (!block) continue;
+    }
+    breaks.push({ start: match.index, end: match.index + token.length });
+  }
+  return breaks;
+}
+
+function hasVisibleLineContent(text) {
+  return Boolean(text
+    .replace(nodeTextTags, tag => /^<img\b/i.test(tag) ? '\uFFFC' : '')
+    .replace(/&(?:nbsp|#0*160|#x0*a0);|[\u200B\uFEFF]/gi, '')
+    .trim());
+}
 
 function distanceToNodeOutline(halfWidth, halfHeight, unitX, unitY) {
   const x = Math.abs(unitX);
@@ -1604,12 +1629,11 @@ export class Renderer {
 
   formatNodeText(rawText) {
     if (!rawText) return '';
-    let text = String(rawText);
+    const text = String(rawText);
 
     const escapeText = (str) => {
       if (!str) return '';
-      const tagRegex = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li)\b[^>]*>)/gi;
-      const parts = str.split(tagRegex);
+      const parts = str.split(nodeTextTags);
       return parts.map((part, idx) => {
         if (idx % 2 === 1) {
           return part;
@@ -1629,6 +1653,17 @@ export class Renderer {
 
     // 2. Fast regex pattern matching for block and inline KaTeX math
     const mathRegex = /(\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|\\begin\{([a-zA-Z*]+)\}[\s\S]*?\\end\{\2\}|(?<!\\)\$(?:\\.|[^$\\\n])+?(?<!\\)\$)/g;
+    let lineBreaks;
+    let breakIndex = 0;
+    const isDisplayOnOwnLine = (start, end) => {
+      lineBreaks ??= getEditorLineBreaks(text);
+      while (lineBreaks[breakIndex]?.end <= start) breakIndex++;
+      const next = lineBreaks[breakIndex];
+      if (next && next.start < end) return true; // The formula itself spans explicit lines.
+      const lineStart = lineBreaks[breakIndex - 1]?.end || 0;
+      return !hasVisibleLineContent(text.slice(lineStart, start)) &&
+        !hasVisibleLineContent(text.slice(end, next?.start));
+    };
 
     let lastIdx = 0;
     let result = '';
@@ -1644,10 +1679,10 @@ export class Renderer {
 
       if (fullMatch.startsWith('\\[') && fullMatch.endsWith('\\]')) {
         formula = fullMatch.slice(2, -2);
-        isDisplay = true;
+        isDisplay = isDisplayOnOwnLine(match.index, mathRegex.lastIndex);
       } else if (fullMatch.startsWith('$$') && fullMatch.endsWith('$$')) {
         formula = fullMatch.slice(2, -2);
-        isDisplay = true;
+        isDisplay = isDisplayOnOwnLine(match.index, mathRegex.lastIndex);
       } else if (fullMatch.startsWith('\\(') && fullMatch.endsWith('\\)')) {
         formula = fullMatch.slice(2, -2);
         isDisplay = false;

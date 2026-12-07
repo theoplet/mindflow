@@ -113,14 +113,22 @@ export class I18n {
         'context.collapse': 'Collapse Branch',
         'context.expand': 'Expand Branch',
         'context.copy': 'Copy Branch',
+        'context.cut': 'Cut Branch',
         'context.paste': 'Paste Branch',
         'context.aiExpand': 'AI: Expand Ideas',
         'context.autofit': 'Auto-Fit Node Size',
+
+        'clipboard.group': 'Branch clipboard',
+        'clipboard.copy': 'Copy',
+        'clipboard.paste': 'Paste',
+        'clipboard.cut': 'Cut',
 
         // Editor
         'editor.saveNode': 'Save to Node',
         'editor.autofit': 'Auto-Fit',
         'editor.imageWidth': 'Width (px)',
+        'editor.imageWidthSmaller': 'Decrease image width by 10 px',
+        'editor.imageWidthLarger': 'Increase image width by 10 px',
         'editor.copyImage': 'Copy image',
         'editor.imageCopied': 'Image copied',
         'editor.imageCopyFailed': 'Could not copy the image',
@@ -142,6 +150,8 @@ export class I18n {
         'toast.imported': 'Map imported successfully',
         'toast.deleted': 'Node deleted',
         'toast.copied': 'Branch copied',
+        'toast.cutBranch': 'Select a destination node and paste to move this branch',
+        'toast.cannotCutRoot': 'Cannot cut a central topic',
         'toast.pasted': 'Branch pasted',
         'toast.undone': 'Action undone',
         'toast.redone': 'Action redone',
@@ -308,14 +318,22 @@ export class I18n {
         'context.collapse': 'Thu gọn nhánh',
         'context.expand': 'Mở rộng nhánh',
         'context.copy': 'Sao chép nhánh',
+        'context.cut': 'Cắt nhánh',
         'context.paste': 'Dán nhánh',
         'context.aiExpand': 'AI: Mở rộng ý tưởng',
         'context.autofit': 'Auto-Fit Kích Thước Node',
+
+        'clipboard.group': 'Sao chép và di chuyển nhánh',
+        'clipboard.copy': 'Sao chép',
+        'clipboard.paste': 'Dán',
+        'clipboard.cut': 'Cắt',
 
         // Editor
         'editor.saveNode': 'Lưu vào Node',
         'editor.autofit': 'Auto-Fit',
         'editor.imageWidth': 'Rộng (px)',
+        'editor.imageWidthSmaller': 'Giảm độ rộng ảnh 10 px',
+        'editor.imageWidthLarger': 'Tăng độ rộng ảnh 10 px',
         'editor.copyImage': 'Sao chép ảnh',
         'editor.imageCopied': 'Đã sao chép ảnh',
         'editor.imageCopyFailed': 'Không thể sao chép ảnh',
@@ -337,6 +355,8 @@ export class I18n {
         'toast.imported': 'Đã nhập bản đồ',
         'toast.deleted': 'Đã xóa nhánh',
         'toast.copied': 'Đã sao chép nhánh',
+        'toast.cutBranch': 'Chọn node đích rồi bấm Dán để di chuyển nhánh',
+        'toast.cannotCutRoot': 'Không thể cắt chủ đề trung tâm',
         'toast.pasted': 'Đã dán nhánh',
         'toast.undone': 'Đã hoàn tác',
         'toast.redone': 'Đã làm lại',
@@ -471,6 +491,10 @@ export class I18n {
     document.querySelectorAll('[data-i18n-title]').forEach(el => {
       const key = el.getAttribute('data-i18n-title');
       el.title = this.t(key);
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+      const key = el.getAttribute('data-i18n-aria-label');
+      el.setAttribute('aria-label', this.t(key));
     });
   }
 

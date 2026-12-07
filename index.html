@@ -545,6 +545,7 @@
     <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="copy"><span>📋</span><span data-i18n="context.copy">Copy Branch</span><span class="shortcut">Ctrl+C</span></div>
+    <div class="dropdown-item" data-action="cut"><span>✂️</span><span data-i18n="context.cut">Cut Branch</span><span class="shortcut">Ctrl+X</span></div>
     <div class="dropdown-item" data-action="paste"><span>📄</span><span data-i18n="context.paste">Paste Branch</span><span class="shortcut">Ctrl+V</span></div>
     <div class="dropdown-item" data-action="resetPosition"><span>📍</span><span data-i18n="toolbar.autoLayout">Auto-Layout Node</span></div>
     <div class="dropdown-item" data-action="autofitNode"><span>📐</span><span data-i18n="context.autofit">Auto-Fit Kích Thước Node</span></div>
@@ -668,7 +669,11 @@
         <div id="right-attachment-preview" class="node-images-container" hidden></div>
         <div id="image-controls" hidden>
           <label for="image-width" data-i18n="editor.imageWidth">Rộng (px)</label>
-          <input id="image-width" type="number" min="24" max="1600">
+          <div class="image-width-stepper">
+            <button id="image-width-smaller" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthSmaller" data-i18n-aria-label="editor.imageWidthSmaller" title="Decrease image width by 10 px" aria-label="Decrease image width by 10 px">−10</button>
+            <input id="image-width" type="number" min="24" max="1600" step="any">
+            <button id="image-width-larger" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthLarger" data-i18n-aria-label="editor.imageWidthLarger" title="Increase image width by 10 px" aria-label="Increase image width by 10 px">+10</button>
+          </div>
           <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
         </div>
         <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
@@ -949,6 +954,7 @@
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Redo</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / Paste branch & Images</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>X</kbd></td><td data-i18n="context.cut">Cut Branch</td></tr>
         <tr><td class="section-header" colspan="2" data-i18n="shortcuts.navigation">Navigation & Touch</td></tr>
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Navigate nodes</td></tr>
         <tr><td><kbd>Pinch</kbd> (2-Finger)</td><td>Pinch to Zoom (Touch)</td></tr>
@@ -968,6 +974,12 @@
         <button class="btn btn-primary modal-close-btn" data-i18n="general.close">Close</button>
       </div>
     </div>
+  </div>
+
+  <div id="canvas-clipboard" role="group" aria-label="Branch clipboard" data-i18n-aria-label="clipboard.group">
+    <button id="btn-copy-branch" type="button" class="toolbar-btn" data-i18n="clipboard.copy" data-i18n-title="context.copy" title="Copy Branch" disabled>Copy</button>
+    <button id="btn-paste-branch" type="button" class="toolbar-btn" data-i18n="clipboard.paste" data-i18n-title="context.paste" title="Paste Branch" disabled>Paste</button>
+    <button id="btn-cut-branch" type="button" class="toolbar-btn" data-i18n="clipboard.cut" data-i18n-title="context.cut" title="Cut Branch" disabled>Cut</button>
   </div>
 
   <!-- ==================== STATUS BAR ==================== -->

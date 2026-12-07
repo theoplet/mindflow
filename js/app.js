@@ -70,6 +70,7 @@ export class App {
     this.thumbnailDirty = true;
     this.currentMapName = 'Untitled Map';
     this.clipboard = null;
+    this.pendingBranchCut = null;
     this.isEditing = false;
     this.lastLayoutData = null;
     this.lastBounds = null;
@@ -169,6 +170,7 @@ export class App {
       this.renderer.updateSelection(oldSelectedId, nodeId);
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
+      this.updateCanvasClipboard();
     });
 
     this.mindmap.on('structureChanged', ({ loaded } = {}) => {
@@ -393,6 +395,7 @@ export class App {
       this.renderer.updateSelection(oldSelectedId, nodeId);
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
+      this.updateCanvasClipboard();
     });
     this.mindmap.on('structureChanged', ({ loaded } = {}) => {
       this.thumbnailDirty = true;
@@ -503,6 +506,7 @@ export class App {
       this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections, this.selectedLineChildId);
     }
 
+    this.updateCanvasClipboard();
     this.lastBounds = bounds;
     this.lastLayoutData = layoutArray;
 
@@ -961,7 +965,9 @@ export class App {
           this.isEditing = false;
           this.keyboard.setEditing(false);
         } else {
+          this.clearPendingBranchCut();
           this.mindmap.selectNode(null);
+          this.updateCanvasClipboard();
           this.hideContextMenu();
           this.hidePropertiesPanel();
           this.closeAllModals();
@@ -984,23 +990,82 @@ export class App {
       zoomOut: () => this.canvas.zoomOut(),
       fitToView: () => this.canvas.fitToView(this.lastBounds),
       selectAll: () => { /* No-op for now */ },
-      copyNode: () => {
-        const selected = this.mindmap.getSelectedNode();
-        if (selected) {
-          this.clipboard = this.mindmap.copySubtree(selected.id);
-          showToast(this.i18n.t('toast.copied'), 'success', 2000);
-        }
-      },
-      pasteNode: () => {
-        const selected = this.mindmap.getSelectedNode();
-        if (selected && this.clipboard) {
-          this.mindmap.pasteSubtree(selected.id, this.clipboard);
-          showToast(this.i18n.t('toast.pasted'), 'success', 2000);
-        }
-      },
+      copyNode: () => this.copySelectedBranch(),
+      cutNode: () => this.cutSelectedBranch(),
+      pasteNode: () => this.pasteBranch(),
       showShortcuts: () => this.showModal('shortcuts-modal'),
       setSpacePressed: (pressed) => this.canvas.setSpacePressed(pressed),
     });
+  }
+
+  clearPendingBranchCut() {
+    if (!this.pendingBranchCut) return;
+    this.renderer.nodeElements.get(this.pendingBranchCut.nodeId)?.classList.remove('cut-pending');
+    this.pendingBranchCut = null;
+  }
+
+  canPasteBranch(target) {
+    if (!target) return false;
+    const cut = this.pendingBranchCut;
+    if (!cut) return Boolean(this.clipboard);
+    const source = this.mindmap.findNode(cut.nodeId);
+    if (cut.mapId !== this.currentMapId || !source) return false;
+
+    const pending = [source];
+    while (pending.length) {
+      const node = pending.pop();
+      if (node.id === target.id) return false;
+      for (const child of node.children) pending.push(child);
+    }
+    return true;
+  }
+
+  updateCanvasClipboard() {
+    const cut = this.pendingBranchCut;
+    if (cut && (cut.mapId !== this.currentMapId || !this.mindmap.findNode(cut.nodeId))) this.clearPendingBranchCut();
+    if (this.pendingBranchCut) {
+      this.renderer.nodeElements.get(this.pendingBranchCut.nodeId)?.classList.add('cut-pending');
+    }
+    const selected = this.mindmap.getSelectedNode();
+    $('#btn-copy-branch').disabled = !selected;
+    $('#btn-cut-branch').disabled = !selected || this.mindmap.isRoot(selected.id);
+    $('#btn-paste-branch').disabled = !this.canPasteBranch(selected);
+  }
+
+  copySelectedBranch() {
+    const selected = this.mindmap.getSelectedNode();
+    if (!selected) return;
+    this.clearPendingBranchCut();
+    this.clipboard = this.mindmap.copySubtree(selected.id);
+    this.updateCanvasClipboard();
+    showToast(this.i18n.t('toast.copied'), 'success', 2000);
+  }
+
+  cutSelectedBranch() {
+    const selected = this.mindmap.getSelectedNode();
+    if (!selected) return;
+    if (this.mindmap.isRoot(selected.id)) {
+      showToast(this.i18n.t('toast.cannotCutRoot'), 'info', 2000);
+      return;
+    }
+    this.clearPendingBranchCut();
+    this.clipboard = null;
+    this.pendingBranchCut = { mapId: this.currentMapId, nodeId: selected.id };
+    this.updateCanvasClipboard();
+    showToast(this.i18n.t('toast.cutBranch'), 'info', 3000);
+  }
+
+  pasteBranch() {
+    const selected = this.mindmap.getSelectedNode();
+    if (!this.canPasteBranch(selected)) return;
+    if (this.pendingBranchCut) {
+      if (!this.mindmap.moveNode(this.pendingBranchCut.nodeId, selected.id)) return;
+      this.clearPendingBranchCut();
+      this.updateCanvasClipboard();
+    } else {
+      if (!this.mindmap.pasteSubtree(selected.id, this.clipboard)) return;
+    }
+    showToast(this.i18n.t('toast.pasted'), 'success', 2000);
   }
 
   navigateNode(direction) {
@@ -1200,6 +1265,9 @@ export class App {
     // Zoom controls
     $('#btn-zoom-in').addEventListener('click', () => this.canvas.zoomIn());
     $('#btn-zoom-out').addEventListener('click', () => this.canvas.zoomOut());
+    $('#btn-copy-branch').addEventListener('click', () => this.copySelectedBranch());
+    $('#btn-paste-branch').addEventListener('click', () => this.pasteBranch());
+    $('#btn-cut-branch').addEventListener('click', () => this.cutSelectedBranch());
 
     // Theme
     const palette = $('#canvas-palette');
@@ -2092,14 +2160,13 @@ export class App {
             this.showPropertiesPanel();
             break;
           case 'copy':
-            this.clipboard = this.mindmap.copySubtree(selected.id);
-            showToast(this.i18n.t('toast.copied'), 'success', 2000);
+            this.copySelectedBranch();
+            break;
+          case 'cut':
+            this.cutSelectedBranch();
             break;
           case 'paste':
-            if (selected && this.clipboard) {
-              this.mindmap.pasteSubtree(selected.id, this.clipboard);
-              showToast(this.i18n.t('toast.pasted'), 'success', 2000);
-            }
+            this.pasteBranch();
             break;
           case 'aiExpand':
             this.handleAIExpand(selected);
@@ -3744,6 +3811,7 @@ export class App {
 
     document.addEventListener('selectionchange', saveSelection);
     const imageWidth = $('#image-width');
+    const imageWidthStep = 10;
     const selectImageAtCaret = (image) => {
       this.selectRightEditorImage(image);
       const caret = document.createRange();
@@ -3779,14 +3847,30 @@ export class App {
       event.preventDefault();
       selectImageAtCaret(tap.image);
     }, { passive: false });
-    imageWidth.addEventListener('change', () => {
+    const setSelectedImageWidth = (value) => {
       const image = this.activeImage;
       if (!contentEl.contains(image)) return;
-      const value = imageWidth.valueAsNumber;
-      const width = Number.isFinite(value) ? Math.max(24, Math.min(1600, Math.round(value))) : editorImageWidth(image);
+      const previousWidth = editorImageWidth(image);
+      const width = Number.isFinite(value)
+        ? Math.max(Number(imageWidth.min), Math.min(Number(imageWidth.max), Math.round(value)))
+        : previousWidth;
       imageWidth.value = width;
-      image.style.width = `${width}px`;
-      this.saveRightEditorLocalState();
+      if (image.style.width !== `${width}px`) {
+        image.style.width = `${width}px`;
+        this.saveRightEditorLocalState();
+      }
+    };
+    const stepSelectedImageWidth = (step) => {
+      if (contentEl.contains(this.activeImage)) setSelectedImageWidth(editorImageWidth(this.activeImage) + step);
+    };
+    imageWidth.addEventListener('change', () => setSelectedImageWidth(imageWidth.valueAsNumber));
+    $('#image-width-smaller').addEventListener('click', () => stepSelectedImageWidth(-imageWidthStep));
+    $('#image-width-larger').addEventListener('click', () => stepSelectedImageWidth(imageWidthStep));
+    imageWidth.addEventListener('keydown', event => {
+      if (!contentEl.contains(this.activeImage) || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      event.preventDefault();
+      const width = Number.isFinite(imageWidth.valueAsNumber) ? imageWidth.valueAsNumber : editorImageWidth(this.activeImage);
+      setSelectedImageWidth(width + (event.key === 'ArrowUp' ? imageWidthStep : -imageWidthStep));
     });
 
     const copySelectedImage = async () => {
