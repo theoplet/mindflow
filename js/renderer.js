@@ -229,7 +229,7 @@ export class Renderer {
       element.style.height = 'auto';
     }
 
-    this.updateNodeColor(element, node.color);
+    this.updateNodeAppearance(element, node);
 
     // Top-Left Icon Badge
     if (node.icon) {
@@ -494,7 +494,7 @@ export class Renderer {
 
   measureNode(node) {
     const element = this.nodeElements.get(node.id);
-    const isRoot = element.classList.contains('root-node');
+    const isRoot = element.matches('.root-node:not([data-basic-node-style])');
     const { width, height, minHeight, transition } = element.style;
     element.style.transition = 'none';
     element.style.minHeight = '0';
@@ -652,10 +652,11 @@ export class Renderer {
     if (wasSelected) element.classList.add('selected');
     if (wasEditing) element.classList.add('editing');
     if (hadMath) element.classList.add('has-math');
-    this.updateNodeColor(element, node.color);
+    this.updateNodeAppearance(element, node);
   }
 
-  updateNodeColor(element, color) {
+  updateNodeAppearance(element, { color, basicStyle }) {
+    element.toggleAttribute('data-basic-node-style', basicStyle === true);
     if (typeof color === 'string' && color.trim()) {
       element.dataset.nodeColor = color.trim().toLowerCase();
       element.style.setProperty('--custom-node-color', color);
@@ -1118,8 +1119,8 @@ export class Renderer {
         pathElement.removeAttribute('stroke-dasharray');
       }
 
-      const isSelected = this.selectedConnectionId === conn.id;
-      pathElement.setAttribute('class', `free-connector-path ${lineD} ${isSelected ? 'selected-connector' : ''}`);
+      const isSelected = this.allLinesSelected || this.selectedConnectionId === conn.id;
+      pathElement.setAttribute('class', `free-connector-path ${lineD}${isSelected ? ' selected-connector' : ''}`);
 
       this.renderConnectorArrows(pathElement, conn.lineArrow, lineColor, conn);
       this.renderConnectorLabel(pathId, activePaths, conn.lineText, lineColor, connectorInfo, event => {

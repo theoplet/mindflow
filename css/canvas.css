@@ -200,7 +200,7 @@
   z-index: calc(var(--z-nodes) + 15) !important;
 }
 
-.mindmap-node.root-node {
+.mindmap-node.root-node:where(:not([data-basic-node-style])) {
   --node-text-base-color: #fff;
   font-size: var(--text-xl);
   font-weight: 700;
@@ -219,6 +219,11 @@
 .mindmap-node:is([data-node-color='#000000'], [data-node-color='#000'], [data-node-color='black']) {
   --node-text-base-color: #f8fafc;
   background: #000;
+}
+
+.mindmap-node:is([data-node-color='#ffffff'], [data-node-color='#fff'], [data-node-color='white']) {
+  --node-text-base-color: #202838;
+  background: #fff;
 }
 
 .node-header {

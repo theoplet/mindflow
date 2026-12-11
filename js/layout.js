@@ -23,7 +23,7 @@ export class Layout {
 
       // 1. Measure nodes
       const measure = (node, depth = 0) => {
-        const size = this.estimateNodeSize(node, depth === 0);
+        const size = this.estimateNodeSize(node, depth === 0 && node.basicStyle !== true);
         nodeMap.set(node.id, { x: 0, y: 0, width: size.width, height: size.height, depth, node: node });
         
         getVisibleChildren(node).forEach(child => measure(child, depth + 1));

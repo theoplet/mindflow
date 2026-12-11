@@ -163,3 +163,24 @@ test('opening a saved map preserves cross-root links as node IDs are regenerated
     assert.equal(link.lineDash, 'dashed');
   }
 });
+
+test('intentionally empty node labels survive native loading and JSON imports', async () => {
+  const { Importer } = await import(new URL('import.js', source));
+  const importer = new Importer();
+  const saved = { roots: [{ id: 'a', text: '', title: 'Fallback title', children: [
+    { id: 'b', text: '', children: [] }, { id: 'c', children: [] }, { id: 'd', text: 123, children: [] }
+  ] }] };
+  const check = root => {
+    assert.equal(root.text, '');
+    assert.equal(root.children[0].text, '');
+    assert.ok(root.children[1].text);
+    assert.equal(root.children[2].text, 123);
+  };
+  const map = new MindMap();
+  assert.equal(map.fromJSON(saved), true);
+  check(map.toJSON().roots[0]);
+  for (const method of ['importJSON', 'importJSONAsync']) {
+    const { tree } = await importer[method](JSON.stringify({ tree: saved }));
+    check(tree.roots[0]);
+  }
+});

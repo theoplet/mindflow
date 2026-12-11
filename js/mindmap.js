@@ -211,6 +211,7 @@ export class MindMap {
     delete node.relativeY;
     if (node.x !== undefined) node.customX = node.x;
     if (node.y !== undefined) node.customY = node.y;
+    node.basicStyle = true;
 
     this.roots.push(node);
     this._rebuildNodeMap();
@@ -634,7 +635,7 @@ export class MindMap {
       const normalizeNode = (node) => {
         if (!node || typeof node !== 'object') return null;
         const { drawing, ...fields } = node;
-        const text = node.text || node.title || node.name || node.label || node.topic || 'Topic';
+        const text = node.text === '' ? '' : node.text || node.title || node.name || node.label || node.topic || 'Topic';
         const id = node.id || generateId();
         const rawChildren = Array.isArray(node.children) ? node.children : (Array.isArray(node.topics) ? node.topics : (Array.isArray(node.subtopics) ? node.subtopics : []));
         const children = rawChildren.map(normalizeNode).filter(Boolean);
@@ -659,7 +660,7 @@ export class MindMap {
         return this.fromJSON(data.tree, emitEvent);
       } else if (data.root) {
         return this.fromJSON(data.root, emitEvent);
-      } else if (data.id || data.text || data.title || data.name || data.children || data.topics) {
+      } else if (data.id || data.text || data.text === '' || data.title || data.name || data.children || data.topics) {
         const singleRoot = normalizeNode(data);
         this.roots = singleRoot ? [singleRoot] : [];
       } else {
@@ -718,6 +719,7 @@ export class MindMap {
 
     const drawing = normalizeNodeDrawing(node.drawing);
     if (drawing) copy.drawing = drawing;
+    if (node.basicStyle === true) copy.basicStyle = true;
 
     if (node.images) {
       copy.images = node.images;
@@ -792,6 +794,24 @@ export class MindMap {
   setGlobalLineStyle(style = {}) {
     this.globalLineStyle = { ...this.globalLineStyle, ...style };
     this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  setAllLineStyles(style) {
+    const properties = {
+      width: 'lineWidth',
+      opacity: 'lineOpacity',
+      dash: 'lineDash',
+      color: 'lineColor',
+      arrow: 'lineArrow'
+    };
+    const overrides = {};
+    for (const key of Object.keys(properties)) {
+      if (Object.hasOwn(style, key)) overrides[properties[key]] = style[key];
+    }
+    for (const line of [...this.getAllNodes(), ...this.connections]) {
+      Object.assign(line, overrides);
+    }
+    this.setGlobalLineStyle(style);
   }
 
   setAllArrowSizes(size) {

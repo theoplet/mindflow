@@ -677,8 +677,8 @@ export class App {
   }
 
   handleTextChange(nodeId, newText) {
-    if (newText.trim() === '') newText = 'Topic';
-    this.mindmap.updateNode(nodeId, { text: newText });
+    const text = newText.replaceAll('\u200B', '').trim() ? newText : '';
+    this.mindmap.updateNode(nodeId, { text });
     this.isEditing = false;
     this.keyboard.setEditing(false);
   }
@@ -902,8 +902,9 @@ export class App {
       return;
     }
 
+    const color = typeof node.color === 'string' ? node.color.trim().toLowerCase() : '';
     document.querySelectorAll('#color-picker .color-swatch').forEach(swatch => {
-      const active = swatch.dataset.color === (node.color || '');
+      const active = swatch.dataset.color.toLowerCase() === color;
       swatch.classList.toggle('active', active);
       swatch.setAttribute('aria-pressed', String(active));
     });
@@ -1784,90 +1785,28 @@ export class App {
       this.renderMap();
     });
 
-    box.querySelectorAll('.line-val-btn[data-width]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        box.querySelectorAll('.line-val-btn[data-width]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const width = parseInt(btn.dataset.width);
-        if (this.selectedConnectionId) {
-          this.mindmap.updateConnection(this.selectedConnectionId, { lineWidth: width });
-        } else if (this.selectedLineChildId) {
-          this.mindmap.updateNode(this.selectedLineChildId, { lineWidth: width });
-        } else {
-          this.mindmap.setGlobalLineStyle({ width });
-          this.mindmap.getAllNodes().forEach(n => n.lineWidth = width);
-        }
-        this.renderMap();
-      });
-    });
-
-    box.querySelectorAll('.line-val-btn[data-opacity]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        box.querySelectorAll('.line-val-btn[data-opacity]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const opacity = parseFloat(btn.dataset.opacity);
-        if (this.selectedConnectionId) {
-          this.mindmap.updateConnection(this.selectedConnectionId, { lineOpacity: opacity });
-        } else if (this.selectedLineChildId) {
-          this.mindmap.updateNode(this.selectedLineChildId, { lineOpacity: opacity });
-        } else {
-          this.mindmap.setGlobalLineStyle({ opacity });
-          this.mindmap.getAllNodes().forEach(n => n.lineOpacity = opacity);
-        }
-        this.renderMap();
-      });
-    });
-
-    box.querySelectorAll('.line-val-btn[data-dash]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        box.querySelectorAll('.line-val-btn[data-dash]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const dash = btn.dataset.dash;
-        if (this.selectedConnectionId) {
-          this.mindmap.updateConnection(this.selectedConnectionId, { lineDash: dash });
-        } else if (this.selectedLineChildId) {
-          this.mindmap.updateNode(this.selectedLineChildId, { lineDash: dash });
-        } else {
-          this.mindmap.setGlobalLineStyle({ dash });
-          this.mindmap.getAllNodes().forEach(n => n.lineDash = dash);
-        }
-        this.renderMap();
-      });
-    });
-
-    box.querySelectorAll('.line-swatch').forEach(swatch => {
-      swatch.addEventListener('click', () => {
-        box.querySelectorAll('.line-swatch').forEach(s => s.classList.remove('active'));
-        swatch.classList.add('active');
-        const color = swatch.dataset.lineColor;
-        if (this.selectedConnectionId) {
-          this.mindmap.updateConnection(this.selectedConnectionId, { lineColor: color === 'inherit' ? null : color });
-        } else if (this.selectedLineChildId) {
-          this.mindmap.updateNode(this.selectedLineChildId, { lineColor: color === 'inherit' ? null : color });
-        } else {
-          this.mindmap.setGlobalLineStyle({ color: color === 'inherit' ? null : color });
-          this.mindmap.getAllNodes().forEach(n => n.lineColor = color === 'inherit' ? null : color);
-        }
-        this.renderMap();
-      });
-    });
-
-    box.querySelectorAll('.line-arrow-val-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        box.querySelectorAll('.line-arrow-val-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const arrow = btn.dataset.arrow;
-        if (this.selectedConnectionId) {
-          this.mindmap.updateConnection(this.selectedConnectionId, { lineArrow: arrow });
-        } else if (this.selectedLineChildId) {
-          this.mindmap.updateNode(this.selectedLineChildId, { lineArrow: arrow });
-        } else {
-          this.mindmap.setGlobalLineStyle({ arrow });
-          this.mindmap.getAllNodes().forEach(n => n.lineArrow = arrow);
-        }
-        this.renderMap();
-      });
-    });
+    const bindLineStyle = (selector, setting, property, readValue) => {
+      const buttons = box.querySelectorAll(selector);
+      for (const button of buttons) {
+        button.addEventListener('click', () => {
+          for (const other of buttons) other.classList.toggle('active', other === button);
+          const value = readValue(button.dataset);
+          if (this.selectedConnectionId) {
+            this.mindmap.updateConnection(this.selectedConnectionId, { [property]: value });
+          } else if (this.selectedLineChildId) {
+            this.mindmap.updateNode(this.selectedLineChildId, { [property]: value });
+          } else if (this.allLinesSelected) {
+            this.mindmap.setAllLineStyles({ [setting]: value });
+          }
+          this.renderMap();
+        });
+      }
+    };
+    bindLineStyle('.line-val-btn[data-width]', 'width', 'lineWidth', ({ width }) => Number(width));
+    bindLineStyle('.line-val-btn[data-opacity]', 'opacity', 'lineOpacity', ({ opacity }) => Number(opacity));
+    bindLineStyle('.line-val-btn[data-dash]', 'dash', 'lineDash', ({ dash }) => dash);
+    bindLineStyle('.line-swatch', 'color', 'lineColor', ({ lineColor }) => lineColor === 'inherit' ? null : lineColor);
+    bindLineStyle('.line-arrow-val-btn', 'arrow', 'lineArrow', ({ arrow }) => arrow);
 
     const arrowInputs = box.querySelectorAll('[data-arrow-dimension]');
     const readArrowSize = () => {
@@ -3463,10 +3402,8 @@ export class App {
     const contentEl = $('#right-editor-content');
     if (!contentEl) return;
 
-    let newText = this.getRightEditorHTML(contentEl);
-    if (newText.trim() === '' || newText.trim() === '<br>') {
-      newText = 'Topic';
-    }
+    const hasText = contentEl.textContent.replaceAll('\u200B', '').trim() !== '';
+    const newText = hasText || contentEl.querySelector('img') ? this.getRightEditorHTML(contentEl) : '';
 
     const fontFamily = contentEl.style.fontFamily || undefined;
     const textAlign = contentEl.style.textAlign || 'left';

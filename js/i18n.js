@@ -66,6 +66,7 @@ export class I18n {
         // Properties panel
         'props.title': 'Properties',
         'props.color': 'Color',
+        'props.white': 'White',
         'props.icon': 'Icon',
         'props.removeIcon': 'Remove icon',
         'props.notes': 'Notes',
@@ -283,6 +284,7 @@ export class I18n {
         // Properties panel
         'props.title': 'Thuộc tính',
         'props.color': 'Màu sắc',
+        'props.white': 'Trắng',
         'props.icon': 'Biểu tượng',
         'props.removeIcon': 'Bỏ biểu tượng',
         'props.notes': 'Ghi chú',

@@ -219,7 +219,7 @@
   transform: scale(1.15);
 }
 
-#color-picker .color-swatch:not([data-color=''], [data-color='#000000']) {
+#color-picker .color-swatch:not([data-color=''], [data-color='#000000'], [data-color='#FFFFFF']) {
   background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--color-surface));
 }
 
