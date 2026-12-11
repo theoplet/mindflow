@@ -23,6 +23,11 @@ export function getVisibleChildren(node) {
   return !node || node.collapsed ? [] : (node.children || []).filter(child => !child.hidden);
 }
 
+function normalizeNodeDrawing(drawing) {
+  const strokes = normalizeDrawings(drawing);
+  return strokes.length ? strokes : undefined;
+}
+
 export class MindMap {
   constructor() {
     this.roots = [];
@@ -340,7 +345,8 @@ export class MindMap {
     if (!node) return false;
     
     let structureChanged = false;
-    for (const [key, value] of Object.entries(props)) {
+    for (const [key, input] of Object.entries(props)) {
+      const value = key === 'drawing' ? normalizeNodeDrawing(input) : input;
       if (node[key] !== value) {
         if (value === undefined) {
           delete node[key];
@@ -555,6 +561,7 @@ export class MindMap {
     const processNode = (node) => {
       if (!node) return node;
       const copy = { ...node };
+      if (copy.drawing) copy.drawing = deepClone(copy.drawing);
 
       if (Array.isArray(copy.images)) {
         copy.images = copy.images.map(img => {
@@ -626,16 +633,20 @@ export class MindMap {
 
       const normalizeNode = (node) => {
         if (!node || typeof node !== 'object') return null;
+        const { drawing, ...fields } = node;
         const text = node.text || node.title || node.name || node.label || node.topic || 'Topic';
         const id = node.id || generateId();
         const rawChildren = Array.isArray(node.children) ? node.children : (Array.isArray(node.topics) ? node.topics : (Array.isArray(node.subtopics) ? node.subtopics : []));
         const children = rawChildren.map(normalizeNode).filter(Boolean);
-        return {
-          ...node,
+        const normalized = {
+          ...fields,
           id,
           text,
           children
         };
+        const strokes = normalizeNodeDrawing(drawing);
+        if (strokes) normalized.drawing = strokes;
+        return normalized;
       };
 
       if (Array.isArray(data.roots)) {
@@ -704,6 +715,9 @@ export class MindMap {
       notes: node.notes,
       collapsed: false
     };
+
+    const drawing = normalizeNodeDrawing(node.drawing);
+    if (drawing) copy.drawing = drawing;
 
     if (node.images) {
       copy.images = node.images;

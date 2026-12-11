@@ -131,6 +131,9 @@ export class I18n {
         'drawing.width': 'Stroke width',
         'drawing.exit': 'Exit drawing mode (Esc)',
         'drawing.limit': 'Drawing limit reached. Erase a stroke to keep drawing.',
+        'drawing.inNode': 'Draw in node',
+        'drawing.editNode': 'Edit drawing',
+        'drawing.applyNode': 'Use drawing',
 
         // Editor
         'editor.saveNode': 'Save to Node',
@@ -345,6 +348,9 @@ export class I18n {
         'drawing.width': 'Độ dày nét vẽ',
         'drawing.exit': 'Thoát chế độ vẽ (Esc)',
         'drawing.limit': 'Đã đạt giới hạn nét vẽ. Hãy tẩy bớt nét để vẽ tiếp.',
+        'drawing.inNode': 'Vẽ trong node',
+        'drawing.editNode': 'Sửa nét vẽ',
+        'drawing.applyNode': 'Dùng nét vẽ',
 
         // Editor
         'editor.saveNode': 'Lưu vào Node',

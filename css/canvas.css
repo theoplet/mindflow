@@ -580,6 +580,16 @@
   border-radius: 6px;
 }
 
+.node-drawing:not([hidden]) {
+  display: block;
+  align-self: flex-start;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  margin-top: 8px;
+  pointer-events: none;
+}
+
 /* Collapse toggle - prevent text selection */
 .collapse-toggle {
   user-select: none;

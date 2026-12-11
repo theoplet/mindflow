@@ -37,3 +37,22 @@ test('a drawing round trip preserves strokes and accepts maps saved before drawi
   assert.equal(reopened.fromJSON(oldMap), true);
   assert.deepEqual(reopened.drawings, []);
 });
+
+test('node drawings survive map round trips and branch copies independently', () => {
+  const map = new MindMap();
+  map.createDefault();
+  const source = map.root.children[0];
+  map.setDrawings([stroke]);
+  map.updateNode(source.id, { drawing: [stroke] });
+  const copied = map.pasteSubtree(map.root.id, map.copySubtree(source.id));
+  assert.deepEqual(copied.drawing, [stroke]);
+  assert.notStrictEqual(copied.drawing[0].points[0], source.drawing[0].points[0]);
+
+  const reopened = new MindMap();
+  assert.equal(reopened.fromJSON(map.toJSON()), true);
+  assert.deepEqual(reopened.findNode(copied.id).drawing, [stroke]);
+  reopened.updateNode(source.id, { drawing: [] });
+  assert.equal(reopened.findNode(source.id).drawing, undefined);
+  assert.deepEqual(reopened.findNode(copied.id).drawing, [stroke]);
+  assert.deepEqual(reopened.drawings, [stroke]);
+});

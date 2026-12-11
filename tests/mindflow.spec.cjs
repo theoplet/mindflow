@@ -5,6 +5,19 @@ async function activate(locator, touch) {
   else await locator.click();
 }
 
+async function drawGesture(page, touch, points) {
+  if (touch) {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] });
+    for (const point of points.slice(1)) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await page.mouse.move(points[0].x, points[0].y);
+    await page.mouse.down();
+    for (const point of points.slice(1)) await page.mouse.move(point.x, point.y);
+    await page.mouse.up();
+  }
+}
+
 async function activateLine(page, line, touch) {
   const { x, y } = await line.evaluate(path => {
     const point = path.getPointAtLength(path.getTotalLength() / 2);
@@ -586,18 +599,6 @@ test('status bar clipboard copies and moves branches using the selected destinat
 
 test('freehand drawing, erasing and undo are saved with the map', async ({ page, hasTouch, browserName }) => {
   const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
-  const gesture = async (points) => {
-    if (touch) {
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] });
-      for (const point of points.slice(1)) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    } else {
-      await page.mouse.move(points[0].x, points[0].y);
-      await page.mouse.down();
-      for (const point of points.slice(1)) await page.mouse.move(point.x, point.y);
-      await page.mouse.up();
-    }
-  };
   const drawing = page.locator('#btn-drawing');
   const tools = page.locator('#drawing-tools');
   await activate(drawing, hasTouch);
@@ -606,7 +607,7 @@ test('freehand drawing, erasing and undo are saved with the map', async ({ page,
   const viewport = page.viewportSize();
   const x = Math.round(viewport.width * 0.36);
   const y = Math.round(viewport.height * 0.57);
-  await gesture([{ x, y }, { x: x + 25, y: y - 12 }, { x: x + 65, y }]);
+  await drawGesture(page, touch, [{ x, y }, { x: x + 25, y: y - 12 }, { x: x + 65, y }]);
   await expect(strokes).toHaveCount(1);
   await expect(strokes.first()).toHaveAttribute('d', / Q /);
 
@@ -615,7 +616,7 @@ test('freehand drawing, erasing and undo are saved with the map', async ({ page,
   await expect(highlighter).toHaveAttribute('aria-pressed', 'true');
   await tools.locator('#drawing-color').fill('#da760e');
   await tools.locator('#drawing-width').selectOption('14');
-  await gesture([{ x, y: y + 52 }, { x: x + 65, y: y + 52 }]);
+  await drawGesture(page, touch, [{ x, y: y + 52 }, { x: x + 65, y: y + 52 }]);
   await expect(strokes).toHaveCount(2);
   await expect(strokes.last()).toHaveAttribute('stroke', '#da760e');
   await expect(strokes.last()).toHaveAttribute('stroke-width', '14');
@@ -624,7 +625,7 @@ test('freehand drawing, erasing and undo are saved with the map', async ({ page,
   const eraser = tools.locator('[data-drawing-tool="eraser"]');
   await activate(eraser, hasTouch);
   await expect(eraser).toHaveAttribute('aria-pressed', 'true');
-  await gesture([{ x: x + 22, y: y - 35 }, { x: x + 22, y: y + 12 }]);
+  await drawGesture(page, touch, [{ x: x + 22, y: y - 35 }, { x: x + 22, y: y + 12 }]);
   await expect(strokes).toHaveCount(1);
   await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
   await activate(page.locator('#btn-undo'), hasTouch);
@@ -639,4 +640,59 @@ test('freehand drawing, erasing and undo are saved with the map', async ({ page,
   await expect(strokes).toHaveCount(1);
   await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
   await openRootEditor(page, hasTouch);
+});
+
+test('a node drawing stays editable and follows node editor save and cancel', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const modal = page.locator('#node-drawing-modal');
+  const strokes = modal.locator('[data-drawing-id]');
+  const preview = page.locator('#right-node-drawing-preview');
+  const committed = page.locator('.root-node .node-drawing path');
+  const openPad = async () => {
+    if (hasTouch) await revealEditorFormatting(page);
+    await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+    await expect(modal.getByRole('dialog')).toBeVisible();
+    await modal.getByRole('dialog').evaluate(dialog => Promise.allSettled(dialog.getAnimations().map(animation => animation.finished)));
+  };
+  const drawOnPad = async fraction => {
+    const rect = await modal.locator('#node-drawing-surface').boundingBox();
+    const start = rect.x + rect.width * 0.2;
+    const end = rect.x + rect.width * 0.7;
+    const y = rect.y + rect.height * fraction;
+    await drawGesture(page, touch, [{ x: start, y }, { x: end, y: y + 8 }]);
+  };
+
+  await openRootEditor(page, hasTouch);
+  await openPad();
+  await drawOnPad(0.3);
+  await expect(strokes).toHaveCount(1);
+  await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
+  await expect(modal).toBeHidden();
+  await expect(preview.locator('path')).toHaveCount(1);
+  await expect(committed).toHaveCount(0);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(committed).toHaveCount(1);
+  await expect(page.locator('#svg-drawings path')).toHaveCount(0);
+  await expect(page.locator('.mindmap-node:not(.root-node) .node-drawing')).toHaveCount(0);
+
+  await openRootEditor(page, hasTouch);
+  await openPad();
+  await expect(strokes).toHaveCount(1);
+  await drawOnPad(0.65);
+  await expect(strokes).toHaveCount(2);
+  await activate(modal.locator('#btn-cancel-node-drawing'), hasTouch);
+  await expect(preview.locator('path')).toHaveCount(1);
+  await openPad();
+  await drawOnPad(0.65);
+  await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
+  await expect(preview.locator('path')).toHaveCount(2);
+  await activate(page.locator('#btn-cancel-right-editor'), hasTouch);
+  await expect(committed).toHaveCount(1);
+
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(committed).toHaveCount(1);
+  await openRootEditor(page, hasTouch);
+  await openPad();
+  await expect(strokes).toHaveCount(1);
 });

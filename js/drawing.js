@@ -1,32 +1,19 @@
-import { $, generateId } from './utils.js';
-import { MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, drawingIntersects, drawingOpacity, drawingPath, getDrawingBounds } from './drawing_geometry.js';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function strokeElement(stroke) {
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', drawingPath(stroke.points));
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', stroke.color);
-  path.setAttribute('stroke-width', stroke.width);
-  path.setAttribute('stroke-opacity', drawingOpacity(stroke.tool));
-  path.setAttribute('stroke-linecap', 'round');
-  path.setAttribute('stroke-linejoin', 'round');
-  return path;
-}
+import { clamp, generateId } from './utils.js';
+import { MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, drawingIntersects, drawingPath, getDrawingBounds } from './drawing_geometry.js';
+import { createDrawingPath } from './drawing_svg.js';
 
 export class Drawing {
-  constructor(canvas, { onToggle, onCommit, onLimit, onUndo, onRedo }) {
+  constructor({ canvas, layer, surface, panel, toggle, close, undo, redo, onToggle, onCommit, onLimit, onUndo, onRedo }) {
     this.canvas = canvas;
     this.onToggle = onToggle;
     this.onCommit = onCommit;
     this.onLimit = onLimit;
-    this.layer = $('#svg-drawings');
-    this.surface = $('#drawing-surface');
-    this.panel = $('#drawing-tools');
-    this.toggle = $('#btn-drawing');
-    this.color = $('#drawing-color');
-    this.width = $('#drawing-width');
+    this.layer = layer;
+    this.surface = surface;
+    this.panel = panel;
+    this.toggle = toggle;
+    this.color = panel.querySelector('input[type="color"]');
+    this.width = panel.querySelector('select');
     this.toolButtons = this.panel.querySelectorAll('[data-drawing-tool]');
     this.brushes = {
       pen: { color: '#4f7ffd', width: 4 },
@@ -40,23 +27,19 @@ export class Drawing {
     this.bounds = null;
     this.pointCount = 0;
 
-    this.toggle.addEventListener('click', event => {
+    this.toggle?.addEventListener('click', event => {
       this.setActive(!this.active);
       if (event.detail) this.toggle.blur();
     });
-    const bindToolButton = (button, action) => {
-      button.addEventListener('click', event => action(event.detail === 0));
-      this.bindTouchTap(button, () => action(false));
-    };
-    bindToolButton($('#btn-close-drawing'), keyboard => this.setActive(false, keyboard));
+    if (close) this.bindToolButton(close, keyboard => this.setActive(false, keyboard));
     for (const button of this.toolButtons) {
-      bindToolButton(button, keyboard => {
+      this.bindToolButton(button, keyboard => {
         if (this.tool !== button.dataset.drawingTool) this.selectTool(button.dataset.drawingTool);
         if (!keyboard) button.blur();
       });
     }
-    this.bindTouchTap($('#btn-undo'), onUndo);
-    this.bindTouchTap($('#btn-redo'), onRedo);
+    this.bindTouchTap(undo, onUndo);
+    this.bindTouchTap(redo, onRedo);
     this.color.addEventListener('input', () => {
       const brush = this.brushes[this.tool];
       if (brush) brush.color = this.color.value;
@@ -86,6 +69,11 @@ export class Drawing {
     }
   }
 
+  bindToolButton(button, action) {
+    button.addEventListener('click', event => action(event.detail === 0));
+    this.bindTouchTap(button, () => action(false));
+  }
+
   bindTouchTap(button, action) {
     let start = null;
     button.addEventListener('touchstart', event => {
@@ -111,11 +99,11 @@ export class Drawing {
     this.active = active;
     this.surface.hidden = !active;
     this.panel.hidden = !active;
-    this.toggle.classList.toggle('active', active);
-    this.toggle.setAttribute('aria-pressed', String(active));
+    this.toggle?.classList.toggle('active', active);
+    this.toggle?.setAttribute('aria-pressed', String(active));
     if (active) this.selectTool(this.tool === 'eraser' ? 'pen' : this.tool);
-    this.onToggle(active);
-    if (restoreFocus) this.toggle.focus({ preventScroll: true });
+    this.onToggle?.(active);
+    if (restoreFocus) this.toggle?.focus({ preventScroll: true });
   }
 
   selectTool(tool) {
@@ -143,7 +131,7 @@ export class Drawing {
     this.bounds = null;
     this.pointCount = 0;
     for (const stroke of strokes) {
-      const path = strokeElement(stroke);
+      const path = createDrawingPath(stroke);
       path.dataset.drawingId = stroke.id;
       const bounds = getDrawingBounds(stroke);
       this.paths.set(stroke.id, { path, bounds });
@@ -164,8 +152,12 @@ export class Drawing {
   }
 
   beginGesture(event) {
-    if (!this.active || (event.pointerType === 'touch' && !event.isPrimary)) return;
-    if (event.button !== 0 || this.canvas.spacePressed || this.gesture) return;
+    if (!this.active) return;
+    if (event.pointerType === 'touch' && !event.isPrimary) {
+      this.cancelGesture();
+      return;
+    }
+    if (event.button !== 0 || this.canvas?.spacePressed || this.gesture) return;
     if (event.pointerType !== 'touch') event.preventDefault();
     const remaining = MAX_DRAWING_POINTS - this.pointCount;
     if (this.tool !== 'eraser' && (this.strokes.length >= MAX_DRAWING_STROKES || remaining <= 0)) {
@@ -179,7 +171,7 @@ export class Drawing {
     } else {
       gesture.stroke = { id: generateId(), tool: this.tool, ...this.brushes[this.tool], points: [] };
       gesture.maxPoints = Math.min(MAX_STROKE_POINTS, remaining);
-      gesture.preview = strokeElement(gesture.stroke);
+      gesture.preview = createDrawingPath(gesture.stroke);
       gesture.preview.dataset.drawingPreview = '';
       this.layer.append(gesture.preview);
     }
@@ -190,20 +182,28 @@ export class Drawing {
   updateGesture(event, final = false) {
     const gesture = this.gesture;
     if (event.pointerId !== gesture?.pointerId) return;
-    const matrix = this.layer.getScreenCTM()?.inverse();
-    if (!matrix) return;
+    const transform = this.layer.getScreenCTM();
+    if (!transform) return;
+    const matrix = transform.inverse();
+    const scale = Math.hypot(transform.a, transform.b);
+    if (!scale) return;
+    const bounds = this.canvas ? null : this.layer.viewBox.baseVal;
     const coalesced = event.getCoalescedEvents?.();
     const samples = coalesced?.length ? coalesced : [event];
     for (const sample of samples) {
-      const { x, y } = new DOMPoint(sample.clientX, sample.clientY).matrixTransform(matrix);
+      let { x, y } = new DOMPoint(sample.clientX, sample.clientY).matrixTransform(matrix);
+      if (bounds) {
+        x = clamp(x, bounds.x, bounds.x + bounds.width);
+        y = clamp(y, bounds.y, bounds.y + bounds.height);
+      }
       const point = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
       const previous = gesture.lastPoint;
       if (previous) {
-        const distance = Math.hypot(x - previous[0], y - previous[1]);
-        if (distance < (final ? 0.1 : 1.4 / this.canvas.scale)) continue;
+        const distance = Math.hypot(point[0] - previous[0], point[1] - previous[1]);
+        if (distance < (final ? 0.1 : 1.4 / scale)) continue;
       }
       if (gesture.erased) {
-        this.eraseBetween(gesture, previous || point, point);
+        this.eraseBetween(gesture, previous || point, point, 10 / scale);
       } else {
         if (gesture.stroke.points.length === gesture.maxPoints) break;
         gesture.stroke.points.push(point);
@@ -218,8 +218,7 @@ export class Drawing {
     }
   }
 
-  eraseBetween(gesture, from, to) {
-    const radius = 10 / this.canvas.scale;
+  eraseBetween(gesture, from, to, radius) {
     const minX = Math.min(from[0], to[0]) - radius;
     const maxX = Math.max(from[0], to[0]) + radius;
     const minY = Math.min(from[1], to[1]) - radius;

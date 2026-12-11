@@ -10,6 +10,8 @@ import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
 import { Drawing } from './drawing.js';
+import { renderDrawingPreview } from './drawing_svg.js';
+import { NodeDrawingEditor } from './node_drawing_editor.js';
 import { Keyboard } from './keyboard.js';
 import { History } from './history.js';
 import { Storage } from './storage.js';
@@ -80,6 +82,7 @@ export class App {
     this.isLoadingMap = false;
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
+    this.rightEditorDrawing = [];
     this.rightEditorHistory = null;
     this.nodeEditorHistories = new Map();
     this.selectedConnectionId = null;
@@ -113,7 +116,15 @@ export class App {
     this.canvas.init();
 
     this.renderer = new Renderer(canvasTransform, svgConnectors, this.i18n);
-    this.drawing = new Drawing(this.canvas, {
+    this.drawing = new Drawing({
+      canvas: this.canvas,
+      layer: $('#svg-drawings'),
+      surface: $('#drawing-surface'),
+      panel: $('#drawing-tools'),
+      toggle: $('#btn-drawing'),
+      close: $('#btn-close-drawing'),
+      undo: $('#btn-undo'),
+      redo: $('#btn-redo'),
       onToggle: active => {
         if (!active) return;
         this.drawingMapId = this.currentMapId;
@@ -133,6 +144,7 @@ export class App {
       onUndo: () => this.undo(),
       onRedo: () => this.redo()
     });
+    this.nodeDrawingEditor = new NodeDrawingEditor(this.i18n);
     this.canvas.onPinchStart = () => {
       this.drawing.cancelGesture();
       const wasDragging = this.renderer.dragState.isDragging;
@@ -2063,6 +2075,7 @@ export class App {
   }
 
   closeAllModals() {
+    this.nodeDrawingEditor.close(false);
     document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
   }
 
@@ -2999,6 +3012,7 @@ export class App {
     const node = nodeId ? this.mindmap.findNode(nodeId) : this.mindmap.getSelectedNode();
     if (!node) return;
     this.drawing.setActive(false);
+    this.nodeDrawingEditor.close(false);
 
     this.imageSession = { pending: new Set() };
     this.savedRightRange = null;
@@ -3053,7 +3067,9 @@ export class App {
     }
     if (row.childNodes.length) { row.append(document.createElement('br')); content.prepend(row); }
     this.rightEditorImages = [];
+    this.rightEditorDrawing = node.drawing || [];
     this.renderRightEditorImages();
+    this.updateRightEditorDrawingPreview();
 
     // Load or initialize persistent undo/redo history for this specific node
     this.loadOrCreateRightEditorHistory(node.id);
@@ -3077,6 +3093,7 @@ export class App {
   }
 
   closeRightEditorPanel() {
+    this.nodeDrawingEditor.close(false);
     const drawer = $('#right-editor-panel');
     $('#editor-text-menu').hidden = true;
     if (drawer) {
@@ -3089,6 +3106,8 @@ export class App {
     this.selectRightEditorImage(null);
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
+    this.rightEditorDrawing = [];
+    this.updateRightEditorDrawingPreview();
     this.rightEditorHistory = null;
     window.focus();
   }
@@ -3130,6 +3149,7 @@ export class App {
     return JSON.stringify({
       html: this.getRightEditorHTML(content),
       images: this.rightEditorImages,
+      drawing: this.rightEditorDrawing,
       fontFamily: content.style.fontFamily,
       textAlign: content.style.textAlign
     });
@@ -3143,10 +3163,18 @@ export class App {
     content.style.fontFamily = snapshot.fontFamily;
     content.style.textAlign = snapshot.textAlign;
     this.rightEditorImages = snapshot.images;
+    this.rightEditorDrawing = snapshot.drawing || [];
     this.renderRightEditorImages();
+    this.updateRightEditorDrawingPreview();
     this.savedRightRange = null;
     setFontSizeOption($('#right-fmt-font-size'), parseFloat(content.style.fontSize) || 14);
     $('#right-fmt-font-family').value = snapshot.fontFamily || 'Inter';
+  }
+
+  updateRightEditorDrawingPreview() {
+    const preview = $('#right-node-drawing-preview');
+    preview.hidden = this.rightEditorDrawing.length === 0;
+    renderDrawingPreview(preview.querySelector('svg'), this.rightEditorDrawing);
   }
 
   saveRightEditorLocalState() {
@@ -3429,6 +3457,8 @@ export class App {
       if (session !== this.imageSession) return;
     }
     if (!this.editingRightNodeId) return;
+    const node = this.mindmap.findNode(this.editingRightNodeId);
+    if (!node) return;
 
     const contentEl = $('#right-editor-content');
     if (!contentEl) return;
@@ -3448,6 +3478,8 @@ export class App {
       images: [],
       image: undefined
     };
+    const drawing = this.rightEditorDrawing.length ? this.rightEditorDrawing : undefined;
+    if (drawing !== node.drawing) updatePayload.drawing = drawing;
     if (autoFit) {
       updatePayload.customWidth = undefined;
       updatePayload.customHeight = undefined;
@@ -3727,6 +3759,25 @@ export class App {
     const imageInput = $('#right-image-input');
     const imageBtn = $('#right-fmt-image-btn');
     const mathBtn = $('#right-fmt-math-btn');
+    const drawingBtn = $('#right-fmt-drawing-btn');
+    const drawingPreview = $('#right-node-drawing-preview');
+    const editDrawing = event => {
+      const nodeId = this.editingRightNodeId;
+      if (!nodeId) return;
+      const session = this.imageSession;
+      const mapId = this.currentMapId;
+      const opener = event.currentTarget;
+      this.nodeDrawingEditor.open(this.rightEditorDrawing, opener, strokes => {
+        if (session !== this.imageSession || mapId !== this.currentMapId || nodeId !== this.editingRightNodeId) return;
+        this.saveRightEditorLocalState();
+        this.rightEditorDrawing = strokes;
+        this.updateRightEditorDrawingPreview();
+        this.saveRightEditorLocalState();
+        if (opener === drawingPreview && drawingPreview.hidden) drawingBtn.focus({ preventScroll: true });
+      });
+    };
+    drawingBtn.addEventListener('click', editDrawing);
+    drawingPreview.addEventListener('click', editDrawing);
 
     // Horizontal scroll support via mouse wheel (or Shift+Wheel)
     contentEl?.addEventListener('wheel', (e) => {

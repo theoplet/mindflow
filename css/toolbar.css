@@ -800,15 +800,22 @@
   z-index: var(--z-toolbar);
 }
 
-#drawing-tools .toolbar-separator {
+.drawing-brush-controls,
+.node-drawing-history {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.drawing-brush-controls .toolbar-separator {
   margin: 0 2px;
 }
 
-#drawing-tools .toolbar-btn {
+:is(#drawing-tools, #node-drawing-tools) .toolbar-btn {
   touch-action: manipulation;
 }
 
-#drawing-tools :is(input, select) {
+.drawing-brush-controls :is(input, select) {
   height: 36px;
   min-width: 36px;
   padding: 4px;
@@ -821,11 +828,11 @@
   font-size: var(--text-xs);
 }
 
-#drawing-color {
+.drawing-brush-controls input[type='color'] {
   width: 36px;
 }
 
-#drawing-tools :is(input, select):disabled {
+.drawing-brush-controls :is(input, select):disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -837,9 +844,92 @@
 }
 
 @media (any-pointer: coarse) {
-  #drawing-tools :is(.toolbar-btn, input, select) {
+  :is(#drawing-tools, #node-drawing-tools) :is(.toolbar-btn, input, select) {
     min-width: 44px;
     height: 44px;
+  }
+}
+
+.node-drawing-modal-content {
+  width: min(100%, 700px);
+  max-width: none;
+}
+
+#node-drawing-tools:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.node-drawing-board {
+  position: relative;
+  width: min(100%, 640px);
+  aspect-ratio: 8 / 5;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  outline: 1px solid var(--color-border);
+  background-color: var(--color-bg);
+  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+#svg-node-drawing,
+#node-drawing-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#svg-node-drawing {
+  pointer-events: none;
+}
+
+#svg-node-drawing [data-drawing-erased] {
+  visibility: hidden;
+}
+
+#node-drawing-surface {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#right-fmt-drawing-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+#right-node-drawing-preview:not([hidden]) {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 6px 10px;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+}
+
+#right-node-drawing-preview[hidden],
+.right-editor-drawer.typing:not(.show-type-tools) #right-node-drawing-preview {
+  display: none;
+}
+
+#right-node-drawing-preview svg {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (any-pointer: coarse) {
+  .node-drawing-modal-content :is(.modal-header button, .modal-footer button) {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
