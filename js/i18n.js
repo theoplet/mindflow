@@ -122,6 +122,15 @@ export class I18n {
         'clipboard.copy': 'Copy',
         'clipboard.paste': 'Paste',
         'clipboard.cut': 'Cut',
+        'drawing.toggle': 'Freehand drawing',
+        'drawing.tools': 'Drawing tools',
+        'drawing.pen': 'Pen',
+        'drawing.highlighter': 'Highlighter',
+        'drawing.eraser': 'Erase a whole stroke',
+        'drawing.color': 'Stroke color',
+        'drawing.width': 'Stroke width',
+        'drawing.exit': 'Exit drawing mode (Esc)',
+        'drawing.limit': 'Drawing limit reached. Erase a stroke to keep drawing.',
 
         // Editor
         'editor.saveNode': 'Save to Node',
@@ -327,6 +336,15 @@ export class I18n {
         'clipboard.copy': 'Sao chép',
         'clipboard.paste': 'Dán',
         'clipboard.cut': 'Cắt',
+        'drawing.toggle': 'Vẽ tay',
+        'drawing.tools': 'Công cụ vẽ',
+        'drawing.pen': 'Bút vẽ',
+        'drawing.highlighter': 'Bút tô sáng',
+        'drawing.eraser': 'Tẩy cả nét vẽ',
+        'drawing.color': 'Màu nét vẽ',
+        'drawing.width': 'Độ dày nét vẽ',
+        'drawing.exit': 'Thoát chế độ vẽ (Esc)',
+        'drawing.limit': 'Đã đạt giới hạn nét vẽ. Hãy tẩy bớt nét để vẽ tiếp.',
 
         // Editor
         'editor.saveNode': 'Lưu vào Node',

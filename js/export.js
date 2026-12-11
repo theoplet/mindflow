@@ -133,6 +133,29 @@ function cloneConnectorLayer(svg, x, y, width, height, pixelWidth = width, pixel
   return layer;
 }
 
+function cloneDrawingLayer(canvas) {
+  const source = canvas.querySelector('#svg-drawings');
+  if (!source) return null;
+
+  const layer = document.createElementNS(source.namespaceURI, 'g');
+  layer.setAttribute('class', 'mindmap-drawings-layer');
+  for (const path of source.querySelectorAll('path[d]')) {
+    if (!path.closest('[data-drawing-preview]')) layer.appendChild(path.cloneNode(false));
+  }
+  return layer.childElementCount ? layer : null;
+}
+
+async function drawSVGLayer(ctx, layer, width, height) {
+  const image = new Image();
+  const source = new XMLSerializer().serializeToString(layer);
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = () => reject(new Error('Unable to render the SVG layer'));
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
+  });
+  ctx.drawImage(image, 0, 0, width, height);
+}
+
 /**
  * Render the mindmap DOM and SVG onto an offscreen 2D HTMLCanvasElement.
  * @param {Object} options
@@ -159,6 +182,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
 
   // Auto-calculate bounds from nodes if bounds not supplied or invalid
   const nodeEls = canvasEl.querySelectorAll('.mindmap-node');
+  const drawingLayer = cloneDrawingLayer(canvasEl);
   if ((!bounds || minX >= maxX || minY >= maxY) && nodeEls.length > 0) {
     minX = Infinity;
     minY = Infinity;
@@ -215,14 +239,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
   // 2. Draw SVG Connectors
   if (svgEl && svgEl.querySelector('.connector-path, .free-connector-path')) {
     const layer = cloneConnectorLayer(svgEl, minX - padding, minY - padding, rawWidth, rawHeight, canvasWidth, canvasHeight);
-    const image = new Image();
-    const source = new XMLSerializer().serializeToString(layer);
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = () => reject(new Error('Unable to render the connector layer'));
-      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
-    });
-    ctx.drawImage(image, 0, 0, rawWidth, rawHeight);
+    await drawSVGLayer(ctx, layer, rawWidth, rawHeight);
   }
 
   // 3. Draw DOM Nodes
@@ -387,6 +404,17 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
     ctx.restore();
   }
 
+  // 4. Draw committed strokes over the nodes, as on the live canvas.
+  if (drawingLayer) {
+    const svg = document.createElementNS(drawingLayer.namespaceURI, 'svg');
+    svg.setAttribute('viewBox', `${minX - padding} ${minY - padding} ${rawWidth} ${rawHeight}`);
+    svg.setAttribute('width', canvasWidth);
+    svg.setAttribute('height', canvasHeight);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.appendChild(drawingLayer);
+    await drawSVGLayer(ctx, svg, rawWidth, rawHeight);
+  }
+
   ctx.restore();
   return offscreen;
 }
@@ -535,6 +563,8 @@ export class Exporter {
       });
 
       clonedSvg.appendChild(nodesGroup);
+      const drawingLayer = cloneDrawingLayer(canvasElement);
+      if (drawingLayer) clonedSvg.appendChild(drawingLayer);
 
       const serializer = new XMLSerializer();
       const svgStr = serializer.serializeToString(clonedSvg);

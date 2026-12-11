@@ -19,7 +19,7 @@ export class Keyboard {
 
   handleKeyDown(e) {
     if (!this.enabled) return;
-    if (e.target.closest('#canvas-clipboard') && ['Tab', 'Enter', ' '].includes(e.key)) return;
+    if (e.target.closest('#canvas-clipboard, #drawing-tools, #btn-drawing') && ['Tab', 'Enter', ' '].includes(e.key)) return;
 
     const isFormInput = e.target && (
       (e.target.tagName === 'INPUT' && e.target.type !== 'range') ||

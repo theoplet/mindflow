@@ -583,3 +583,60 @@ test('status bar clipboard copies and moves branches using the selected destinat
   await expect(paste).toBeDisabled();
   await expect(source).not.toHaveClass(/\bcut-pending\b/);
 });
+
+test('freehand drawing, erasing and undo are saved with the map', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const gesture = async (points) => {
+    if (touch) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] });
+      for (const point of points.slice(1)) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await page.mouse.move(points[0].x, points[0].y);
+      await page.mouse.down();
+      for (const point of points.slice(1)) await page.mouse.move(point.x, point.y);
+      await page.mouse.up();
+    }
+  };
+  const drawing = page.locator('#btn-drawing');
+  const tools = page.locator('#drawing-tools');
+  await activate(drawing, hasTouch);
+  await expect(tools).toBeInViewport();
+  const strokes = page.locator('#svg-drawings [data-drawing-id]');
+  const viewport = page.viewportSize();
+  const x = Math.round(viewport.width * 0.36);
+  const y = Math.round(viewport.height * 0.57);
+  await gesture([{ x, y }, { x: x + 25, y: y - 12 }, { x: x + 65, y }]);
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveAttribute('d', / Q /);
+
+  const highlighter = tools.locator('[data-drawing-tool="highlighter"]');
+  await activate(highlighter, hasTouch);
+  await expect(highlighter).toHaveAttribute('aria-pressed', 'true');
+  await tools.locator('#drawing-color').fill('#da760e');
+  await tools.locator('#drawing-width').selectOption('14');
+  await gesture([{ x, y: y + 52 }, { x: x + 65, y: y + 52 }]);
+  await expect(strokes).toHaveCount(2);
+  await expect(strokes.last()).toHaveAttribute('stroke', '#da760e');
+  await expect(strokes.last()).toHaveAttribute('stroke-width', '14');
+  await expect(strokes.last()).toHaveAttribute('stroke-opacity', '0.32');
+
+  const eraser = tools.locator('[data-drawing-tool="eraser"]');
+  await activate(eraser, hasTouch);
+  await expect(eraser).toHaveAttribute('aria-pressed', 'true');
+  await gesture([{ x: x + 22, y: y - 35 }, { x: x + 22, y: y + 12 }]);
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
+  await activate(page.locator('#btn-undo'), hasTouch);
+  await expect(strokes).toHaveCount(2);
+  await activate(page.locator('#btn-redo'), hasTouch);
+  await expect(strokes).toHaveCount(1);
+
+  await activate(tools.locator('#btn-close-drawing'), hasTouch);
+  await expect(tools).toBeHidden();
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
+  await openRootEditor(page, hasTouch);
+});

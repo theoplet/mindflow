@@ -97,7 +97,7 @@ export class Canvas {
         if (e.touches.length >= 2) {
           consume(e);
           startPinch(e);
-        } else if (!multiTouch && !e.target.closest('.mindmap-node')) {
+        } else if (!multiTouch && !e.target.closest('.mindmap-node, #drawing-surface')) {
           this.isPanning = true;
           this.lastPanX = e.touches[0].clientX;
           this.lastPanY = e.touches[0].clientY;

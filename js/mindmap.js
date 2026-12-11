@@ -1,5 +1,6 @@
 import { clamp, generateId, deepClone } from './utils.js';
 import { normalizeBackground } from './background.js';
+import { normalizeDrawings } from './drawing_geometry.js';
 
 export const ARROW_DIMENSIONS = {
   arrowLength: { min: 6, max: 40, defaultValue: 14 },
@@ -37,6 +38,7 @@ export class MindMap {
     this.smartAutoLayout = true;
     this.connections = [];
     this.background = null;
+    this.drawings = [];
   }
 
   get root() {
@@ -127,6 +129,7 @@ export class MindMap {
 
   createDefault() {
     this.roots = [];
+    this.drawings = [];
     Object.assign(this.globalLineStyle, resolveArrowSize());
     const root = this.createNode('Central Topic', null, '🧠');
     this.roots.push(root);
@@ -426,6 +429,11 @@ export class MindMap {
     this.emit('structureChanged', { root: this.root, roots: this.roots });
   }
 
+  setDrawings(drawings) {
+    this.drawings = normalizeDrawings(drawings);
+    this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
   toggleNodeVisibility(nodeId) {
     const node = this.findNode(nodeId);
     const parent = this.getParent(nodeId);
@@ -525,12 +533,14 @@ export class MindMap {
   }
 
   toJSON(dedupeImages = true) {
-    if (!this.roots || this.roots.length === 0) return { roots: [] };
+    const drawings = deepClone(this.drawings);
+    if (!this.roots || this.roots.length === 0) return { roots: [], drawings };
     const background = this.background ? { ...this.background } : undefined;
 
     if (!dedupeImages) {
       return {
         roots: deepClone(this.roots),
+        drawings,
         background,
         connections: deepClone(this.connections || []),
         globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
@@ -573,6 +583,7 @@ export class MindMap {
     const cleanRoots = this.roots.map(processNode);
     return {
       roots: cleanRoots,
+      drawings,
       background,
       connections: deepClone(this.connections || []),
       imagePool: Object.keys(imagePool).length > 0 ? imagePool : undefined,
@@ -650,6 +661,8 @@ export class MindMap {
       if (this.roots.length === 0) {
         this.createDefault();
       }
+
+      this.drawings = normalizeDrawings(data.drawings);
 
       if (Array.isArray(data.connections)) {
         this.connections = deepClone(data.connections);
