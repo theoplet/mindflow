@@ -293,7 +293,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
 
     const x = toCanvasX(left);
     const y = toCanvasY(top);
-    const isRoot = el.classList.contains('root-node');
+    const isRoot = el.matches('.root-node:not([data-basic-node-style])');
     const customColor = el.hasAttribute('data-node-color') ? getComputedStyle(el) : null;
     const drawing = getNodeDrawing(el);
 
@@ -540,7 +540,7 @@ export class Exporter {
         const top = parseFloat(el.style.top) || 0;
         const nodeW = el.offsetWidth || 140;
         const nodeH = el.offsetHeight || 44;
-        const isRoot = el.classList.contains('root-node');
+        const isRoot = el.matches('.root-node:not([data-basic-node-style])');
         const customColor = el.hasAttribute('data-node-color') ? getComputedStyle(el) : null;
         const drawing = getNodeDrawing(el);
 

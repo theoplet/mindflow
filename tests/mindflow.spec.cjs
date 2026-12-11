@@ -19,6 +19,11 @@ async function drawGesture(page, touch, points) {
 }
 
 async function activateLine(page, line, touch) {
+  await page.waitForFunction(() => {
+    const { canvas, renderer, renderPending } = window.app;
+    return !renderPending && !renderer.connectorAnimFrame &&
+      !canvas.transform.getAnimations().some(animation => animation.playState === 'running');
+  });
   const { x, y } = await line.evaluate(path => {
     const point = path.getPointAtLength(path.getTotalLength() / 2);
     const screen = point.matrixTransform(path.getScreenCTM());
@@ -140,6 +145,69 @@ test('the line and both arrows keep the saved color when reselected', async ({ p
   }
 });
 
+test('select all includes manual connections and updates every selected line', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+  const lines = page.locator('path:is(.connector-path, .free-connector-path)');
+  await expect(lines).toHaveCount(4);
+
+  await activate(page.locator('#btn-select-all-lines'), hasTouch);
+  await expect(page.locator('path.selected-connector')).toHaveCount(4);
+  const box = page.locator('#line-context-box');
+  await activate(box.locator('[data-width="5"]'), hasTouch);
+  await activate(box.locator('[data-opacity="0.6"]'), hasTouch);
+  await activate(box.locator('[data-dash="dotted"]'), hasTouch);
+  await activate(box.locator('[data-line-color="#EF4444"]'), hasTouch);
+  await activate(box.locator('[data-arrow="both"]'), hasTouch);
+  for (const line of await lines.all()) {
+    await expect(line).toHaveCSS('stroke', 'rgb(239, 68, 68)');
+    await expect(line).toHaveCSS('stroke-width', '5px');
+    await expect(line).toHaveCSS('opacity', '0.6');
+    await expect(line).toHaveAttribute('stroke-dasharray', '2 4');
+    await expect(line).toHaveAttribute('marker-start', /url\(#.+\)/);
+    await expect(line).toHaveAttribute('marker-end', /url\(#.+\)/);
+  }
+  await activate(box.locator('#line-box-close'), hasTouch);
+  await expect(page.locator('path.selected-connector')).toHaveCount(0);
+});
+
+test('a detached basic node keeps its appearance and can be colored white', async ({ page, hasTouch }) => {
+  await page.evaluate(() => window.app.theme.setTheme('light'));
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const basic = page.locator('.mindmap-node:not(.root-node)').last();
+  const identity = await basic.getAttribute('data-node-id');
+  const node = page.locator(`.mindmap-node[data-node-id="${identity}"]`);
+  const before = await node.evaluate(el => {
+    const { backgroundColor, color } = getComputedStyle(el);
+    return { backgroundColor, color };
+  });
+  await activateLine(page, page.locator('path.connector-path').last(), hasTouch);
+  await activate(page.locator('#btn-delete-line'), hasTouch);
+  await expect(node).toHaveClass(/\broot-node\b/);
+  await expect(node).toHaveCSS('background-color', before.backgroundColor);
+  await expect(node).toHaveCSS('background-image', 'none');
+  await expect(node).toHaveCSS('color', before.color);
+
+  await page.evaluate(id => {
+    const app = window.app;
+    app.theme.setTheme('dark');
+    app.mindmap.selectNode(id);
+    app.showPropertiesPanel();
+  }, identity);
+  const white = page.locator('#color-picker [data-color="#FFFFFF"]');
+  await activate(white, hasTouch);
+  await expect(white).toHaveAttribute('aria-pressed', 'true');
+  await expect(node).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(node.locator('.node-text')).toHaveCSS('color', 'rgb(32, 40, 56)');
+  await activate(page.locator('#btn-close-props'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(node).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
+
 test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;
@@ -252,6 +320,22 @@ test('canvas palettes stay independent across themes and the node editor keeps r
   await expect(editor).toHaveCSS('border-top-left-radius', '20px');
   await expect(editor).toHaveCSS('border-bottom-right-radius', hasTouch ? '0px' : '20px');
   await expect(editor.locator('#btn-apply-right-editor')).toBeInViewport();
+});
+
+test('deleting a node label leaves it blank after saving and reopening', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.press('Control+a');
+  await field.press('Backspace');
+  await expect(field).toHaveText('');
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  const node = page.locator('.root-node .node-text');
+  await expect(node).toBeEmpty();
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(node).toBeEmpty();
+  await page.evaluate(() => window.app.openRightEditorPanel(window.app.mindmap.root.id));
+  await expect(field).toBeEmpty();
 });
 
 test('typing can be undone or redone immediately in the node editor', async ({ page, hasTouch }) => {

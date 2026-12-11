@@ -54,7 +54,7 @@ export class Importer {
       if (!node || typeof node !== 'object') return null;
 
       // Normalize text / title / label
-      let text = node.text || node.title || node.name || node.label || node.topic || 'Topic';
+      let text = node.text === '' ? '' : node.text || node.title || node.name || node.label || node.topic || 'Topic';
       if (typeof text === 'string') {
         text = this._stripKaTeXHTML(text);
       }
@@ -168,7 +168,7 @@ export class Importer {
             treeData = { roots: parsed };
           } else if (parsed.root) {
             treeData = parsed.root;
-          } else if (parsed.id || parsed.text || parsed.title || parsed.children || parsed.topics) {
+          } else if (parsed.id || parsed.text || parsed.text === '' || parsed.title || parsed.children || parsed.topics) {
             treeData = parsed;
           } else {
             throw new Error('Định dạng JSON không hợp lệ: Không tìm thấy cấu trúc các nút sơ đồ.');
@@ -220,7 +220,7 @@ export class Importer {
         treeData = { roots: parsed };
       } else if (parsed.root) {
         treeData = parsed.root;
-      } else if (parsed.id || parsed.text || parsed.title || parsed.children || parsed.topics) {
+      } else if (parsed.id || parsed.text || parsed.text === '' || parsed.title || parsed.children || parsed.topics) {
         treeData = parsed;
       } else {
         throw new Error('Invalid JSON format: missing mindmap tree structure.');
