@@ -9,6 +9,9 @@ import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
+import { Drawing } from './drawing.js';
+import { renderDrawingPreview } from './drawing_svg.js';
+import { NodeDrawingEditor } from './node_drawing_editor.js';
 import { Keyboard } from './keyboard.js';
 import { History } from './history.js';
 import { Storage } from './storage.js';
@@ -79,6 +82,7 @@ export class App {
     this.isLoadingMap = false;
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
+    this.rightEditorDrawing = [];
     this.rightEditorHistory = null;
     this.nodeEditorHistories = new Map();
     this.selectedConnectionId = null;
@@ -112,7 +116,37 @@ export class App {
     this.canvas.init();
 
     this.renderer = new Renderer(canvasTransform, svgConnectors, this.i18n);
+    this.drawing = new Drawing({
+      canvas: this.canvas,
+      layer: $('#svg-drawings'),
+      surface: $('#drawing-surface'),
+      panel: $('#drawing-tools'),
+      toggle: $('#btn-drawing'),
+      close: $('#btn-close-drawing'),
+      undo: $('#btn-undo'),
+      redo: $('#btn-redo'),
+      onToggle: active => {
+        if (!active) return;
+        this.drawingMapId = this.currentMapId;
+        this.renderer.nodeElements.get(this.connectingSourceNodeId)?.classList.remove('connecting-source');
+        this.connectingSourceNodeId = null;
+        this.connectMode = null;
+        this.stopEditing();
+        this.hideAllContextBoxes();
+        this.hidePropertiesPanel();
+      },
+      onCommit: strokes => {
+        this.mindmap.setDrawings(strokes);
+        this.drawing.render(this.mindmap.drawings);
+        if (this.lastNodeBounds) this.lastBounds = this.drawing.includeInBounds(this.lastNodeBounds);
+      },
+      onLimit: () => showToast(this.i18n.t('drawing.limit'), 'info', 3000),
+      onUndo: () => this.undo(),
+      onRedo: () => this.redo()
+    });
+    this.nodeDrawingEditor = new NodeDrawingEditor(this.i18n);
     this.canvas.onPinchStart = () => {
+      this.drawing.cancelGesture();
       const wasDragging = this.renderer.dragState.isDragging;
       this.renderer.cancelDragState();
       if (wasDragging) this.renderMap();
@@ -471,6 +505,8 @@ export class App {
   }
 
   _doRenderMap() {
+    if (this.drawing.active && this.drawingMapId !== this.currentMapId) this.drawing.setActive(false);
+    this.drawing.render(this.mindmap.drawings);
     if (this.renderer.dragState.isDragging) return;
     if (!this.mindmap || !this.mindmap.roots || this.mindmap.roots.length === 0) return;
     updateBackgroundImage(this.canvasBackgroundImage, this.mindmap.background);
@@ -507,7 +543,8 @@ export class App {
     }
 
     this.updateCanvasClipboard();
-    this.lastBounds = bounds;
+    this.lastNodeBounds = bounds;
+    this.lastBounds = this.drawing.includeInBounds(bounds);
     this.lastLayoutData = layoutArray;
 
     // Update node count
@@ -539,6 +576,7 @@ export class App {
 
   undo() {
     if (this.isUndoRedoing) return;
+    this.drawing.cancelGesture();
     if (this.saveStateTimer) clearTimeout(this.saveStateTimer);
     const prevSelectedId = this.mindmap ? this.mindmap.selectedNodeId : null;
     this.isUndoRedoing = true;
@@ -562,6 +600,7 @@ export class App {
 
   redo() {
     if (this.isUndoRedoing) return;
+    this.drawing.cancelGesture();
     if (this.saveStateTimer) clearTimeout(this.saveStateTimer);
     const prevSelectedId = this.mindmap ? this.mindmap.selectedNodeId : null;
     this.isUndoRedoing = true;
@@ -955,10 +994,15 @@ export class App {
         showToast(this.i18n.t('toast.deleted'), 'info', 2000);
       },
       editNode: () => {
+        if (this.drawing.active) return;
         const selected = this.mindmap.getSelectedNode();
         if (selected) this.startEditing(selected.id);
       },
       cancelEdit: () => {
+        if (this.drawing.active) {
+          this.drawing.setActive(false, true);
+          return;
+        }
         if (this.isEditing) {
           const selected = this.mindmap.getSelectedNode();
           if (selected) this.renderer.stopEditing(selected.id, false);
@@ -1204,6 +1248,7 @@ export class App {
 
     // Draw Free Line button
     $('#btn-draw-free-line')?.addEventListener('click', () => {
+      this.drawing.setActive(false);
       const selected = this.mindmap.getSelectedNode();
       if (!selected) {
         showToast('Vui lòng chọn 1 Node nguồn trước khi vẽ Line', 'info', 2500);
@@ -1218,6 +1263,7 @@ export class App {
 
     // Select All Lines / Line styling box
     $('#btn-select-all-lines')?.addEventListener('click', () => {
+      this.drawing.setActive(false);
       this.allLinesSelected = !this.allLinesSelected;
       // Luôn xóa mọi selection line cụ thể trước đó để tránh việc các nút
       // style chỉ áp dụng lên 1 line cũ thay vì toàn bộ.
@@ -1240,7 +1286,10 @@ export class App {
 
     // AI
     $('#btn-ai').addEventListener('click', () => this.showModal('ai-modal'));
-    $('#btn-math-editor')?.addEventListener('click', () => this.mathEditor.open());
+    $('#btn-math-editor')?.addEventListener('click', () => {
+      this.drawing.setActive(false);
+      this.mathEditor.open();
+    });
 
     // Auto-layout toggle/ Import / GDrive
     $('#btn-export').addEventListener('click', () => this.showModal('export-modal'));
@@ -2020,11 +2069,13 @@ export class App {
   }
 
   showModal(id) {
+    this.drawing.setActive(false);
     const modal = $(`#${id}`);
     if (modal) modal.classList.add('open');
   }
 
   closeAllModals() {
+    this.nodeDrawingEditor.close(false);
     document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
   }
 
@@ -2960,6 +3011,8 @@ export class App {
   openRightEditorPanel(nodeId) {
     const node = nodeId ? this.mindmap.findNode(nodeId) : this.mindmap.getSelectedNode();
     if (!node) return;
+    this.drawing.setActive(false);
+    this.nodeDrawingEditor.close(false);
 
     this.imageSession = { pending: new Set() };
     this.savedRightRange = null;
@@ -3014,7 +3067,9 @@ export class App {
     }
     if (row.childNodes.length) { row.append(document.createElement('br')); content.prepend(row); }
     this.rightEditorImages = [];
+    this.rightEditorDrawing = node.drawing || [];
     this.renderRightEditorImages();
+    this.updateRightEditorDrawingPreview();
 
     // Load or initialize persistent undo/redo history for this specific node
     this.loadOrCreateRightEditorHistory(node.id);
@@ -3038,6 +3093,7 @@ export class App {
   }
 
   closeRightEditorPanel() {
+    this.nodeDrawingEditor.close(false);
     const drawer = $('#right-editor-panel');
     $('#editor-text-menu').hidden = true;
     if (drawer) {
@@ -3050,6 +3106,8 @@ export class App {
     this.selectRightEditorImage(null);
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
+    this.rightEditorDrawing = [];
+    this.updateRightEditorDrawingPreview();
     this.rightEditorHistory = null;
     window.focus();
   }
@@ -3091,6 +3149,7 @@ export class App {
     return JSON.stringify({
       html: this.getRightEditorHTML(content),
       images: this.rightEditorImages,
+      drawing: this.rightEditorDrawing,
       fontFamily: content.style.fontFamily,
       textAlign: content.style.textAlign
     });
@@ -3104,10 +3163,18 @@ export class App {
     content.style.fontFamily = snapshot.fontFamily;
     content.style.textAlign = snapshot.textAlign;
     this.rightEditorImages = snapshot.images;
+    this.rightEditorDrawing = snapshot.drawing || [];
     this.renderRightEditorImages();
+    this.updateRightEditorDrawingPreview();
     this.savedRightRange = null;
     setFontSizeOption($('#right-fmt-font-size'), parseFloat(content.style.fontSize) || 14);
     $('#right-fmt-font-family').value = snapshot.fontFamily || 'Inter';
+  }
+
+  updateRightEditorDrawingPreview() {
+    const preview = $('#right-node-drawing-preview');
+    preview.hidden = this.rightEditorDrawing.length === 0;
+    renderDrawingPreview(preview.querySelector('svg'), this.rightEditorDrawing);
   }
 
   saveRightEditorLocalState() {
@@ -3390,6 +3457,8 @@ export class App {
       if (session !== this.imageSession) return;
     }
     if (!this.editingRightNodeId) return;
+    const node = this.mindmap.findNode(this.editingRightNodeId);
+    if (!node) return;
 
     const contentEl = $('#right-editor-content');
     if (!contentEl) return;
@@ -3409,6 +3478,8 @@ export class App {
       images: [],
       image: undefined
     };
+    const drawing = this.rightEditorDrawing.length ? this.rightEditorDrawing : undefined;
+    if (drawing !== node.drawing) updatePayload.drawing = drawing;
     if (autoFit) {
       updatePayload.customWidth = undefined;
       updatePayload.customHeight = undefined;
@@ -3688,6 +3759,25 @@ export class App {
     const imageInput = $('#right-image-input');
     const imageBtn = $('#right-fmt-image-btn');
     const mathBtn = $('#right-fmt-math-btn');
+    const drawingBtn = $('#right-fmt-drawing-btn');
+    const drawingPreview = $('#right-node-drawing-preview');
+    const editDrawing = event => {
+      const nodeId = this.editingRightNodeId;
+      if (!nodeId) return;
+      const session = this.imageSession;
+      const mapId = this.currentMapId;
+      const opener = event.currentTarget;
+      this.nodeDrawingEditor.open(this.rightEditorDrawing, opener, strokes => {
+        if (session !== this.imageSession || mapId !== this.currentMapId || nodeId !== this.editingRightNodeId) return;
+        this.saveRightEditorLocalState();
+        this.rightEditorDrawing = strokes;
+        this.updateRightEditorDrawingPreview();
+        this.saveRightEditorLocalState();
+        if (opener === drawingPreview && drawingPreview.hidden) drawingBtn.focus({ preventScroll: true });
+      });
+    };
+    drawingBtn.addEventListener('click', editDrawing);
+    drawingPreview.addEventListener('click', editDrawing);
 
     // Horizontal scroll support via mouse wheel (or Shift+Wheel)
     contentEl?.addEventListener('wheel', (e) => {

@@ -3,6 +3,7 @@ import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspac
 import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
 import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
+import { renderDrawingPreview } from './drawing_svg.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
 const NODE_CORNER_RADIUS = 12;
@@ -55,6 +56,7 @@ export class Renderer {
     this.svg = svgElement;
     this.nodeElements = new Map();
     this.renderedNodeText = new WeakMap();
+    this.renderedNodeDrawings = new WeakMap();
     this.connectorElements = new Map();
     this.arrowMarkerCache = new Map();
     
@@ -312,6 +314,7 @@ export class Renderer {
 
     header.appendChild(textSpan);
     element.appendChild(header);
+    this.renderNodeDrawing(element, node.drawing);
 
     this.updateCollapseControls(node, element, isRoot);
 
@@ -638,6 +641,7 @@ export class Renderer {
       imgContainer.remove();
     }
 
+    this.renderNodeDrawing(element, node.drawing);
     this.updateCollapseControls(node, element, isRoot);
 
     // Update colors
@@ -696,6 +700,24 @@ export class Renderer {
         onResize: width => this.onInlineImageResize?.(node.id, source, occurrence, width)
       });
     }
+  }
+
+  renderNodeDrawing(element, strokes) {
+    if (this.renderedNodeDrawings.get(element) === strokes) return;
+    let preview = element.querySelector('.node-drawing');
+    if (!strokes?.length) {
+      preview?.remove();
+      this.renderedNodeDrawings.delete(element);
+      return;
+    }
+    if (!preview) {
+      preview = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      preview.setAttribute('class', 'node-drawing');
+      preview.setAttribute('aria-hidden', 'true');
+      element.querySelector('.node-header').after(preview);
+    }
+    renderDrawingPreview(preview, strokes);
+    this.renderedNodeDrawings.set(element, strokes);
   }
 
   getNodeTextHTML(element) {

@@ -133,6 +133,70 @@ function cloneConnectorLayer(svg, x, y, width, height, pixelWidth = width, pixel
   return layer;
 }
 
+function cloneDrawingLayer(canvas) {
+  const source = canvas.querySelector('#svg-drawings');
+  if (!source) return null;
+
+  const layer = document.createElementNS(source.namespaceURI, 'g');
+  layer.setAttribute('class', 'mindmap-drawings-layer');
+  for (const path of source.querySelectorAll('path[d]')) {
+    if (!path.closest('[data-drawing-preview]')) layer.appendChild(path.cloneNode(false));
+  }
+  return layer.childElementCount ? layer : null;
+}
+
+function getNodeContentBox(node, content) {
+  const nodeRect = node.getBoundingClientRect();
+  const rect = content.getBoundingClientRect();
+  const scaleX = nodeRect.width ? node.offsetWidth / nodeRect.width : 1;
+  const scaleY = nodeRect.height ? node.offsetHeight / nodeRect.height : 1;
+  return {
+    x: (rect.left - nodeRect.left) * scaleX,
+    y: (rect.top - nodeRect.top) * scaleY,
+    width: rect.width * scaleX,
+    height: rect.height * scaleY
+  };
+}
+
+function getNodeDrawing(node) {
+  const element = node.querySelector('.node-drawing:not([hidden])');
+  if (!element) return null;
+  const box = getNodeContentBox(node, element);
+  return box.width && box.height ? { element, ...box } : null;
+}
+
+function drawNodeDrawing(ctx, drawing, nodeX, nodeY) {
+  const { element, width, height } = drawing;
+  const viewBox = element.viewBox.baseVal;
+  if (!viewBox.width || !viewBox.height) return;
+
+  const scale = Math.min(width / viewBox.width, height / viewBox.height);
+  ctx.save();
+  ctx.translate(nodeX + drawing.x + (width - viewBox.width * scale) / 2, nodeY + drawing.y + (height - viewBox.height * scale) / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-viewBox.x, -viewBox.y);
+  for (const path of element.querySelectorAll('path[d]')) {
+    ctx.strokeStyle = path.getAttribute('stroke');
+    ctx.lineWidth = Number(path.getAttribute('stroke-width'));
+    ctx.lineCap = path.getAttribute('stroke-linecap') || 'butt';
+    ctx.lineJoin = path.getAttribute('stroke-linejoin') || 'miter';
+    ctx.globalAlpha = Number(path.getAttribute('stroke-opacity') ?? 1);
+    ctx.stroke(new Path2D(path.getAttribute('d')));
+  }
+  ctx.restore();
+}
+
+async function drawSVGLayer(ctx, layer, width, height) {
+  const image = new Image();
+  const source = new XMLSerializer().serializeToString(layer);
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = () => reject(new Error('Unable to render the SVG layer'));
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
+  });
+  ctx.drawImage(image, 0, 0, width, height);
+}
+
 /**
  * Render the mindmap DOM and SVG onto an offscreen 2D HTMLCanvasElement.
  * @param {Object} options
@@ -159,6 +223,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
 
   // Auto-calculate bounds from nodes if bounds not supplied or invalid
   const nodeEls = canvasEl.querySelectorAll('.mindmap-node');
+  const drawingLayer = cloneDrawingLayer(canvasEl);
   if ((!bounds || minX >= maxX || minY >= maxY) && nodeEls.length > 0) {
     minX = Infinity;
     minY = Infinity;
@@ -215,14 +280,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
   // 2. Draw SVG Connectors
   if (svgEl && svgEl.querySelector('.connector-path, .free-connector-path')) {
     const layer = cloneConnectorLayer(svgEl, minX - padding, minY - padding, rawWidth, rawHeight, canvasWidth, canvasHeight);
-    const image = new Image();
-    const source = new XMLSerializer().serializeToString(layer);
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = () => reject(new Error('Unable to render the connector layer'));
-      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
-    });
-    ctx.drawImage(image, 0, 0, rawWidth, rawHeight);
+    await drawSVGLayer(ctx, layer, rawWidth, rawHeight);
   }
 
   // 3. Draw DOM Nodes
@@ -237,6 +295,7 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
     const y = toCanvasY(top);
     const isRoot = el.classList.contains('root-node');
     const customColor = el.hasAttribute('data-node-color') ? getComputedStyle(el) : null;
+    const drawing = getNodeDrawing(el);
 
     ctx.save();
 
@@ -367,14 +426,15 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
 
     // Fix Bug 1: Node Text Wrapping according to node width
     const textSpan = el.querySelector('.node-text');
+    const textBox = drawing && textSpan ? getNodeContentBox(el, textSpan) : null;
     ctx.fillStyle = customColor?.color || (isRoot ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#1E293B'));
     ctx.font = isRoot ? 'bold 16px Inter, sans-serif' : '14px Inter, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
 
-    const textX = x + 14;
-    const textY = y + (hasImg ? imgAreaHeight + 10 : 12);
-    const textMaxWidth = Math.max(40, width - 28);
+    const textX = x + (textBox?.x ?? 14);
+    const textY = y + (textBox?.y ?? (hasImg ? imgAreaHeight + 10 : 12));
+    const textMaxWidth = Math.max(40, textBox?.width ?? width - 28);
 
     const rawContent = textSpan ? (textSpan.innerText || textSpan.textContent || '') : '';
     const wrappedLines = wrapTextLines(ctx, rawContent, textMaxWidth);
@@ -384,7 +444,19 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
       ctx.fillText(line, textX, textY + idx * lineHeight);
     });
 
+    if (drawing) drawNodeDrawing(ctx, drawing, x, y);
     ctx.restore();
+  }
+
+  // 4. Draw committed strokes over the nodes, as on the live canvas.
+  if (drawingLayer) {
+    const svg = document.createElementNS(drawingLayer.namespaceURI, 'svg');
+    svg.setAttribute('viewBox', `${minX - padding} ${minY - padding} ${rawWidth} ${rawHeight}`);
+    svg.setAttribute('width', canvasWidth);
+    svg.setAttribute('height', canvasHeight);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.appendChild(drawingLayer);
+    await drawSVGLayer(ctx, svg, rawWidth, rawHeight);
   }
 
   ctx.restore();
@@ -470,6 +542,7 @@ export class Exporter {
         const nodeH = el.offsetHeight || 44;
         const isRoot = el.classList.contains('root-node');
         const customColor = el.hasAttribute('data-node-color') ? getComputedStyle(el) : null;
+        const drawing = getNodeDrawing(el);
 
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         g.setAttribute('class', 'mindmap-node-svg');
@@ -505,20 +578,28 @@ export class Exporter {
         const textVal = textSpan ? (textSpan.innerText || textSpan.textContent || '') : '';
         const lines = textVal.split('\n');
         const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        textEl.setAttribute('x', '16');
-        textEl.setAttribute('y', lines.length > 1 ? '18' : `${nodeH / 2 + 5}`);
+        const textBox = drawing && textSpan ? getNodeContentBox(el, textSpan) : null;
+        const fontSize = isRoot ? 16 : 14;
+        textEl.setAttribute('x', textBox?.x ?? 16);
+        textEl.setAttribute('y', textBox ? textBox.y + fontSize : lines.length > 1 ? 18 : nodeH / 2 + 5);
         textEl.setAttribute('fill', customColor?.color || (isRoot ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#1E293B')));
-        textEl.setAttribute('font-size', isRoot ? '16' : '14');
+        textEl.setAttribute('font-size', fontSize);
         textEl.setAttribute('font-weight', isRoot ? 'bold' : 'normal');
 
         lines.forEach((line, i) => {
           const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-          tspan.setAttribute('x', '16');
+          tspan.setAttribute('x', textBox?.x ?? 16);
           if (i > 0) tspan.setAttribute('dy', '18');
           tspan.textContent = line;
           textEl.appendChild(tspan);
         });
         g.appendChild(textEl);
+
+        if (drawing) {
+          const preview = drawing.element.cloneNode(true);
+          for (const attr of ['x', 'y', 'width', 'height']) preview.setAttribute(attr, drawing[attr]);
+          g.appendChild(preview);
+        }
 
         // Icon badge if present
         const iconBadge = el.querySelector('.node-icon-badge');
@@ -535,6 +616,8 @@ export class Exporter {
       });
 
       clonedSvg.appendChild(nodesGroup);
+      const drawingLayer = cloneDrawingLayer(canvasElement);
+      if (drawingLayer) clonedSvg.appendChild(drawingLayer);
 
       const serializer = new XMLSerializer();
       const svgStr = serializer.serializeToString(clonedSvg);

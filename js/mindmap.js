@@ -1,5 +1,6 @@
 import { clamp, generateId, deepClone } from './utils.js';
 import { normalizeBackground } from './background.js';
+import { normalizeDrawings } from './drawing_geometry.js';
 
 export const ARROW_DIMENSIONS = {
   arrowLength: { min: 6, max: 40, defaultValue: 14 },
@@ -22,6 +23,11 @@ export function getVisibleChildren(node) {
   return !node || node.collapsed ? [] : (node.children || []).filter(child => !child.hidden);
 }
 
+function normalizeNodeDrawing(drawing) {
+  const strokes = normalizeDrawings(drawing);
+  return strokes.length ? strokes : undefined;
+}
+
 export class MindMap {
   constructor() {
     this.roots = [];
@@ -37,6 +43,7 @@ export class MindMap {
     this.smartAutoLayout = true;
     this.connections = [];
     this.background = null;
+    this.drawings = [];
   }
 
   get root() {
@@ -127,6 +134,7 @@ export class MindMap {
 
   createDefault() {
     this.roots = [];
+    this.drawings = [];
     Object.assign(this.globalLineStyle, resolveArrowSize());
     const root = this.createNode('Central Topic', null, '🧠');
     this.roots.push(root);
@@ -337,7 +345,8 @@ export class MindMap {
     if (!node) return false;
     
     let structureChanged = false;
-    for (const [key, value] of Object.entries(props)) {
+    for (const [key, input] of Object.entries(props)) {
+      const value = key === 'drawing' ? normalizeNodeDrawing(input) : input;
       if (node[key] !== value) {
         if (value === undefined) {
           delete node[key];
@@ -423,6 +432,11 @@ export class MindMap {
     if (next?.image === current?.image && next?.blur === current?.blur && next?.opacity === current?.opacity) return;
 
     this.background = next;
+    this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  setDrawings(drawings) {
+    this.drawings = normalizeDrawings(drawings);
     this.emit('structureChanged', { root: this.root, roots: this.roots });
   }
 
@@ -525,12 +539,14 @@ export class MindMap {
   }
 
   toJSON(dedupeImages = true) {
-    if (!this.roots || this.roots.length === 0) return { roots: [] };
+    const drawings = deepClone(this.drawings);
+    if (!this.roots || this.roots.length === 0) return { roots: [], drawings };
     const background = this.background ? { ...this.background } : undefined;
 
     if (!dedupeImages) {
       return {
         roots: deepClone(this.roots),
+        drawings,
         background,
         connections: deepClone(this.connections || []),
         globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
@@ -545,6 +561,7 @@ export class MindMap {
     const processNode = (node) => {
       if (!node) return node;
       const copy = { ...node };
+      if (copy.drawing) copy.drawing = deepClone(copy.drawing);
 
       if (Array.isArray(copy.images)) {
         copy.images = copy.images.map(img => {
@@ -573,6 +590,7 @@ export class MindMap {
     const cleanRoots = this.roots.map(processNode);
     return {
       roots: cleanRoots,
+      drawings,
       background,
       connections: deepClone(this.connections || []),
       imagePool: Object.keys(imagePool).length > 0 ? imagePool : undefined,
@@ -615,16 +633,20 @@ export class MindMap {
 
       const normalizeNode = (node) => {
         if (!node || typeof node !== 'object') return null;
+        const { drawing, ...fields } = node;
         const text = node.text || node.title || node.name || node.label || node.topic || 'Topic';
         const id = node.id || generateId();
         const rawChildren = Array.isArray(node.children) ? node.children : (Array.isArray(node.topics) ? node.topics : (Array.isArray(node.subtopics) ? node.subtopics : []));
         const children = rawChildren.map(normalizeNode).filter(Boolean);
-        return {
-          ...node,
+        const normalized = {
+          ...fields,
           id,
           text,
           children
         };
+        const strokes = normalizeNodeDrawing(drawing);
+        if (strokes) normalized.drawing = strokes;
+        return normalized;
       };
 
       if (Array.isArray(data.roots)) {
@@ -650,6 +672,8 @@ export class MindMap {
       if (this.roots.length === 0) {
         this.createDefault();
       }
+
+      this.drawings = normalizeDrawings(data.drawings);
 
       if (Array.isArray(data.connections)) {
         this.connections = deepClone(data.connections);
@@ -691,6 +715,9 @@ export class MindMap {
       notes: node.notes,
       collapsed: false
     };
+
+    const drawing = normalizeNodeDrawing(node.drawing);
+    if (drawing) copy.drawing = drawing;
 
     if (node.images) {
       copy.images = node.images;
