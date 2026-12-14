@@ -292,6 +292,39 @@ test('Drive refresh replaces the file list and remembers the auto-save interval'
   await expect(interval).toHaveValue('5');
 });
 
+test('Client ID connects and saves searchable maps, including after token expiry', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    window.grants = 0;
+    window.google = { accounts: { oauth2: { initTokenClient(config) {
+      return { requestAccessToken() {
+        config.callback({ access_token: 'mock-' + ++window.grants, scope: config.scope, expires_in: 3600 });
+      } };
+    } } } };
+  });
+  const uploads = [];
+  await page.route('https://www.googleapis.com/**', async route => {
+    const req = route.request();
+    if (req.url().includes('/about?')) return route.fulfill({ json: { user: { displayName: 'Test Drive' } } });
+    if (req.url().includes('/generateIds?')) return route.fulfill({ json: { ids: ['test-file'] } });
+    const meta = JSON.parse(req.postData().split('\r\n\r\n')[1].split('\r\n--')[0]);
+    uploads.push({ method: req.method(), text: meta.contentHints?.indexableText, token: req.headers().authorization });
+    return route.fulfill({ json: { id: 'test-file' } });
+  });
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await page.locator('#gdrive-client-id').fill('mock.apps.googleusercontent.com');
+  await activate(page.locator('#btn-save-gdrive-client-id'), hasTouch);
+  await activate(page.locator('#btn-gdrive-auth'), hasTouch);
+  await expect(page.locator('#gdrive-user-name')).toContainText('Test Drive');
+  await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
+  await expect.poll(() => uploads.length).toBe(1);
+  await page.evaluate(() => { window.app.gdrive.expiresAt = Date.now() - 1000; });
+  await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
+  await expect.poll(() => uploads.length).toBe(2);
+  expect(uploads.map(entry => entry.method)).toEqual(['POST', 'PATCH']);
+  expect(uploads.map(entry => entry.token)).toEqual(['Bearer mock-1', 'Bearer mock-2']);
+  expect(uploads.every(entry => typeof entry.text === 'string' && entry.text.includes('Central Topic'))).toBe(true);
+});
+
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
   await page.evaluate(() => window.app.theme.setTheme('light'));
   const select = page.locator('#canvas-palette');
@@ -808,11 +841,17 @@ test('a node drawing stays editable and follows node editor save and cancel', as
   const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
   const modal = page.locator('#node-drawing-modal');
   const strokes = modal.locator('[data-drawing-id]');
-  const preview = page.locator('#right-node-drawing-preview');
-  const committed = page.locator('.root-node .node-drawing path');
-  const openPad = async () => {
-    if (hasTouch) await revealEditorFormatting(page);
-    await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+  const field = page.locator('#right-editor-content');
+  const preview = field.locator('img[data-mindflow-drawing]');
+  const committed = page.locator('.root-node .node-text img[data-mindflow-drawing]');
+  const openPad = async (edit = false) => {
+    if (edit) {
+      await activate(preview.first(), hasTouch);
+      await activate(page.locator('#edit-inline-drawing'), hasTouch);
+    } else {
+      if (hasTouch) await revealEditorFormatting(page);
+      await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+    }
     await expect(modal.getByRole('dialog')).toBeVisible();
     await modal.getByRole('dialog').evaluate(dialog => Promise.allSettled(dialog.getAnimations().map(animation => animation.finished)));
   };
@@ -830,7 +869,7 @@ test('a node drawing stays editable and follows node editor save and cancel', as
   await expect(strokes).toHaveCount(1);
   await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
   await expect(modal).toBeHidden();
-  await expect(preview.locator('path')).toHaveCount(1);
+  await expect(preview).toHaveCount(1);
   await expect(committed).toHaveCount(0);
   await activate(page.locator('#btn-apply-right-editor'), hasTouch);
   await expect(committed).toHaveCount(1);
@@ -838,16 +877,16 @@ test('a node drawing stays editable and follows node editor save and cancel', as
   await expect(page.locator('.mindmap-node:not(.root-node) .node-drawing')).toHaveCount(0);
 
   await openRootEditor(page, hasTouch);
-  await openPad();
+  await openPad(true);
   await expect(strokes).toHaveCount(1);
   await drawOnPad(0.65);
   await expect(strokes).toHaveCount(2);
   await activate(modal.locator('#btn-cancel-node-drawing'), hasTouch);
-  await expect(preview.locator('path')).toHaveCount(1);
-  await openPad();
+  await expect(preview).toHaveCount(1);
+  await openPad(true);
   await drawOnPad(0.65);
   await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
-  await expect(preview.locator('path')).toHaveCount(2);
+  expect(await preview.evaluate(img => JSON.parse(img.dataset.mindflowDrawing).length)).toBe(2);
   await activate(page.locator('#btn-cancel-right-editor'), hasTouch);
   await expect(committed).toHaveCount(1);
 
@@ -855,6 +894,37 @@ test('a node drawing stays editable and follows node editor save and cancel', as
   await page.reload();
   await expect(committed).toHaveCount(1);
   await openRootEditor(page, hasTouch);
-  await openPad();
+  await openPad(true);
   await expect(strokes).toHaveCount(1);
+});
+
+test('an existing node drawing can move from below the text into a sentence', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const map = window.app.mindmap;
+    map.updateNode(map.root.id, { text: 'Alpha Beta', drawing: [{
+      id: 'old', points: [[0, 0], [20, 20]], color: '#113355', tool: 'pen', width: 3
+    }] });
+  });
+  await expect(page.locator('.root-node .node-drawing')).toBeVisible();
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await activate(field.locator('img'), hasTouch);
+  await activate(page.locator('#move-editor-image'), hasTouch);
+  const point = await field.evaluate(field => {
+    const range = document.createRange();
+    range.setStart(field.firstChild, 6);
+    range.setEnd(field.firstChild, 7);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + 1, y: rect.top + rect.height / 2 };
+  });
+  if (hasTouch) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
+  await expect.poll(() => field.evaluate(el => el.querySelector('img').previousSibling?.textContent)).toBe('Alpha ');
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text img')).toHaveCount(1);
+  await expect(page.locator('.root-node .node-drawing')).toHaveCount(0);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(page.locator('.root-node .inline-image-frame')).toBeVisible();
+  expect(await page.locator('.root-node .inline-image-frame').evaluate(el => [el.previousSibling.textContent, el.nextSibling.textContent])).toEqual(['Alpha ', 'Beta']);
 });

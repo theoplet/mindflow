@@ -1,3 +1,5 @@
+import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+
 const imageMarker = 'data-mindflow-clipboard-image';
 const inlineImage = /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,/i;
 
@@ -13,6 +15,7 @@ export function editorImageClipboardHTML(image) {
   copy.src = image.src;
   copy.width = editorImageWidth(image);
   copy.alt = image.alt;
+  if (image.dataset.mindflowDrawing) copy.dataset.mindflowDrawing = image.dataset.mindflowDrawing;
   return copy.outerHTML;
 }
 
@@ -23,10 +26,11 @@ export function readEditorClipboardImage(clipboard) {
   template.innerHTML = html;
   const image = template.content.querySelector(`img[${imageMarker}]`);
   const src = image?.getAttribute('src');
-  if (!src || !inlineImage.test(src)) return null;
+  const drawing = imageDrawing(image);
+  if (!drawing.length && (!src || !inlineImage.test(src))) return null;
 
   const width = Number(image.getAttribute('width'));
-  return { src, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt };
+  return { src: drawing.length ? makeDrawingImage(drawing).src : src, drawing, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt };
 }
 
 function imagePNG(image) {

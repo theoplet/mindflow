@@ -22,7 +22,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=86.9">
   <link rel="stylesheet" href="css/canvas.css?v=86.21">
-  <link rel="stylesheet" href="css/toolbar.css?v=86.20">
+  <link rel="stylesheet" href="css/toolbar.css?v=86.22">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -672,15 +672,12 @@
             <input id="image-width" type="number" min="24" max="1600" step="any">
             <button id="image-width-larger" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthLarger" data-i18n-aria-label="editor.imageWidthLarger" title="Increase image width by 10 px" aria-label="Increase image width by 10 px">+10</button>
           </div>
+          <button id="edit-inline-drawing" type="button" class="btn btn-secondary" data-i18n="drawing.editNode" hidden>Edit drawing</button>
+          <button id="move-editor-image" type="button" class="btn btn-secondary" aria-pressed="false" data-i18n="editor.moveImage">Move</button>
           <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
         </div>
         <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
       </div>
-
-      <button id="right-node-drawing-preview" type="button" class="btn btn-secondary" hidden>
-        <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
-        <span data-i18n="drawing.editNode">Edit drawing</span>
-      </button>
 
       <!-- Attached Images Gallery (Legacy / Hidden for Inline Editing) -->
       <div class="right-images-section" style="display: none;">
@@ -894,11 +891,14 @@
             <ol>
               <li>Mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> và chọn hoặc tạo một dự án.</li>
               <li>Trong <strong>APIs &amp; Services → Library</strong>, tìm và bật <strong>Google Drive API</strong>.</li>
+              <li>Trong Google Auth Platform, cấu hình <strong>Branding</strong> và <strong>Audience</strong>. Nếu ứng dụng External đang ở chế độ Testing, thêm tài khoản sẽ dùng Drive vào <strong>Test users</strong>.</li>
               <li>Mở trang <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients</a> trong Google Auth Platform. Chọn <strong>Create client</strong> rồi chọn loại <strong>Web application</strong>.</li>
               <li>Thêm địa chỉ Mindflow đang mở vào <strong>Authorized JavaScript origins</strong>.
                 <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
               </li>
               <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong>.</li>
+              <li>Bấm <strong data-i18n="gdrive.connect">Kết nối</strong>, chọn đúng tài khoản Google và cho phép Mindflow tạo, mở và lưu tệp trên Drive. Cho phép trình duyệt mở cửa sổ đăng nhập.</li>
+              <li>Bấm <strong data-i18n="gdrive.save">Lưu lên Drive</strong>. Các lần lưu sau cập nhật cùng tệp. Khi phiên hết hạn, bấm lưu lên Drive và xác nhận lại tài khoản khi được hỏi.</li>
             </ol>
           </section>
           <section aria-labelledby="gdrive-token-guide-title">
@@ -1330,7 +1330,7 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=86.21"></script>
+  <script type="module" src="js/app.js?v=86.22"></script>
 </body>
 </html>
 

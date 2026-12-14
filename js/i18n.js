@@ -119,6 +119,8 @@ export class I18n {
         'context.aiExpand': 'AI: Expand Ideas',
         'context.autofit': 'Auto-Fit Node Size',
 
+        'editor.moveImage': 'Move',
+        'editor.moveHint': 'Tap or click the new position in the text.',
         'clipboard.group': 'Branch clipboard',
         'clipboard.copy': 'Copy',
         'clipboard.paste': 'Paste',
@@ -337,6 +339,8 @@ export class I18n {
         'context.aiExpand': 'AI: Mở rộng ý tưởng',
         'context.autofit': 'Auto-Fit Kích Thước Node',
 
+        'editor.moveImage': 'Di chuyển',
+        'editor.moveHint': 'Chạm hoặc bấm vào vị trí mới trong văn bản.',
         'clipboard.group': 'Sao chép và di chuyển nhánh',
         'clipboard.copy': 'Sao chép',
         'clipboard.paste': 'Dán',
