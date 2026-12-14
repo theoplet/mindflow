@@ -1081,7 +1081,7 @@ export class App {
     const selected = this.mindmap.getSelectedNode();
     if (!selected) return;
     this.clearPendingBranchCut();
-    this.clipboard = this.mindmap.copySubtree(selected.id);
+    this.clipboard = this.mindmap.copySubtree(selected.id, this.lastLayoutData);
     this.updateCanvasClipboard();
     showToast(this.i18n.t('toast.copied'), 'success', 2000);
   }

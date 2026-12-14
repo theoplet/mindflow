@@ -283,7 +283,17 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
     await drawSVGLayer(ctx, layer, rawWidth, rawHeight);
   }
 
-  // 3. Draw DOM Nodes
+  if (drawingLayer) {
+    const svg = document.createElementNS(drawingLayer.namespaceURI, 'svg');
+    svg.setAttribute('viewBox', `${minX - padding} ${minY - padding} ${rawWidth} ${rawHeight}`);
+    svg.setAttribute('width', canvasWidth);
+    svg.setAttribute('height', canvasHeight);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.appendChild(drawingLayer);
+    await drawSVGLayer(ctx, svg, rawWidth, rawHeight);
+  }
+
+  // 3. Draw nodes over the canvas strokes.
   for (const el of nodeEls) {
     const rect = el.getBoundingClientRect();
     const left = parseFloat(el.style.left) || 0;
@@ -448,17 +458,6 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
     ctx.restore();
   }
 
-  // 4. Draw committed strokes over the nodes, as on the live canvas.
-  if (drawingLayer) {
-    const svg = document.createElementNS(drawingLayer.namespaceURI, 'svg');
-    svg.setAttribute('viewBox', `${minX - padding} ${minY - padding} ${rawWidth} ${rawHeight}`);
-    svg.setAttribute('width', canvasWidth);
-    svg.setAttribute('height', canvasHeight);
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.appendChild(drawingLayer);
-    await drawSVGLayer(ctx, svg, rawWidth, rawHeight);
-  }
-
   ctx.restore();
   return offscreen;
 }
@@ -615,9 +614,9 @@ export class Exporter {
         nodesGroup.appendChild(g);
       });
 
-      clonedSvg.appendChild(nodesGroup);
       const drawingLayer = cloneDrawingLayer(canvasElement);
       if (drawingLayer) clonedSvg.appendChild(drawingLayer);
+      clonedSvg.appendChild(nodesGroup);
 
       const serializer = new XMLSerializer();
       const svgStr = serializer.serializeToString(clonedSvg);

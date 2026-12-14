@@ -697,7 +697,7 @@ export class MindMap {
     }
   }
 
-  _smartCloneNode(node) {
+  _smartCloneNode(node, positions, parentPosition = null) {
     if (!node) return node;
     const copy = {
       id: generateId(),
@@ -714,8 +714,27 @@ export class MindMap {
       highlightColor: node.highlightColor,
       icon: node.icon,
       notes: node.notes,
-      collapsed: false
+      collapsed: Boolean(node.collapsed)
     };
+
+    // Only descendants inherit offsets. The pasted branch root gets a new anchor at its destination.
+    const displayed = positions?.get(node.id);
+    const position = displayed ?? { x: node.customX ?? node.x, y: node.customY ?? node.y };
+    if (parentPosition) {
+      if (Number.isFinite(node.relativeX) && Number.isFinite(node.relativeY)) {
+        copy.relativeX = node.relativeX;
+        copy.relativeY = node.relativeY;
+      } else if ((displayed || !positions?.size || Number.isFinite(node.customX)) &&
+                 [position.x, position.y, parentPosition.x, parentPosition.y].every(Number.isFinite)) {
+        copy.relativeX = position.x - parentPosition.x;
+        copy.relativeY = position.y - parentPosition.y;
+      }
+      if (node.hidden) copy.hidden = true;
+    } else if (positions) {
+      copy.x = position.x;
+      copy.y = position.y;
+    }
+    if (node.side) copy.side = node.side;
 
     const drawing = normalizeNodeDrawing(node.drawing);
     if (drawing) copy.drawing = drawing;
@@ -731,7 +750,7 @@ export class MindMap {
     if (node.customHeight) copy.customHeight = node.customHeight;
 
     if (Array.isArray(node.children) && node.children.length > 0) {
-      copy.children = node.children.map(child => this._smartCloneNode(child));
+      copy.children = node.children.map(child => this._smartCloneNode(child, positions, position));
     } else {
       copy.children = [];
     }
@@ -739,10 +758,11 @@ export class MindMap {
     return copy;
   }
 
-  copySubtree(nodeId) {
+  copySubtree(nodeId, layout) {
     const node = this.findNode(nodeId);
     if (!node) return null;
-    return this._smartCloneNode(node);
+    const positions = new Map(layout?.map(item => [item.id, item]));
+    return this._smartCloneNode(node, positions);
   }
 
   _stripKaTeXHTML(text) {
