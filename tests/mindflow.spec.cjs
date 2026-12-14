@@ -307,7 +307,9 @@ test('Client ID connects and saves searchable maps, including after token expiry
     if (req.url().includes('/about?')) return route.fulfill({ json: { user: { displayName: 'Test Drive' } } });
     if (req.url().includes('/generateIds?')) return route.fulfill({ json: { ids: ['test-file'] } });
     const meta = JSON.parse(req.postData().split('\r\n\r\n')[1].split('\r\n--')[0]);
-    uploads.push({ method: req.method(), text: meta.contentHints?.indexableText, token: req.headers().authorization });
+    const tree = JSON.parse(req.postData().split('\r\n\r\n')[2].split('\r\n--')[0]).tree;
+    uploads.push({ method: req.method(), id: meta.id || new URL(req.url()).pathname.split('/').pop(),
+      title: tree.roots[0].text, text: meta.contentHints?.indexableText, token: req.headers().authorization });
     return route.fulfill({ json: { id: 'test-file' } });
   });
   await activate(page.locator('#btn-gdrive'), hasTouch);
@@ -317,10 +319,16 @@ test('Client ID connects and saves searchable maps, including after token expiry
   await expect(page.locator('#gdrive-user-name')).toContainText('Test Drive');
   await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
   await expect.poll(() => uploads.length).toBe(1);
-  await page.evaluate(() => { window.app.gdrive.expiresAt = Date.now() - 1000; });
+  await page.evaluate(() => {
+    const app = window.app;
+    app.mindmap.updateNode(app.mindmap.root.id, { text: 'Central Topic updated' });
+    app.gdrive.expiresAt = Date.now() - 1000;
+  });
   await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
   await expect.poll(() => uploads.length).toBe(2);
   expect(uploads.map(entry => entry.method)).toEqual(['POST', 'PATCH']);
+  expect(uploads.map(entry => entry.id)).toEqual(['test-file', 'test-file']);
+  expect(uploads.map(entry => entry.title)).toEqual(['Central Topic', 'Central Topic updated']);
   expect(uploads.map(entry => entry.token)).toEqual(['Bearer mock-1', 'Bearer mock-2']);
   expect(uploads.every(entry => typeof entry.text === 'string' && entry.text.includes('Central Topic'))).toBe(true);
 });
@@ -927,4 +935,46 @@ test('an existing node drawing can move from below the text into a sentence', as
   await page.reload();
   await expect(page.locator('.root-node .inline-image-frame')).toBeVisible();
   expect(await page.locator('.root-node .inline-image-frame').evaluate(el => [el.previousSibling.textContent, el.nextSibling.textContent])).toEqual(['Alpha ', 'Beta']);
+});
+
+test('the hand tool opens new drawing space on the map and inside a node', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const drawAndPan = async (tools, surface, layer) => {
+    const area = await surface.boundingBox();
+    const y = area.y + area.height * 0.52;
+    const start = { x: area.x + area.width * 0.23, y };
+    const end = { x: area.x + area.width * 0.67, y: y + 5 };
+    const strokes = layer.locator('path[data-drawing-id]');
+    await drawGesture(page, touch, [start, end]);
+    await expect(strokes).toHaveCount(1);
+    const first = await strokes.first().getAttribute('d');
+    await activate(tools.locator('[data-drawing-tool="pan"]'), hasTouch);
+    for (let i = 0; i < 3; i++) await drawGesture(page, touch, [start, end]);
+    await expect(strokes).toHaveCount(1);
+    await activate(tools.locator('[data-drawing-tool="pen"]'), hasTouch);
+    await drawGesture(page, touch, [start, end]);
+    await expect(strokes).toHaveCount(2);
+    expect(await strokes.first().getAttribute('d')).toBe(first);
+    expect(await strokes.last().evaluate(p => p.getBBox().x)).toBeLessThan(
+      await strokes.first().evaluate(p => p.getBBox().x) - area.width);
+  };
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await drawAndPan(page.locator('#drawing-tools'), page.locator('#drawing-surface'), page.locator('#svg-drawings'));
+  await activate(page.locator('#btn-close-drawing'), hasTouch);
+  await page.evaluate(() => window.app.centerView());
+  await openRootEditor(page, hasTouch);
+  if (hasTouch) await revealEditorFormatting(page);
+  await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+  const modal = page.locator('#node-drawing-modal');
+  await modal.getByRole('dialog').evaluate(dialog => Promise.allSettled(dialog.getAnimations().map(animation => animation.finished)));
+  await drawAndPan(modal, page.locator('#node-drawing-surface'), page.locator('#svg-node-drawing'));
+  await activate(modal.locator('[data-drawing-action="fit"]'), hasTouch);
+  await activate(page.locator('#btn-apply-node-drawing'), hasTouch);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(page.locator('#svg-drawings path[data-drawing-id]')).toHaveCount(2);
+  const image = page.locator('.root-node img[data-mindflow-drawing]');
+  await expect(image).toBeVisible();
+  expect(await image.evaluate(img => JSON.parse(img.dataset.mindflowDrawing).length)).toBe(2);
 });

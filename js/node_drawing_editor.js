@@ -1,6 +1,7 @@
 import { $, showToast } from './utils.js';
 import { Drawing } from './drawing.js';
 import { History } from './history.js';
+import { Canvas } from './canvas.js';
 
 export class NodeDrawingEditor {
   constructor(i18n) {
@@ -20,7 +21,12 @@ export class NodeDrawingEditor {
     });
     const undoStroke = () => this.restore(this.history.undo());
     const redoStroke = () => this.restore(this.history.redo());
+    const board = this.modal.querySelector('.node-drawing-board');
+    this.canvas = new Canvas(board, $('#svg-node-drawing'));
+    this.canvas.init();
+    this.canvas.onPinchStart = () => this.drawing.cancelGesture();
     this.drawing = new Drawing({
+      canvas: this.canvas,
       layer: $('#svg-node-drawing'),
       surface: $('#node-drawing-surface'),
       panel, undo, redo,
@@ -34,6 +40,13 @@ export class NodeDrawingEditor {
     });
     undo.addEventListener('click', undoStroke);
     redo.addEventListener('click', redoStroke);
+    for (const [action, handler] of [
+      ['zoom-out', () => this.canvas.zoomOut(0.25)],
+      ['zoom-in', () => this.canvas.zoomIn(0.25)],
+      ['fit', () => this.fitDrawing()]
+    ]) {
+      this.drawing.bindToolButton(panel.querySelector(`[data-drawing-action="${action}"]`), handler);
+    }
     for (const selector of ['#btn-close-node-drawing', '#btn-cancel-node-drawing']) {
       this.drawing.bindToolButton($(selector), () => this.close());
     }
@@ -79,7 +92,17 @@ export class NodeDrawingEditor {
     this.drawing.render(strokes);
     this.modal.classList.add('open');
     this.drawing.setActive(true);
+    this.fitDrawing();
     this.dialog.focus({ preventScroll: true });
+  }
+
+  fitDrawing() {
+    if (this.drawing.bounds) {
+      this.canvas.fitToView(this.drawing.bounds, 32, false);
+    } else {
+      this.canvas.scale = 1;
+      this.canvas.centerOnPoint(0, 0);
+    }
   }
 
   close(restoreFocus = true) {

@@ -1,7 +1,7 @@
 export const MAX_DRAWING_STROKES = 2_000;
 export const MAX_STROKE_POINTS = 16_000;
 export const MAX_DRAWING_POINTS = 100_000;
-const MAX_COORDINATE = 1_000_000;
+export const MAX_COORDINATE = 1_000_000;
 const MAX_STROKE_WIDTH = 128;
 
 export function normalizeDrawings(input) {
