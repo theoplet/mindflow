@@ -28,6 +28,17 @@ function normalizeNodeDrawing(drawing) {
   return strokes.length ? strokes : undefined;
 }
 
+function cloneBranchConnections(connections, nodeIds, externalNodes) {
+  const copies = [];
+  for (const link of connections) {
+    if (!nodeIds.has(link.fromId) && !nodeIds.has(link.toId)) continue;
+    const fromId = nodeIds.get(link.fromId) ?? externalNodes?.get(link.fromId)?.id;
+    const toId = nodeIds.get(link.toId) ?? externalNodes?.get(link.toId)?.id;
+    if (fromId && toId) copies.push({ ...link, id: generateId(), fromId, toId });
+  }
+  return copies;
+}
+
 export class MindMap {
   constructor() {
     this.roots = [];
@@ -697,7 +708,7 @@ export class MindMap {
     }
   }
 
-  _smartCloneNode(node, positions, parentPosition = null) {
+  _smartCloneNode(node, nodeIds, positions, parentPosition = null) {
     if (!node) return node;
     const copy = {
       id: generateId(),
@@ -716,6 +727,10 @@ export class MindMap {
       notes: node.notes,
       collapsed: Boolean(node.collapsed)
     };
+    nodeIds.set(node.id, copy.id);
+    for (const key of ['lineWidth', 'lineOpacity', 'lineDash', 'lineColor', 'lineArrow', 'lineText', 'arrowLength', 'arrowWidth']) {
+      if (Object.hasOwn(node, key)) copy[key] = node[key];
+    }
 
     // Only descendants inherit offsets. The pasted branch root gets a new anchor at its destination.
     const displayed = positions?.get(node.id);
@@ -750,7 +765,7 @@ export class MindMap {
     if (node.customHeight) copy.customHeight = node.customHeight;
 
     if (Array.isArray(node.children) && node.children.length > 0) {
-      copy.children = node.children.map(child => this._smartCloneNode(child, positions, position));
+      copy.children = node.children.map(child => this._smartCloneNode(child, nodeIds, positions, position));
     } else {
       copy.children = [];
     }
@@ -758,11 +773,15 @@ export class MindMap {
     return copy;
   }
 
-  copySubtree(nodeId, layout) {
+  copySubtree(nodeId, layout, mapId) {
     const node = this.findNode(nodeId);
     if (!node) return null;
     const positions = new Map(layout?.map(item => [item.id, item]));
-    return this._smartCloneNode(node, positions);
+    const nodeIds = new Map();
+    const snapshot = this._smartCloneNode(node, nodeIds, positions);
+    snapshot.sourceMapId = mapId;
+    snapshot.connections = cloneBranchConnections(this.connections, nodeIds, this.nodeMap);
+    return snapshot;
   }
 
   _stripKaTeXHTML(text) {
@@ -785,17 +804,18 @@ export class MindMap {
     return node;
   }
 
-  pasteSubtree(parentId, subtreeData) {
+  pasteSubtree(parentId, subtreeData, mapId) {
     if (!subtreeData) return null;
-    const clone = this._smartCloneNode(subtreeData);
+    const nodeIds = new Map();
+    const clone = this._smartCloneNode(subtreeData, nodeIds);
+    const externalNodes = mapId && mapId === subtreeData.sourceMapId ? this.nodeMap : null;
+    const links = cloneBranchConnections(subtreeData.connections ?? [], nodeIds, externalNodes);
 
     const parent = parentId ? this.findNode(parentId) : null;
     if (parent) {
       if (!Array.isArray(parent.children)) parent.children = [];
       parent.children.push(clone);
       if (parent.collapsed) parent.collapsed = false;
-      this._rebuildNodeMap();
-      this.emit('nodeAdded', { parentId, node: clone });
     } else {
       // Paste as new Central Topic root
       const origX = subtreeData.customX !== undefined ? subtreeData.customX : (subtreeData.x || 0);
@@ -803,11 +823,12 @@ export class MindMap {
       clone.customX = origX + 60;
       clone.customY = origY + 60;
       this.roots.push(clone);
-      this._rebuildNodeMap();
-      this.emit('nodeAdded', { parentId: null, node: clone });
     }
 
-    this.emit('structureChanged', { root: this.root, roots: this.roots });
+    this.connections = this.connections.concat(links);
+    this._rebuildNodeMap();
+    this.emit('nodeAdded', { parentId: parent?.id ?? null, node: clone });
+    this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
     return clone;
   }
 

@@ -1081,7 +1081,7 @@ export class App {
     const selected = this.mindmap.getSelectedNode();
     if (!selected) return;
     this.clearPendingBranchCut();
-    this.clipboard = this.mindmap.copySubtree(selected.id, this.lastLayoutData);
+    this.clipboard = this.mindmap.copySubtree(selected.id, this.lastLayoutData, this.currentMapId);
     this.updateCanvasClipboard();
     showToast(this.i18n.t('toast.copied'), 'success', 2000);
   }
@@ -1108,7 +1108,7 @@ export class App {
       this.clearPendingBranchCut();
       this.updateCanvasClipboard();
     } else {
-      if (!this.mindmap.pasteSubtree(selected.id, this.clipboard)) return;
+      if (!this.mindmap.pasteSubtree(selected.id, this.clipboard, this.currentMapId)) return;
     }
     showToast(this.i18n.t('toast.pasted'), 'success', 2000);
   }
