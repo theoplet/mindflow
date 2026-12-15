@@ -726,6 +726,84 @@ test('freehand drawing, erasing and undo are saved with the map', async ({ page,
   await openRootEditor(page, hasTouch);
 });
 
+test('pasting a branch on the opposite side preserves its internal layout after reload', async ({ page, hasTouch }) => {
+  const ids = await page.evaluate(() => {
+    const map = window.app.mindmap;
+    const [source, target] = map.root.children;
+    map.updateNode(target.id, { side: 'left' });
+    const above = map.addChild(source.id, 'Moved above');
+    map.setNodePosition(above.id, -40, -140, 0, 0);
+    const below = map.addChild(source.id, 'Legacy absolute position');
+    map.setNodePosition(below.id, 620, 230);
+    const leaf = map.addChild(above.id, 'Automatic position');
+    map.selectNode(source.id);
+    return { source: source.id, target: target.id, leaf: leaf.id };
+  });
+  const layoutOf = id => page.evaluate(rootId => {
+    const layout = window.app.lastLayoutData;
+    const root = layout.find(item => item.id === rootId);
+    if (!root) return [];
+    const branch = window.app.mindmap.getSubtree(rootId);
+    return branch.map(node => {
+      const position = layout.find(item => item.id === node.id);
+      return [position.x - root.x, position.y - root.y];
+    });
+  }, id);
+  await expect(page.locator(`[data-node-id="${ids.leaf}"].mindmap-node`)).toBeAttached();
+  const original = await layoutOf(ids.source);
+  expect(original[1]).toEqual([-40, -140]);
+  await activate(page.locator('#btn-copy-branch'), hasTouch);
+  await page.evaluate(id => window.app.mindmap.selectNode(id), ids.target);
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  const pasted = await page.evaluate(id => window.app.mindmap.findNode(id).children[0].id, ids.target);
+  await expect.poll(() => layoutOf(pasted)).toEqual(original);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(page.locator(`[data-node-id="${pasted}"].mindmap-node`)).toBeAttached();
+  expect(await layoutOf(pasted)).toEqual(original);
+});
+
+test('canvas ink is visible outside a node and covered inside it on canvas and export', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const app = window.app;
+    const canvas = document.querySelector('#canvas-transform');
+    const connectors = document.querySelector('#svg-connectors');
+    const node = canvas.querySelector('.root-node');
+    const left = parseFloat(node.style.left);
+    const top = parseFloat(node.style.top);
+    const y = top + node.offsetHeight / 2;
+    app.mindmap.setDrawings([{ id: 'overlap', tool: 'pen', color: '#ff0000', width: 12,
+      points: [[left - 40, y], [left + node.offsetWidth / 2, y]] }]);
+    await new Promise(requestAnimationFrame);
+    const path = canvas.querySelector('#svg-drawings path');
+    path.style.pointerEvents = 'stroke';
+    const at = x => {
+      const screen = new DOMPoint(x, y).matrixTransform(path.getScreenCTM());
+      return document.elementsFromPoint(screen.x, screen.y).filter(el => el === path || el === node)[0];
+    };
+    const live = [at(left - 20) === path, at(left + 20) === node];
+    path.style.removeProperty('pointer-events');
+
+    const { renderMapToCanvas, Exporter } = await import('/js/export.js');
+    const bounds = { minX: left - 40, minY: top, maxX: left + node.offsetWidth, maxY: top + node.offsetHeight };
+    const raster = await renderMapToCanvas({ canvasEl: canvas, svgEl: connectors, bounds });
+    const sample = x => Array.from(raster.getContext('2d').getImageData(x - bounds.minX + 80, y - top + 80, 1, 1).data);
+    const exporter = new Exporter();
+    let svgOrder;
+    exporter._downloadFile = markup => {
+      const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
+      const ink = doc.querySelector('.mindmap-drawings-layer');
+      svgOrder = Boolean(ink.compareDocumentPosition(doc.querySelector('.mindmap-nodes-layer')) & Node.DOCUMENT_POSITION_FOLLOWING);
+    };
+    await exporter.exportSVG(canvas, connectors);
+    return { live, outside: sample(left - 20), inside: sample(left + 20), svgOrder };
+  });
+  expect(result.live).toEqual([true, true]);
+  expect(result.outside).toEqual([255, 0, 0, 255]);
+  expect(result.inside).not.toEqual(result.outside);
+  expect(result.svgOrder).toBe(true);
+});
+
 test('a node drawing stays editable and follows node editor save and cancel', async ({ page, hasTouch, browserName }) => {
   const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
   const modal = page.locator('#node-drawing-modal');

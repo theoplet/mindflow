@@ -22,6 +22,44 @@ function endpoints(route) {
 const from = { id: 'a', x: 0, y: 0, width: 100, height: 40 };
 const to = { id: 'b', x: 200, y: 30, width: 60, height: 50 };
 
+test('pasted branches retain styled edges, internal links and surviving same-map links', () => {
+  const map = new MindMap();
+  map.createDefault();
+  const [branch, outside, removed] = map.root.children;
+  const child = map.addChild(branch.id, 'Child');
+  const style = { lineWidth: 8, lineOpacity: 0.3, lineDash: 'dotted', lineColor: '#ef4444',
+    lineArrow: 'both', lineText: 'Example', arrowLength: 22, arrowWidth: 12 };
+  map.updateNode(branch.id, style);
+  map.updateNode(child.id, { ...style, lineOpacity: 0 });
+  const internal = map.addConnection(child.id, branch.id, style);
+  map.addConnection(outside.id, child.id, style);
+  map.addConnection(branch.id, removed.id, style);
+  const snapshot = map.copySubtree(branch.id, [], 'source');
+  map.updateConnection(internal.id, { lineColor: '#000000' });
+  map.deleteNode(removed.id);
+
+  for (let i = 0; i < 2; i++) {
+    const pasted = map.pasteSubtree(outside.id, snapshot, 'source');
+    const [leaf] = pasted.children;
+    const links = map.getConnectionsForNode(leaf.id);
+    assert.deepEqual(links.map(link => [link.fromId, link.toId]), [[leaf.id, pasted.id], [outside.id, leaf.id]]);
+    for (const [key, value] of Object.entries(style)) {
+      assert.equal(pasted[key], value);
+      assert.equal(leaf[key], key === 'lineOpacity' ? 0 : value);
+      assert.ok(links.every(link => link[key] === value));
+    }
+    assert.equal(map.getConnectionsForNode(pasted.id).length, 1);
+  }
+  assert.equal(new Set(map.connections.map(link => link.id)).size, map.connections.length);
+  const reopened = new MindMap();
+  reopened.fromJSON(map.toJSON());
+  assert.deepEqual(reopened.connections, map.connections);
+
+  // Another map can contain identical node IDs after importing the same file.
+  const other = reopened.pasteSubtree(outside.id, snapshot, 'other');
+  assert.deepEqual(reopened.getConnectionsForNode(other.children[0].id).map(link => link.toId), [other.id]);
+});
+
 test('new free links default to dashed and forward; saved styles survive a round trip', () => {
   const map = new MindMap();
   map.createDefault();
