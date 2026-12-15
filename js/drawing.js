@@ -1,5 +1,5 @@
 import { clamp, generateId } from './utils.js';
-import { MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, drawingIntersects, drawingPath, getDrawingBounds } from './drawing_geometry.js';
+import { MAX_COORDINATE, MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, drawingIntersects, drawingPath, getDrawingBounds } from './drawing_geometry.js';
 import { createDrawingPath } from './drawing_svg.js';
 
 export class Drawing {
@@ -101,7 +101,7 @@ export class Drawing {
     this.panel.hidden = !active;
     this.toggle?.classList.toggle('active', active);
     this.toggle?.setAttribute('aria-pressed', String(active));
-    if (active) this.selectTool(this.tool === 'eraser' ? 'pen' : this.tool);
+    if (active) this.selectTool(this.brushes[this.tool] ? this.tool : 'pen');
     this.onToggle?.(active);
     if (restoreFocus) this.toggle?.focus({ preventScroll: true });
   }
@@ -109,6 +109,7 @@ export class Drawing {
   selectTool(tool) {
     this.cancelGesture();
     this.tool = tool;
+    this.surface.classList.toggle('pan-tool', tool === 'pan');
     for (const button of this.toolButtons) {
       const selected = button.dataset.drawingTool === tool;
       button.setAttribute('aria-pressed', String(selected));
@@ -158,6 +159,12 @@ export class Drawing {
       return;
     }
     if (event.button !== 0 || this.canvas?.spacePressed || this.gesture) return;
+    if (this.tool === 'pan') {
+      event.preventDefault();
+      this.surface.setPointerCapture(event.pointerId);
+      this.gesture = { pointerId: event.pointerId, pan: { x: event.clientX, y: event.clientY } };
+      return;
+    }
     if (event.pointerType !== 'touch') event.preventDefault();
     const remaining = MAX_DRAWING_POINTS - this.pointCount;
     if (this.tool !== 'eraser' && (this.strokes.length >= MAX_DRAWING_STROKES || remaining <= 0)) {
@@ -182,21 +189,26 @@ export class Drawing {
   updateGesture(event, final = false) {
     const gesture = this.gesture;
     if (event.pointerId !== gesture?.pointerId) return;
+    if (gesture.pan) {
+      this.canvas.translateX += event.clientX - gesture.pan.x;
+      this.canvas.translateY += event.clientY - gesture.pan.y;
+      gesture.pan = { x: event.clientX, y: event.clientY };
+      this.canvas.applyTransform();
+      return;
+    }
     const transform = this.layer.getScreenCTM();
     if (!transform) return;
     const matrix = transform.inverse();
     const scale = Math.hypot(transform.a, transform.b);
     if (!scale) return;
-    const bounds = this.canvas ? null : this.layer.viewBox.baseVal;
     const coalesced = event.getCoalescedEvents?.();
     const samples = coalesced?.length ? coalesced : [event];
     for (const sample of samples) {
-      let { x, y } = new DOMPoint(sample.clientX, sample.clientY).matrixTransform(matrix);
-      if (bounds) {
-        x = clamp(x, bounds.x, bounds.x + bounds.width);
-        y = clamp(y, bounds.y, bounds.y + bounds.height);
-      }
-      const point = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+      const { x, y } = new DOMPoint(sample.clientX, sample.clientY).matrixTransform(matrix);
+      const point = [
+        clamp(Math.round(x * 10) / 10, -MAX_COORDINATE, MAX_COORDINATE),
+        clamp(Math.round(y * 10) / 10, -MAX_COORDINATE, MAX_COORDINATE)
+      ];
       const previous = gesture.lastPoint;
       if (previous) {
         const distance = Math.hypot(point[0] - previous[0], point[1] - previous[1]);

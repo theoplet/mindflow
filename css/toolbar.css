@@ -785,6 +785,7 @@
 }
 
 #drawing-tools:not([hidden]) {
+  max-width: calc(100% - 12px);
   position: fixed;
   bottom: calc(var(--status-bar-height) + 12px);
   left: 50%;
@@ -801,11 +802,19 @@
 }
 
 .drawing-brush-controls,
+.node-drawing-navigation,
 .node-drawing-history {
   display: flex;
   gap: 3px;
   align-items: center;
 }
+
+#drawing-tools .drawing-brush-controls {
+  min-width: 0;
+  overflow-x: auto;
+}
+.drawing-brush-controls > button { flex-shrink: 0; }
+#node-drawing-tools .drawing-brush-controls { flex-wrap: wrap; }
 
 .drawing-brush-controls .toolbar-separator {
   margin: 0 2px;
@@ -851,7 +860,10 @@
 }
 
 .node-drawing-modal-content {
-  width: min(100%, 700px);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
   max-width: none;
 }
 
@@ -866,8 +878,11 @@
 
 .node-drawing-board {
   position: relative;
-  width: min(100%, 640px);
-  aspect-ratio: 8 / 5;
+  width: 100%;
+  flex: 1 0 100px;
+  min-height: 100px;
+  touch-action: none;
+  margin-bottom: 10px;
   margin-inline: auto;
   overflow: hidden;
   border-radius: var(--radius-md);
@@ -887,7 +902,12 @@
 
 #svg-node-drawing {
   pointer-events: none;
+  overflow: visible;
+  transform-origin: 0 0;
 }
+
+:is(#drawing-surface, #node-drawing-surface).pan-tool { cursor: grab; }
+:is(#drawing-surface, #node-drawing-surface).pan-tool:active { cursor: grabbing; }
 
 #svg-node-drawing [data-drawing-erased] {
   visibility: hidden;
@@ -908,23 +928,8 @@
   fill: none;
 }
 
-#right-node-drawing-preview:not([hidden]) {
-  align-self: flex-start;
-  max-width: 100%;
-  padding: 6px 10px;
-  flex-direction: column;
-  border: 1px solid var(--color-border);
-}
-
-#right-node-drawing-preview[hidden],
-.right-editor-drawer.typing:not(.show-type-tools) #right-node-drawing-preview {
-  display: none;
-}
-
-#right-node-drawing-preview svg {
-  max-width: 100%;
-  height: auto;
-}
+#edit-inline-drawing[hidden] { display: none; }
+#move-editor-image[aria-pressed="true"] { outline: 2px solid var(--color-primary); }
 
 @media (any-pointer: coarse) {
   .node-drawing-modal-content :is(.modal-header button, .modal-footer button) {

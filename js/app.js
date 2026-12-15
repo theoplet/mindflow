@@ -10,7 +10,7 @@ import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
 import { Drawing } from './drawing.js';
-import { renderDrawingPreview } from './drawing_svg.js';
+import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
 import { NodeDrawingEditor } from './node_drawing_editor.js';
 import { Keyboard } from './keyboard.js';
 import { History } from './history.js';
@@ -82,7 +82,6 @@ export class App {
     this.isLoadingMap = false;
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
-    this.rightEditorDrawing = [];
     this.rightEditorHistory = null;
     this.nodeEditorHistories = new Map();
     this.selectedConnectionId = null;
@@ -101,6 +100,7 @@ export class App {
     this.theme.init();
     this.i18n.init();
     this.ai.init();
+    this.gdrive.onChange(() => this.updateGDriveUI());
     this.gdrive.init();
     this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0));
     this.gdrive.onAutoSaveError = () => showToast(this.i18n.t('gdrive.autoSaveFailed'), 'error');
@@ -2268,7 +2268,7 @@ export class App {
       showToast('💾 Đã lưu thành công sơ đồ vào hệ thống!', 'success', 2500);
     }
 
-    if (syncDrive && this.gdrive.isConnected()) {
+    if (syncDrive && (this.gdrive.isConnected() || (this.gdrive.token && this.gdrive.hasClientId()))) {
       await this.handleGDriveSave();
     }
   }
@@ -2814,6 +2814,7 @@ export class App {
       }
     } catch (e) {
       if (this.currentMapId === mapId) this.thumbnailDirty = true;
+      this.updateGDriveUI();
       showToast(e.message || this.i18n.t('toast.error'), 'error');
     }
   }
@@ -2932,9 +2933,11 @@ export class App {
   // ==================== RIGHT EDITOR PANEL ====================
 
   selectRightEditorImage(image) {
+    $('#move-editor-image').setAttribute('aria-pressed', 'false');
     this.activeImage?.removeAttribute('data-editor-image-selected');
     this.activeImage = image;
     $('#image-controls').hidden = !image;
+    $('#edit-inline-drawing').hidden = !image?.dataset.mindflowDrawing;
     if (!image) return;
     image.setAttribute('data-editor-image-selected', '');
     $('#image-width').value = editorImageWidth(image);
@@ -3006,9 +3009,13 @@ export class App {
     }
     if (row.childNodes.length) { row.append(document.createElement('br')); content.prepend(row); }
     this.rightEditorImages = [];
-    this.rightEditorDrawing = node.drawing || [];
+    if (node.drawing?.length) {
+      const image = makeDrawingImage(node.drawing);
+      image.alt = this.i18n.t('drawing.inNode');
+      if (content.childNodes.length) content.append(document.createElement('br'));
+      content.append(image);
+    }
     this.renderRightEditorImages();
-    this.updateRightEditorDrawingPreview();
 
     // Load or initialize persistent undo/redo history for this specific node
     this.loadOrCreateRightEditorHistory(node.id);
@@ -3045,8 +3052,6 @@ export class App {
     this.selectRightEditorImage(null);
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
-    this.rightEditorDrawing = [];
-    this.updateRightEditorDrawingPreview();
     this.rightEditorHistory = null;
     window.focus();
   }
@@ -3088,7 +3093,6 @@ export class App {
     return JSON.stringify({
       html: this.getRightEditorHTML(content),
       images: this.rightEditorImages,
-      drawing: this.rightEditorDrawing,
       fontFamily: content.style.fontFamily,
       textAlign: content.style.textAlign
     });
@@ -3102,18 +3106,10 @@ export class App {
     content.style.fontFamily = snapshot.fontFamily;
     content.style.textAlign = snapshot.textAlign;
     this.rightEditorImages = snapshot.images;
-    this.rightEditorDrawing = snapshot.drawing || [];
     this.renderRightEditorImages();
-    this.updateRightEditorDrawingPreview();
     this.savedRightRange = null;
     setFontSizeOption($('#right-fmt-font-size'), parseFloat(content.style.fontSize) || 14);
     $('#right-fmt-font-family').value = snapshot.fontFamily || 'Inter';
-  }
-
-  updateRightEditorDrawingPreview() {
-    const preview = $('#right-node-drawing-preview');
-    preview.hidden = this.rightEditorDrawing.length === 0;
-    renderDrawingPreview(preview.querySelector('svg'), this.rightEditorDrawing);
   }
 
   saveRightEditorLocalState() {
@@ -3371,10 +3367,11 @@ export class App {
     }
     this.selectRightEditorImage(null);
     range.deleteContents();
-    for (const { src, width, alt } of images) {
+    for (const { src, width, alt, drawing } of images) {
       const img = document.createElement('img');
       img.src = src;
       if (alt) img.alt = alt;
+      if (drawing?.length) img.dataset.mindflowDrawing = JSON.stringify(drawing);
       img.className = 'inline-editor-image';
       img.style.cssText = `width:${width}px;display:inline-block;vertical-align:middle;margin:4px 0`;
       range.insertNode(img);
@@ -3415,8 +3412,7 @@ export class App {
       images: [],
       image: undefined
     };
-    const drawing = this.rightEditorDrawing.length ? this.rightEditorDrawing : undefined;
-    if (drawing !== node.drawing) updatePayload.drawing = drawing;
+    if (node.drawing) updatePayload.drawing = undefined;
     if (autoFit) {
       updatePayload.customWidth = undefined;
       updatePayload.customHeight = undefined;
@@ -3450,6 +3446,35 @@ export class App {
   setupEditorImageDrag(content) {
     const imageType = 'application/x-mindflow-inline-image';
     let draggedImage = null;
+    const moveButton = $('#move-editor-image');
+    moveButton.addEventListener('click', () => {
+      const active = moveButton.getAttribute('aria-pressed') !== 'true';
+      moveButton.setAttribute('aria-pressed', String(active));
+      if (active) showToast(this.i18n.t('editor.moveHint'), 'info', 2500);
+    });
+    const moveTo = (image, range) => {
+      this.saveRightEditorLocalState();
+      image.style.float = 'none';
+      image.style.display = 'inline-block';
+      range.insertNode(image);
+      range.setStartAfter(image);
+      range.collapse(true);
+      content.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      this.savedRightRange = range.cloneRange();
+      this.selectRightEditorImage(image);
+      this.saveRightEditorLocalState();
+    };
+    content.addEventListener('click', event => {
+      if (moveButton.getAttribute('aria-pressed') !== 'true' || !content.contains(this.activeImage)) return;
+      const range = editorCaretAtPoint(content, event.clientX, event.clientY);
+      if (!range || event.target === this.activeImage) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      moveTo(this.activeImage, range);
+    }, true);
 
     content.addEventListener('dragstart', event => {
       if (event.target.tagName !== 'IMG' || !event.dataTransfer) return;
@@ -3490,17 +3515,7 @@ export class App {
       }
       const image = draggedImage;
       draggedImage = null;
-      image.style.float = 'none';
-      image.style.display = 'inline-block';
-      range.insertNode(image);
-      range.setStartAfter(image);
-      range.collapse(true);
-      content.focus({ preventScroll: true });
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      this.savedRightRange = range.cloneRange();
-      this.saveRightEditorLocalState();
+      moveTo(image, range);
     });
   }
 
@@ -3697,24 +3712,39 @@ export class App {
     const imageBtn = $('#right-fmt-image-btn');
     const mathBtn = $('#right-fmt-math-btn');
     const drawingBtn = $('#right-fmt-drawing-btn');
-    const drawingPreview = $('#right-node-drawing-preview');
-    const editDrawing = event => {
-      const nodeId = this.editingRightNodeId;
-      if (!nodeId) return;
+    const editButton = $('#edit-inline-drawing');
+    const openDrawing = (opener, image = null) => {
       const session = this.imageSession;
-      const mapId = this.currentMapId;
-      const opener = event.currentTarget;
-      this.nodeDrawingEditor.open(this.rightEditorDrawing, opener, strokes => {
-        if (session !== this.imageSession || mapId !== this.currentMapId || nodeId !== this.editingRightNodeId) return;
+      const range = (editorSelection() || this.savedRightRange)?.cloneRange() || document.createRange();
+      if (!contentEl.contains(range.commonAncestorContainer)) {
+        range.selectNodeContents(contentEl);
+      }
+      range.collapse(false);
+      this.nodeDrawingEditor.open(imageDrawing(image), opener, strokes => {
+        if (session !== this.imageSession || !this.editingRightNodeId) return;
         this.saveRightEditorLocalState();
-        this.rightEditorDrawing = strokes;
-        this.updateRightEditorDrawingPreview();
+        let replacement = null;
+        if (strokes.length) {
+          replacement = makeDrawingImage(strokes);
+          replacement.alt = this.i18n.t('drawing.inNode');
+          if (image) {
+            replacement.style.width = image.style.width;
+            image.replaceWith(replacement);
+          } else {
+            range.insertNode(replacement);
+          }
+          selectImageAtCaret(replacement);
+        } else if (image) {
+          image.remove();
+          this.selectRightEditorImage(null);
+        }
         this.saveRightEditorLocalState();
-        if (opener === drawingPreview && drawingPreview.hidden) drawingBtn.focus({ preventScroll: true });
       });
     };
-    drawingBtn.addEventListener('click', editDrawing);
-    drawingPreview.addEventListener('click', editDrawing);
+    drawingBtn.addEventListener('click', () => openDrawing(drawingBtn));
+    editButton.addEventListener('click', () => {
+      if (contentEl.contains(this.activeImage)) openDrawing(editButton, this.activeImage);
+    });
 
     // Horizontal scroll support via mouse wheel (or Shift+Wheel)
     contentEl?.addEventListener('wheel', (e) => {

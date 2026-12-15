@@ -5,12 +5,13 @@
 
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
 export const DRIVE_AUTO_SAVE_MINUTES = [0, 1, 5, 10, 15, 30];
-export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
+export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install';
 
 export class GDrive {
   constructor() {
     this.clientId = localStorage.getItem('mindflow_gdrive_client_id') || '';
     this.token = localStorage.getItem('mindflow_gdrive_token') || sessionStorage.getItem('mindflow_gdrive_token') || '';
+    this.expiresAt = Number(localStorage.getItem('mindflow_gdrive_expires_at')) || 0;
     this.user = null;
     this.listeners = [];
     this.mapSaves = new Map();
@@ -19,17 +20,11 @@ export class GDrive {
   }
 
   init() {
-    // Check if token stored and valid for auto-connect
-    if (this.token) {
-      this.fetchUserProfile().catch(() => {
-        this.token = '';
-        localStorage.removeItem('mindflow_gdrive_token');
-        sessionStorage.removeItem('mindflow_gdrive_token');
-      });
-    }
+    if (this.isConnected()) this.fetchUserProfile().catch(() => {});
   }
 
   setClientId(clientId) {
+    if (this.clientId !== clientId && this.token) this.disconnect();
     this.clientId = clientId;
     localStorage.setItem('mindflow_gdrive_client_id', clientId);
   }
@@ -39,131 +34,32 @@ export class GDrive {
   }
 
   isConnected() {
-    return Boolean(this.token && this.token.length > 0);
+    return Boolean(this.token && (!this.expiresAt || Date.now() < this.expiresAt));
   }
 
-  /**
-   * Authorize with Google OAuth 2.0 Popup (Trust Web & Auto Connect)
-   */
-  authorize() {
-    return new Promise((resolve, reject) => {
-      if (!this.hasClientId()) {
-        reject(new Error('Google OAuth Client ID is missing. Please enter your Client ID in Settings.'));
-        return;
-      }
-
-      const saveTokenLocally = (token) => {
-        this.token = token;
-        localStorage.setItem('mindflow_gdrive_token', token);
-        sessionStorage.setItem('mindflow_gdrive_token', token);
-      };
-
-      // Check if Google GIS client script is loaded
-      if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-        const client = window.google.accounts.oauth2.initTokenClient({
-          client_id: this.clientId,
-          scope: DRIVE_SCOPES,
-          callback: (response) => {
-            if (response.error) {
-              reject(new Error(response.error_description || response.error));
-              return;
-            }
-            saveTokenLocally(response.access_token);
-            this.fetchUserProfile()
-              .then(() => resolve(this.user))
-              .catch(() => resolve({ token: this.token }));
-          },
-        });
-        client.requestAccessToken();
-      } else {
-        // Fallback to manual OAuth2 implicit flow redirect/popup
-        const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
-          `client_id=${encodeURIComponent(this.clientId)}` +
-          `&redirect_uri=${encodeURIComponent(window.location.origin + window.location.pathname)}` +
-          `&response_type=token` +
-          `&scope=${encodeURIComponent(DRIVE_SCOPES)}` +
-          `&prompt=consent`;
-
-        const width = 500;
-        const height = 600;
-        const left = window.screenX + (window.innerWidth - width) / 2;
-        const top = window.screenY + (window.innerHeight - height) / 2;
-
-        const popup = window.open(
-          authUrl,
-          'GoogleOAuth',
-          `width=${width},height=${height},top=${top},left=${left}`
-        );
-
-        const checkPopup = setInterval(() => {
-          try {
-            if (!popup || popup.closed) {
-              clearInterval(checkPopup);
-            } else if (popup.location.hash) {
-              const hash = popup.location.hash.substring(1);
-              const params = new URLSearchParams(hash);
-              const token = params.get('access_token');
-              if (token) {
-                clearInterval(checkPopup);
-                popup.close();
-                saveTokenLocally(token);
-                this.fetchUserProfile().then(() => resolve(this.user));
-              }
-            }
-          } catch (e) {
-            // Cross-origin check error while loading
-          }
-        }, 500);
-      }
+  async authorize(loginHint = '') {
+    if (!this.hasClientId()) throw new Error('Hãy nhập và lưu OAuth Client ID.');
+    const oauth = window.google?.accounts?.oauth2;
+    if (!oauth) throw new Error('Chưa tải được Google Identity Services. Hãy kiểm tra kết nối rồi mở lại Mindflow.');
+    const response = await new Promise((resolve, reject) => {
+      const client = oauth.initTokenClient({
+        client_id: this.clientId,
+        scope: DRIVE_SCOPES,
+        login_hint: loginHint || undefined,
+        callback: result => result.error ? reject(new Error(result.error_description || result.error)) : resolve(result),
+        error_callback: error => reject(new Error(error.type === 'popup_closed'
+          ? 'Bạn đã đóng cửa sổ đăng nhập Google.' : 'Không mở được cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên của Mindflow.'))
+      });
+      client.requestAccessToken(loginHint ? { prompt: '' } : {});
     });
+    if (!response.access_token || (response.scope && !response.scope.split(' ').includes('https://www.googleapis.com/auth/drive.file'))) {
+      throw new Error('Hãy kết nối lại và cấp quyền mở, lưu tệp Mindflow trên Google Drive.');
+    }
+    return this.setToken(response.access_token, response.expires_in);
   }
 
-  /**
-   * Ensure access token is available, trying silent GIS request first with loginHint and prompt: ''.
-   * Fallback to interactive authorize() if silent request fails or requires interaction.
-   * @param {string} [loginHint] Optional user ID / email hint from Google Drive state
-   * @returns {Promise<string>} Access token
-   */
   async ensureToken(loginHint = '') {
-    if (this.isConnected()) {
-      return this.token;
-    }
-
-    if (!this.hasClientId()) {
-      throw new Error('Google OAuth Client ID is missing. Please enter your Client ID in Settings.');
-    }
-
-    // Try silent GIS flow if GIS script is loaded
-    if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-      try {
-        const token = await new Promise((resolve, reject) => {
-          const client = window.google.accounts.oauth2.initTokenClient({
-            client_id: this.clientId,
-            scope: DRIVE_SCOPES,
-            hint: loginHint || undefined,
-            prompt: '',
-            callback: (response) => {
-              if (response.error) {
-                reject(new Error(response.error_description || response.error));
-                return;
-              }
-              this.token = response.access_token;
-              localStorage.setItem('mindflow_gdrive_token', this.token);
-              sessionStorage.setItem('mindflow_gdrive_token', this.token);
-              this.fetchUserProfile().catch(() => {});
-              resolve(this.token);
-            }
-          });
-          client.requestAccessToken({ prompt: '' });
-        });
-        if (token) return token;
-      } catch (silentErr) {
-        console.warn('Silent GIS token acquisition failed, falling back to interactive auth:', silentErr);
-      }
-    }
-
-    // Interactive fallback
-    await this.authorize();
+    if (!this.isConnected()) await this.authorize(loginHint);
     return this.token;
   }
 
@@ -259,11 +155,18 @@ export class GDrive {
   /**
    * Set Token manually (if user pastes access token directly)
    */
-  setToken(token) {
+  async setToken(token, lifetimeSeconds = 0) {
+    this.expiresAt = Number(lifetimeSeconds) > 0 ? Date.now() + Number(lifetimeSeconds) * 1000 : 0;
+    localStorage.setItem('mindflow_gdrive_expires_at', String(this.expiresAt));
     this.token = token;
     localStorage.setItem('mindflow_gdrive_token', token);
     sessionStorage.setItem('mindflow_gdrive_token', token);
-    return this.fetchUserProfile();
+    try {
+      return await this.fetchUserProfile();
+    } catch (error) {
+      if (token === this.token) this.disconnect();
+      throw error;
+    }
   }
 
   /**
@@ -272,6 +175,8 @@ export class GDrive {
   disconnect() {
     for (const fileId of this.autoSaveJobs.keys()) this.cancelAutoSave(fileId);
     this.token = '';
+    this.expiresAt = 0;
+    localStorage.removeItem('mindflow_gdrive_expires_at');
     this.user = null;
     localStorage.removeItem('mindflow_gdrive_token');
     sessionStorage.removeItem('mindflow_gdrive_token');
@@ -279,49 +184,31 @@ export class GDrive {
   }
 
   /**
-   * Fetch logged in user profile via userinfo or Drive API about
+   * Read the connected account through the same Drive API used for saves.
    */
   async fetchUserProfile() {
     if (!this.token) return null;
-    try {
-      // Try OAuth2 userinfo endpoint first
-      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${this.token}` }
-      });
-      if (res.ok) {
-        this.user = await res.json();
-        this.notify();
-        return this.user;
-      }
-
-      // Fallback: Try Drive API about endpoint (works with drive.file scope alone)
-      const driveRes = await fetch('https://www.googleapis.com/drive/v3/about?fields=user', {
-        headers: { Authorization: `Bearer ${this.token}` }
-      });
-      if (driveRes.ok) {
-        const driveData = await driveRes.json();
-        if (driveData.user) {
-          this.user = {
-            name: driveData.user.displayName || 'Google Drive User',
-            email: driveData.user.emailAddress || 'Connected via Token',
-            picture: driveData.user.photoLink || ''
-          };
-          this.notify();
-          return this.user;
-        }
-      }
-
-      // If both return non-200 (e.g. 401 Unauthorized / expired token)
-      throw new Error('Token is expired or invalid');
-    } catch (e) {
-      console.warn('Failed to fetch user profile, clearing invalid token:', e);
-      this.token = '';
-      localStorage.removeItem('mindflow_gdrive_token');
-      sessionStorage.removeItem('mindflow_gdrive_token');
-      this.user = null;
-      this.notify();
-      throw e;
+    const token = this.token;
+    const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (token !== this.token) return null;
+    if (!response.ok) {
+      this.checkAuthorization(response, token);
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error?.message || 'Không thể đọc thông tin tài khoản Google Drive.');
     }
+    const { user } = await response.json();
+    if (token !== this.token) return null;
+    this.user = { name: user?.displayName, email: user?.emailAddress, picture: user?.photoLink };
+    this.notify();
+    return this.user;
+  }
+
+  checkAuthorization(response, token) {
+    if (response.status !== 401) return;
+    if (this.token === token) this.disconnect();
+    throw new Error('Phiên Google Drive đã hết hạn. Bấm Lưu lên Drive để kết nối lại.');
   }
 
   getMapLink(mapId) {
@@ -379,9 +266,11 @@ export class GDrive {
   }
 
   async reserveFileId() {
+    const token = this.token;
     const response = await fetch('https://www.googleapis.com/drive/v3/files/generateIds?count=1&space=drive', {
       headers: this._headers()
     });
+    this.checkAuthorization(response, token);
     const data = await response.json();
     if (!response.ok || !data.ids?.[0]) {
       throw new Error(data.error?.message || 'Không thể tạo mã tệp trên Google Drive.');
@@ -463,9 +352,9 @@ export class GDrive {
       };
     }
     if (opts?.indexableText) {
-      contentHints.indexableText = {
-        text: opts.indexableText
-      };
+      const bytes = new Uint8Array(128_000);
+      const { read } = new TextEncoder().encodeInto(opts.indexableText, bytes);
+      contentHints.indexableText = opts.indexableText.slice(0, read);
     }
     if (Object.keys(contentHints).length > 0) {
       fileMeta.contentHints = contentHints;
@@ -493,6 +382,7 @@ export class GDrive {
 
     const method = driveFileId ? 'PATCH' : 'POST';
 
+    const token = this.token;
     const res = await fetch(url, {
       method,
       headers: {
@@ -502,12 +392,16 @@ export class GDrive {
       body: body
     });
 
+    this.checkAuthorization(res, token);
     if (res.status === 409 && !driveFileId && opts.createId) {
       // Drive already accepted an earlier POST with our pre-generated ID.
       return this.saveFile(filename, contentString, opts.createId, opts);
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
+      if (driveFileId && res.status === 404) {
+        throw new Error('Tài khoản hoặc ứng dụng Google hiện tại không truy cập được tệp đã liên kết. Hãy kiểm tra tệp trên Drive rồi kết nối bằng tài khoản và Client ID đã tạo tệp.');
+      }
       throw new Error(err.error?.message || `Failed to ${driveFileId ? 'update' : 'save'} .mindflow file on Google Drive`);
     }
 

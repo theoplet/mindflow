@@ -1,6 +1,26 @@
-import { drawingOpacity, drawingPath, getDrawingBounds } from './drawing_geometry.js';
+import { drawingOpacity, drawingPath, getDrawingBounds, normalizeDrawings } from './drawing_geometry.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export function imageDrawing(image) {
+  try {
+    return normalizeDrawings(JSON.parse(image?.dataset.mindflowDrawing || '[]'));
+  } catch {
+    return [];
+  }
+}
+
+export function makeDrawingImage(strokes) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  renderDrawingPreview(svg, strokes);
+  const img = document.createElement('img');
+  img.src = 'data:image/svg+xml;base64,' + btoa(new XMLSerializer().serializeToString(svg));
+  img.dataset.mindflowDrawing = JSON.stringify(strokes);
+  img.className = 'inline-editor-image';
+  img.draggable = true;
+  img.style.cssText = 'display:inline-block;vertical-align:middle;width:' + svg.getAttribute('width') + 'px';
+  return img;
+}
 
 export function createDrawingPath(stroke) {
   const path = document.createElementNS(SVG_NS, 'path');

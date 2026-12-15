@@ -11,7 +11,7 @@ export class Canvas {
     const initialH = typeof window !== 'undefined' ? window.innerHeight : 800;
     this.translateX = initialW / 2;
     this.translateY = initialH / 2;
-    this.minScale = 0.1;
+    this.minScale = 0.01;
     this.maxScale = 3;
     
     this.isPanning = false;
@@ -20,6 +20,9 @@ export class Canvas {
     this.spacePressed = false;
     
     this.listeners = { change: [] };
+    this.on('change', ({ translateX, translateY }) => {
+      this.container.style.backgroundPosition = `${translateX}px ${translateY}px`;
+    });
 
     this.handleWheel = this.handleWheel.bind(this);
     this.handleMouseDown = this.handleMouseDown.bind(this);
@@ -97,7 +100,7 @@ export class Canvas {
         if (e.touches.length >= 2) {
           consume(e);
           startPinch(e);
-        } else if (!multiTouch && !e.target.closest('.mindmap-node, #drawing-surface')) {
+        } else if (!multiTouch && !e.target.closest('.mindmap-node, #drawing-surface, #node-drawing-surface')) {
           this.isPanning = true;
           this.lastPanX = e.touches[0].clientX;
           this.lastPanY = e.touches[0].clientY;
@@ -148,8 +151,8 @@ export class Canvas {
   }
 
   handleWheel(e) {
+    e.preventDefault();
     if (e.ctrlKey) {
-      e.preventDefault();
       const zoomFactor = e.deltaY > 0 ? 0.9 : 1.1;
       const newScale = this.scale * zoomFactor;
       this.zoomAtPoint(newScale, e.clientX, e.clientY);
@@ -248,7 +251,7 @@ export class Canvas {
   /**
    * Fit the entire mindmap in view
    */
-  fitToView(bounds, padding = 80) {
+  fitToView(bounds, padding = 80, animate = true) {
     if (!bounds || bounds.maxX === undefined) return;
     
     const rect = this.container.getBoundingClientRect();
@@ -272,7 +275,7 @@ export class Canvas {
     this.translateX = rect.width / 2 - centerX * this.scale;
     this.translateY = rect.height / 2 - centerY * this.scale;
     
-    this.applyTransform(true);
+    this.applyTransform(animate);
   }
 
   /**

@@ -1,3 +1,5 @@
+import { imageDrawing, renderDrawingPreview } from './drawing_svg.js';
+
 /**
  * Exporter class to handle exporting mindmaps to various formats.
  */
@@ -156,6 +158,29 @@ function getNodeContentBox(node, content) {
     width: rect.width * scaleX,
     height: rect.height * scaleY
   };
+}
+
+// Preserve the actual line breaks around inline drawings in both export formats.
+function inlineDrawingLayout(node) {
+  const field = node.querySelector('.node-text');
+  if (!field?.querySelector('img[data-mindflow-drawing]')) return null;
+  const items = [];
+  const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const range = document.createRange();
+  for (let part = walker.nextNode(); part; part = walker.nextNode()) {
+    if (part.nodeName === 'IMG') {
+      items.push({ image: part, ...getNodeContentBox(node, part) });
+    } else if (part.nodeType === Node.TEXT_NODE && !part.parentElement.closest('.katex-mathml, annotation')) {
+      const style = getComputedStyle(part.parentElement);
+      for (const match of part.data.matchAll(/\S+/gu)) {
+        range.setStart(part, match.index);
+        range.setEnd(part, match.index + match[0].length);
+        const box = getNodeContentBox(node, range);
+        if (box.width && box.height) items.push({ ...box, text: match[0], style });
+      }
+    }
+  }
+  return items;
 }
 
 function getNodeDrawing(node) {
@@ -447,13 +472,26 @@ export async function renderMapToCanvas({ canvasEl, svgEl, bounds = null, backgr
     const textMaxWidth = Math.max(40, textBox?.width ?? width - 28);
 
     const rawContent = textSpan ? (textSpan.innerText || textSpan.textContent || '') : '';
-    const wrappedLines = wrapTextLines(ctx, rawContent, textMaxWidth);
+    const inline = inlineDrawingLayout(el);
+    const wrappedLines = inline ? [] : wrapTextLines(ctx, rawContent, textMaxWidth);
 
     const lineHeight = isRoot ? 22 : 18;
     wrappedLines.forEach((line, idx) => {
       ctx.fillText(line, textX, textY + idx * lineHeight);
     });
 
+    for (const item of inline || []) {
+      if (item.image) {
+        try {
+          await item.image.decode();
+          ctx.drawImage(item.image, x + item.x, y + item.y, item.width, item.height);
+        } catch { /* Skip an unavailable image and keep the remaining node content. */ }
+      } else {
+        ctx.font = `${item.style.fontStyle} ${item.style.fontWeight} ${item.style.fontSize} ${item.style.fontFamily}`;
+        ctx.fillStyle = item.style.color;
+        ctx.fillText(item.text, x + item.x, y + item.y);
+      }
+    }
     if (drawing) drawNodeDrawing(ctx, drawing, x, y);
     ctx.restore();
   }
@@ -592,7 +630,32 @@ export class Exporter {
           tspan.textContent = line;
           textEl.appendChild(tspan);
         });
-        g.appendChild(textEl);
+        const inline = inlineDrawingLayout(el);
+        if (!inline) g.appendChild(textEl);
+        for (const item of inline || []) {
+          let element;
+          if (item.image) {
+            const strokes = imageDrawing(item.image);
+            if (strokes.length) {
+              element = document.createElementNS(g.namespaceURI, 'svg');
+              renderDrawingPreview(element, strokes);
+            } else {
+              element = document.createElementNS(g.namespaceURI, 'image');
+              element.setAttribute('href', item.image.src);
+            }
+            element.setAttribute('width', item.width);
+            element.setAttribute('height', item.height);
+          } else {
+            element = document.createElementNS(g.namespaceURI, 'text');
+            element.textContent = item.text;
+            element.style.font = `${item.style.fontStyle} ${item.style.fontWeight} ${item.style.fontSize} ${item.style.fontFamily}`;
+            element.setAttribute('fill', item.style.color);
+            element.setAttribute('dominant-baseline', 'text-before-edge');
+          }
+          element.setAttribute('x', item.x);
+          element.setAttribute('y', item.y);
+          g.appendChild(element);
+        }
 
         if (drawing) {
           const preview = drawing.element.cloneNode(true);
