@@ -5,7 +5,25 @@ async function activate(locator, touch) {
   else await locator.click();
 }
 
+async function drawGesture(page, touch, points) {
+  if (touch) {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] });
+    for (const point of points.slice(1)) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await page.mouse.move(points[0].x, points[0].y);
+    await page.mouse.down();
+    for (const point of points.slice(1)) await page.mouse.move(point.x, point.y);
+    await page.mouse.up();
+  }
+}
+
 async function activateLine(page, line, touch) {
+  await page.waitForFunction(() => {
+    const { canvas, renderer, renderPending } = window.app;
+    return !renderPending && !renderer.connectorAnimFrame &&
+      !canvas.transform.getAnimations().some(animation => animation.playState === 'running');
+  });
   const { x, y } = await line.evaluate(path => {
     const point = path.getPointAtLength(path.getTotalLength() / 2);
     const screen = point.matrixTransform(path.getScreenCTM());
@@ -127,6 +145,69 @@ test('the line and both arrows keep the saved color when reselected', async ({ p
   }
 });
 
+test('select all includes manual connections and updates every selected line', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+  const lines = page.locator('path:is(.connector-path, .free-connector-path)');
+  await expect(lines).toHaveCount(4);
+
+  await activate(page.locator('#btn-select-all-lines'), hasTouch);
+  await expect(page.locator('path.selected-connector')).toHaveCount(4);
+  const box = page.locator('#line-context-box');
+  await activate(box.locator('[data-width="5"]'), hasTouch);
+  await activate(box.locator('[data-opacity="0.6"]'), hasTouch);
+  await activate(box.locator('[data-dash="dotted"]'), hasTouch);
+  await activate(box.locator('[data-line-color="#EF4444"]'), hasTouch);
+  await activate(box.locator('[data-arrow="both"]'), hasTouch);
+  for (const line of await lines.all()) {
+    await expect(line).toHaveCSS('stroke', 'rgb(239, 68, 68)');
+    await expect(line).toHaveCSS('stroke-width', '5px');
+    await expect(line).toHaveCSS('opacity', '0.6');
+    await expect(line).toHaveAttribute('stroke-dasharray', '2 4');
+    await expect(line).toHaveAttribute('marker-start', /url\(#.+\)/);
+    await expect(line).toHaveAttribute('marker-end', /url\(#.+\)/);
+  }
+  await activate(box.locator('#line-box-close'), hasTouch);
+  await expect(page.locator('path.selected-connector')).toHaveCount(0);
+});
+
+test('a detached basic node keeps its appearance and can be colored white', async ({ page, hasTouch }) => {
+  await page.evaluate(() => window.app.theme.setTheme('light'));
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const basic = page.locator('.mindmap-node:not(.root-node)').last();
+  const identity = await basic.getAttribute('data-node-id');
+  const node = page.locator(`.mindmap-node[data-node-id="${identity}"]`);
+  const before = await node.evaluate(el => {
+    const { backgroundColor, color } = getComputedStyle(el);
+    return { backgroundColor, color };
+  });
+  await activateLine(page, page.locator('path.connector-path').last(), hasTouch);
+  await activate(page.locator('#btn-delete-line'), hasTouch);
+  await expect(node).toHaveClass(/\broot-node\b/);
+  await expect(node).toHaveCSS('background-color', before.backgroundColor);
+  await expect(node).toHaveCSS('background-image', 'none');
+  await expect(node).toHaveCSS('color', before.color);
+
+  await page.evaluate(id => {
+    const app = window.app;
+    app.theme.setTheme('dark');
+    app.mindmap.selectNode(id);
+    app.showPropertiesPanel();
+  }, identity);
+  const white = page.locator('#color-picker [data-color="#FFFFFF"]');
+  await activate(white, hasTouch);
+  await expect(white).toHaveAttribute('aria-pressed', 'true');
+  await expect(node).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(node.locator('.node-text')).toHaveCSS('color', 'rgb(32, 40, 56)');
+  await activate(page.locator('#btn-close-props'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(node).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
+
 test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;
@@ -211,6 +292,47 @@ test('Drive refresh replaces the file list and remembers the auto-save interval'
   await expect(interval).toHaveValue('5');
 });
 
+test('Client ID connects and saves searchable maps, including after token expiry', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    window.grants = 0;
+    window.google = { accounts: { oauth2: { initTokenClient(config) {
+      return { requestAccessToken() {
+        config.callback({ access_token: 'mock-' + ++window.grants, scope: config.scope, expires_in: 3600 });
+      } };
+    } } } };
+  });
+  const uploads = [];
+  await page.route('https://www.googleapis.com/**', async route => {
+    const req = route.request();
+    if (req.url().includes('/about?')) return route.fulfill({ json: { user: { displayName: 'Test Drive', emailAddress: 'qa@example.invalid' } } });
+    if (req.url().includes('/generateIds?')) return route.fulfill({ json: { ids: ['test-file'] } });
+    const meta = JSON.parse(req.postData().split('\r\n\r\n')[1].split('\r\n--')[0]);
+    const tree = JSON.parse(req.postData().split('\r\n\r\n')[2].split('\r\n--')[0]).tree;
+    uploads.push({ method: req.method(), id: meta.id || new URL(req.url()).pathname.split('/').pop(),
+      title: tree.roots[0].text, text: meta.contentHints?.indexableText, token: req.headers().authorization });
+    return route.fulfill({ json: { id: 'test-file' } });
+  });
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await page.locator('#gdrive-client-id').fill('123456-mock.apps.googleusercontent.com');
+  await activate(page.locator('#btn-save-gdrive-client-id'), hasTouch);
+  await activate(page.locator('#btn-gdrive-auth'), hasTouch);
+  await expect(page.locator('#gdrive-user-name')).toContainText('Test Drive');
+  await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
+  await expect.poll(() => uploads.length).toBe(1);
+  await page.evaluate(() => {
+    const app = window.app;
+    app.mindmap.updateNode(app.mindmap.root.id, { text: 'Central Topic updated' });
+    app.gdrive.expiresAt = Date.now() - 1000;
+  });
+  await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
+  await expect.poll(() => uploads.length).toBe(2);
+  expect(uploads.map(entry => entry.method)).toEqual(['POST', 'PATCH']);
+  expect(uploads.map(entry => entry.id)).toEqual(['test-file', 'test-file']);
+  expect(uploads.map(entry => entry.title)).toEqual(['Central Topic', 'Central Topic updated']);
+  expect(uploads.map(entry => entry.token)).toEqual(['Bearer mock-1', 'Bearer mock-2']);
+  expect(uploads.every(entry => typeof entry.text === 'string' && entry.text.includes('Central Topic'))).toBe(true);
+});
+
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
   await page.evaluate(() => window.app.theme.setTheme('light'));
   const select = page.locator('#canvas-palette');
@@ -239,6 +361,22 @@ test('canvas palettes stay independent across themes and the node editor keeps r
   await expect(editor).toHaveCSS('border-top-left-radius', '20px');
   await expect(editor).toHaveCSS('border-bottom-right-radius', hasTouch ? '0px' : '20px');
   await expect(editor.locator('#btn-apply-right-editor')).toBeInViewport();
+});
+
+test('deleting a node label leaves it blank after saving and reopening', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await field.press('Control+a');
+  await field.press('Backspace');
+  await expect(field).toHaveText('');
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  const node = page.locator('.root-node .node-text');
+  await expect(node).toBeEmpty();
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(node).toBeEmpty();
+  await page.evaluate(() => window.app.openRightEditorPanel(window.app.mindmap.root.id));
+  await expect(field).toBeEmpty();
 });
 
 test('typing can be undone or redone immediately in the node editor', async ({ page, hasTouch }) => {
@@ -693,4 +831,288 @@ test('PNG, SVG and PDF preserve a resized node with math and mixed images at red
   expect(pdf).toMatch(/%%EOF\s*$/);
   await expect(root.locator('img')).toHaveCount(5);
   await expect(root.locator('.katex-html')).toHaveCount(2);
+});
+
+test('freehand drawing, erasing and undo are saved with the map', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const drawing = page.locator('#btn-drawing');
+  const tools = page.locator('#drawing-tools');
+  await activate(drawing, hasTouch);
+  await expect(tools).toBeInViewport();
+  const strokes = page.locator('#svg-drawings [data-drawing-id]');
+  const viewport = page.viewportSize();
+  const x = Math.round(viewport.width * 0.36);
+  const y = Math.round(viewport.height * 0.57);
+  await drawGesture(page, touch, [{ x, y }, { x: x + 25, y: y - 12 }, { x: x + 65, y }]);
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveAttribute('d', / Q /);
+
+  const highlighter = tools.locator('[data-drawing-tool="highlighter"]');
+  await activate(highlighter, hasTouch);
+  await expect(highlighter).toHaveAttribute('aria-pressed', 'true');
+  await tools.locator('#drawing-color').fill('#da760e');
+  await tools.locator('#drawing-width').selectOption('14');
+  await drawGesture(page, touch, [{ x, y: y + 52 }, { x: x + 65, y: y + 52 }]);
+  await expect(strokes).toHaveCount(2);
+  await expect(strokes.last()).toHaveAttribute('stroke', '#da760e');
+  await expect(strokes.last()).toHaveAttribute('stroke-width', '14');
+  await expect(strokes.last()).toHaveAttribute('stroke-opacity', '0.32');
+
+  const eraser = tools.locator('[data-drawing-tool="eraser"]');
+  await activate(eraser, hasTouch);
+  await expect(eraser).toHaveAttribute('aria-pressed', 'true');
+  await drawGesture(page, touch, [{ x: x + 22, y: y - 35 }, { x: x + 22, y: y + 12 }]);
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
+  await activate(page.locator('#btn-undo'), hasTouch);
+  await expect(strokes).toHaveCount(2);
+  await activate(page.locator('#btn-redo'), hasTouch);
+  await expect(strokes).toHaveCount(1);
+
+  await activate(tools.locator('#btn-close-drawing'), hasTouch);
+  await expect(tools).toBeHidden();
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
+  await openRootEditor(page, hasTouch);
+});
+
+test('pasting a branch on the opposite side preserves its internal layout after reload', async ({ page, hasTouch }) => {
+  const ids = await page.evaluate(() => {
+    const map = window.app.mindmap;
+    const [source, target] = map.root.children;
+    map.updateNode(target.id, { side: 'left' });
+    const above = map.addChild(source.id, 'Moved above');
+    map.setNodePosition(above.id, -40, -140, 0, 0);
+    const below = map.addChild(source.id, 'Legacy absolute position');
+    map.setNodePosition(below.id, 620, 230);
+    const leaf = map.addChild(above.id, 'Automatic position');
+    map.selectNode(source.id);
+    return { source: source.id, target: target.id, leaf: leaf.id };
+  });
+  const layoutOf = id => page.evaluate(rootId => {
+    const layout = window.app.lastLayoutData;
+    const root = layout.find(item => item.id === rootId);
+    if (!root) return [];
+    const branch = window.app.mindmap.getSubtree(rootId);
+    return branch.map(node => {
+      const position = layout.find(item => item.id === node.id);
+      return [position.x - root.x, position.y - root.y];
+    });
+  }, id);
+  await expect(page.locator(`[data-node-id="${ids.leaf}"].mindmap-node`)).toBeAttached();
+  const original = await layoutOf(ids.source);
+  expect(original[1]).toEqual([-40, -140]);
+  await activate(page.locator('#btn-copy-branch'), hasTouch);
+  await page.evaluate(id => window.app.mindmap.selectNode(id), ids.target);
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  const pasted = await page.evaluate(id => window.app.mindmap.findNode(id).children[0].id, ids.target);
+  await expect.poll(() => layoutOf(pasted)).toEqual(original);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(page.locator(`[data-node-id="${pasted}"].mindmap-node`)).toBeAttached();
+  expect(await layoutOf(pasted)).toEqual(original);
+});
+
+test('canvas ink is visible outside a node and covered inside it on canvas and export', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const app = window.app;
+    const canvas = document.querySelector('#canvas-transform');
+    const connectors = document.querySelector('#svg-connectors');
+    const node = canvas.querySelector('.root-node');
+    const left = parseFloat(node.style.left);
+    const top = parseFloat(node.style.top);
+    const y = top + node.offsetHeight / 2;
+    app.mindmap.setDrawings([{ id: 'overlap', tool: 'pen', color: '#ff0000', width: 12,
+      points: [[left - 40, y], [left + node.offsetWidth / 2, y]] }]);
+    await new Promise(requestAnimationFrame);
+    const path = canvas.querySelector('#svg-drawings path');
+    path.style.pointerEvents = 'stroke';
+    const at = x => {
+      const screen = new DOMPoint(x, y).matrixTransform(path.getScreenCTM());
+      return document.elementsFromPoint(screen.x, screen.y).filter(el => el === path || el === node)[0];
+    };
+    const live = [at(left - 20) === path, at(left + 20) === node];
+    path.style.removeProperty('pointer-events');
+
+    const { renderMapToCanvas, Exporter } = await import('/js/export.js');
+    const raster = await renderMapToCanvas({ canvasEl: canvas, svgEl: connectors, scale: 1 });
+    const exporter = new Exporter();
+    let svgOrder, bounds;
+    exporter._downloadFile = markup => {
+      const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
+      const ink = doc.querySelector('.mindmap-drawings-layer');
+      svgOrder = Boolean(ink.compareDocumentPosition(doc.querySelector('.mindmap-nodes-layer')) & Node.DOCUMENT_POSITION_FOLLOWING);
+      bounds = doc.documentElement.viewBox.baseVal;
+    };
+    await exporter.exportVisual('svg', canvas, connectors, 'ink.svg');
+    const sample = x => Array.from(raster.getContext('2d').getImageData(x - bounds.x, y - bounds.y, 1, 1).data);
+    return { live, outside: sample(left - 20), inside: sample(left + 20), svgOrder };
+  });
+  expect(result.live).toEqual([true, true]);
+  expect(result.outside).toEqual([255, 0, 0, 255]);
+  expect(result.inside).not.toEqual(result.outside);
+  expect(result.svgOrder).toBe(true);
+});
+
+test('a node drawing stays editable and follows node editor save and cancel', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const modal = page.locator('#node-drawing-modal');
+  const strokes = modal.locator('[data-drawing-id]');
+  const field = page.locator('#right-editor-content');
+  const preview = field.locator('img[data-mindflow-drawing]');
+  const committed = page.locator('.root-node .node-text img[data-mindflow-drawing]');
+  const openPad = async (edit = false) => {
+    if (edit) {
+      await activate(preview.first(), hasTouch);
+      await activate(page.locator('#edit-inline-drawing'), hasTouch);
+    } else {
+      if (hasTouch) await revealEditorFormatting(page);
+      await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+    }
+    await expect(modal.getByRole('dialog')).toBeVisible();
+    await modal.getByRole('dialog').evaluate(dialog => Promise.allSettled(dialog.getAnimations().map(animation => animation.finished)));
+  };
+  const drawOnPad = async fraction => {
+    const rect = await modal.locator('#node-drawing-surface').boundingBox();
+    const start = rect.x + rect.width * 0.2;
+    const end = rect.x + rect.width * 0.7;
+    const y = rect.y + rect.height * fraction;
+    await drawGesture(page, touch, [{ x: start, y }, { x: end, y: y + 8 }]);
+  };
+
+  await openRootEditor(page, hasTouch);
+  await openPad();
+  await drawOnPad(0.3);
+  await expect(strokes).toHaveCount(1);
+  await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
+  await expect(modal).toBeHidden();
+  await expect(preview).toHaveCount(1);
+  await expect(committed).toHaveCount(0);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(committed).toHaveCount(1);
+  await expect(page.locator('#svg-drawings path')).toHaveCount(0);
+  await expect(page.locator('.mindmap-node:not(.root-node) .node-drawing')).toHaveCount(0);
+
+  await openRootEditor(page, hasTouch);
+  await openPad(true);
+  await expect(strokes).toHaveCount(1);
+  await drawOnPad(0.65);
+  await expect(strokes).toHaveCount(2);
+  await activate(modal.locator('#btn-cancel-node-drawing'), hasTouch);
+  await expect(preview).toHaveCount(1);
+  await openPad(true);
+  await drawOnPad(0.65);
+  await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
+  expect(await preview.evaluate(img => JSON.parse(img.dataset.mindflowDrawing).length)).toBe(2);
+  await activate(page.locator('#btn-cancel-right-editor'), hasTouch);
+  await expect(committed).toHaveCount(1);
+
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(committed).toHaveCount(1);
+  await openRootEditor(page, hasTouch);
+  await openPad(true);
+  await expect(strokes).toHaveCount(1);
+});
+
+test('an existing node drawing can move from below the text into a sentence', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const map = window.app.mindmap;
+    map.updateNode(map.root.id, { text: 'Alpha Beta', drawing: [{
+      id: 'old', points: [[0, 0], [20, 20]], color: '#113355', tool: 'pen', width: 3
+    }] });
+  });
+  await expect(page.locator('.root-node .node-drawing')).toBeVisible();
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  await activate(field.locator('img'), hasTouch);
+  await activate(page.locator('#move-editor-image'), hasTouch);
+  const point = await field.evaluate(field => {
+    const range = document.createRange();
+    range.setStart(field.firstChild, 6);
+    range.setEnd(field.firstChild, 7);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + 1, y: rect.top + rect.height / 2 };
+  });
+  if (hasTouch) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
+  await expect.poll(() => field.evaluate(el => el.querySelector('img').previousSibling?.textContent)).toBe('Alpha ');
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect(page.locator('.root-node .node-text img')).toHaveCount(1);
+  await expect(page.locator('.root-node .node-drawing')).toHaveCount(0);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(page.locator('.root-node .inline-image-frame')).toBeVisible();
+  expect(await page.locator('.root-node .inline-image-frame').evaluate(el => [el.previousSibling.textContent, el.nextSibling.textContent])).toEqual(['Alpha ', 'Beta']);
+});
+
+test('the hand tool opens new drawing space on the map and inside a node', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const drawAndPan = async (tools, surface, layer) => {
+    const area = await surface.boundingBox();
+    const y = area.y + area.height * 0.52;
+    const start = { x: area.x + area.width * 0.23, y };
+    const end = { x: area.x + area.width * 0.67, y: y + 5 };
+    const strokes = layer.locator('path[data-drawing-id]');
+    await drawGesture(page, touch, [start, end]);
+    await expect(strokes).toHaveCount(1);
+    const first = await strokes.first().getAttribute('d');
+    await activate(tools.locator('[data-drawing-tool="pan"]'), hasTouch);
+    for (let i = 0; i < 3; i++) await drawGesture(page, touch, [start, end]);
+    await expect(strokes).toHaveCount(1);
+    await activate(tools.locator('[data-drawing-tool="pen"]'), hasTouch);
+    await drawGesture(page, touch, [start, end]);
+    await expect(strokes).toHaveCount(2);
+    expect(await strokes.first().getAttribute('d')).toBe(first);
+    expect(await strokes.last().evaluate(p => p.getBBox().x)).toBeLessThan(
+      await strokes.first().evaluate(p => p.getBBox().x) - area.width);
+  };
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await drawAndPan(page.locator('#drawing-tools'), page.locator('#drawing-surface'), page.locator('#svg-drawings'));
+  await activate(page.locator('#btn-close-drawing'), hasTouch);
+  await page.evaluate(() => window.app.centerView());
+  await openRootEditor(page, hasTouch);
+  if (hasTouch) await revealEditorFormatting(page);
+  await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+  const modal = page.locator('#node-drawing-modal');
+  await modal.getByRole('dialog').evaluate(dialog => Promise.allSettled(dialog.getAnimations().map(animation => animation.finished)));
+  await drawAndPan(modal, page.locator('#node-drawing-surface'), page.locator('#svg-node-drawing'));
+  await activate(modal.locator('[data-drawing-action="fit"]'), hasTouch);
+  await activate(page.locator('#btn-apply-node-drawing'), hasTouch);
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(page.locator('#svg-drawings path[data-drawing-id]')).toHaveCount(2);
+  const image = page.locator('.root-node img[data-mindflow-drawing]');
+  await expect(image).toBeVisible();
+  expect(await image.evaluate(img => JSON.parse(img.dataset.mindflowDrawing).length)).toBe(2);
+});
+
+test('a map round trip keeps editable ink alongside formulas and exports the full drawing bounds', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const { makeDrawingImage } = await import('/js/drawing_svg.js');
+    const { createMapSVG } = await import('/js/map_snapshot.js');
+    const app = window.app;
+    const map = app.mindmap;
+    const stroke = {id:'pen1', tool:'pen', color:'#ed7332', width:6, points:[[4,15],[14,2],[34,15]]};
+    const text = 'Vẽ ' + makeDrawingImage([stroke]).outerHTML + ' $x_i$';
+    map.updateNode(map.root.id, {text, customWidth:260});
+    map.setDrawings([{...stroke, id:'dot', width:64, points:[[-300,-300]]}]);
+    const restored = new map.constructor();
+    const ok = restored.fromJSON(map.toJSON(true));
+    const {svg,bounds} = await createMapSVG({
+      canvasEl:document.querySelector('#canvas-transform'), svgEl:document.querySelector('#svg-connectors')
+    });
+    return {
+      editable:ok && restored.root.text.includes('data-mindflow-drawing'),
+      strokes:restored.drawings.length,
+      ink:svg.querySelectorAll('.mindmap-drawings-layer path').length,
+      inline:svg.querySelectorAll('img[src^="data:image/svg+xml"]').length,
+      math:svg.querySelectorAll('.katex-html').length,
+      uncropped:bounds.x < -332 && bounds.y < -332
+    };
+  });
+  expect(result).toEqual({editable:true, strokes:1, ink:1, inline:1, math:1, uncropped:true});
 });

@@ -1,3 +1,5 @@
+import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+
 // Keep the real HTML line boxes (including KaTeX and inline images) in the SVG.
 // PNG, PDF, Drive previews and the downloaded SVG all use this same snapshot.
 const NS = 'http://www.w3.org/2000/svg';
@@ -90,6 +92,12 @@ export function pixelSize({width, height}, scale = 2, maxDimension = 4096) {
 }
 
 function imageSource(image) {
+  // Keep the node editor's scalable drawing, rebuilding from the validated
+  // strokes rather than embedding arbitrary externally supplied SVG markup.
+  if (image.dataset.mindflowDrawing) {
+    const strokes = imageDrawing(image);
+    if (strokes.length) return makeDrawingImage(strokes).src;
+  }
   const src = image.currentSrc || image.src;
   if (/^data:image\/(png|jpeg|gif|webp|avif);base64,/i.test(src)) return src;
   // Convert local blob URLs or readable cross-origin images into durable pixels.
@@ -121,7 +129,7 @@ function copyCard(node, width, height) {
     }
     for (const attr of [...el.attributes]) {
       if (attr.name === 'src' && el.localName === 'img') continue;
-      if (!/^(class|style|data-node-color|width|height|color|size|face|align|dir|viewBox|preserveAspectRatio|d|fill|stroke|stroke-width|x|y|x1|x2|y1|y2|points|transform)$/.test(attr.name)
+      if (!/^(class|style|data-node-color|data-basic-node-style|width|height|color|size|face|align|dir|viewBox|preserveAspectRatio|d|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-opacity|x|y|x1|x2|y1|y2|points|transform)$/.test(attr.name)
           || /url\s*\(/i.test(attr.value)) el.removeAttribute(attr.name);
     }
   }
@@ -183,6 +191,15 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   const boxes = [...cards];
   const svg = svgEl ? svgEl.cloneNode(true) : svgElement('svg', {});
   if (svgEl?.querySelector('.connector-path, .free-connector-path, .connector-label-group')) boxes.push(svgEl.getBBox());
+  // Capture committed pen/highlighter paths in map coordinates. Include the
+  // round caps even for single-point dots and ink beyond all node bounds.
+  const ink = svgElement('g', {class: 'mindmap-drawings-layer'});
+  for (const path of canvasEl.querySelectorAll('#svg-drawings path[data-drawing-id]:not([data-drawing-erased])')) {
+    const {x, y, width, height} = path.getBBox();
+    const radius = Number(path.getAttribute('stroke-width')) / 2;
+    boxes.push({x:x-radius, y:y-radius, width:width+2*radius, height:height+2*radius});
+    ink.append(path.cloneNode(false));
+  }
   const bounds = snapshotBounds(boxes);
   svg.removeAttribute('id');
   svg.removeAttribute('style');
@@ -199,10 +216,13 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   svg.querySelectorAll('.selected-connector').forEach(el => el.classList.remove('selected-connector'));
   addBackground(svg, background || getComputedStyle(canvasEl.parentElement).backgroundColor, backgroundPhoto, bounds);
 
+  if (ink.childElementCount) svg.append(ink);
+  const nodesLayer = svgElement('g', {class: 'mindmap-nodes-layer'});
+  svg.append(nodesLayer);
   for (const {node,x,y,width,height} of cards) {
     const frame = svgElement('foreignObject', {x:x-16, y:y-16, width:width+32, height:height+32});
     frame.append(copyCard(node, width, height));
-    svg.append(frame);
+    nodesLayer.append(frame);
   }
   const css = svgElement('style', {});
   css.textContent = await snapshotCSS(!!svg.querySelector('.katex'));

@@ -3,6 +3,7 @@ import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspac
 import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
 import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
+import { renderDrawingPreview } from './drawing_svg.js';
 
 const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
 const NODE_CORNER_RADIUS = 12;
@@ -55,6 +56,7 @@ export class Renderer {
     this.svg = svgElement;
     this.nodeElements = new Map();
     this.renderedNodeText = new WeakMap();
+    this.renderedNodeDrawings = new WeakMap();
     this.connectorElements = new Map();
     this.arrowMarkerCache = new Map();
     
@@ -227,7 +229,7 @@ export class Renderer {
       element.style.height = 'auto';
     }
 
-    this.updateNodeColor(element, node.color);
+    this.updateNodeAppearance(element, node);
 
     // Top-Left Icon Badge
     if (node.icon) {
@@ -312,6 +314,7 @@ export class Renderer {
 
     header.appendChild(textSpan);
     element.appendChild(header);
+    this.renderNodeDrawing(element, node.drawing);
 
     this.updateCollapseControls(node, element, isRoot);
 
@@ -491,7 +494,7 @@ export class Renderer {
 
   measureNode(node) {
     const element = this.nodeElements.get(node.id);
-    const isRoot = element.classList.contains('root-node');
+    const isRoot = element.matches('.root-node:not([data-basic-node-style])');
     const { width, height, minHeight, transition } = element.style;
     element.style.transition = 'none';
     element.style.minHeight = '0';
@@ -638,6 +641,7 @@ export class Renderer {
       imgContainer.remove();
     }
 
+    this.renderNodeDrawing(element, node.drawing);
     this.updateCollapseControls(node, element, isRoot);
 
     // Update colors
@@ -648,10 +652,11 @@ export class Renderer {
     if (wasSelected) element.classList.add('selected');
     if (wasEditing) element.classList.add('editing');
     if (hadMath) element.classList.add('has-math');
-    this.updateNodeColor(element, node.color);
+    this.updateNodeAppearance(element, node);
   }
 
-  updateNodeColor(element, color) {
+  updateNodeAppearance(element, { color, basicStyle }) {
+    element.toggleAttribute('data-basic-node-style', basicStyle === true);
     if (typeof color === 'string' && color.trim()) {
       element.dataset.nodeColor = color.trim().toLowerCase();
       element.style.setProperty('--custom-node-color', color);
@@ -696,6 +701,24 @@ export class Renderer {
         onResize: width => this.onInlineImageResize?.(node.id, source, occurrence, width)
       });
     }
+  }
+
+  renderNodeDrawing(element, strokes) {
+    if (this.renderedNodeDrawings.get(element) === strokes) return;
+    let preview = element.querySelector('.node-drawing');
+    if (!strokes?.length) {
+      preview?.remove();
+      this.renderedNodeDrawings.delete(element);
+      return;
+    }
+    if (!preview) {
+      preview = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      preview.setAttribute('class', 'node-drawing');
+      preview.setAttribute('aria-hidden', 'true');
+      element.querySelector('.node-header').after(preview);
+    }
+    renderDrawingPreview(preview, strokes);
+    this.renderedNodeDrawings.set(element, strokes);
   }
 
   getNodeTextHTML(element) {
@@ -1096,8 +1119,8 @@ export class Renderer {
         pathElement.removeAttribute('stroke-dasharray');
       }
 
-      const isSelected = this.selectedConnectionId === conn.id;
-      pathElement.setAttribute('class', `free-connector-path ${lineD} ${isSelected ? 'selected-connector' : ''}`);
+      const isSelected = this.allLinesSelected || this.selectedConnectionId === conn.id;
+      pathElement.setAttribute('class', `free-connector-path ${lineD}${isSelected ? ' selected-connector' : ''}`);
 
       this.renderConnectorArrows(pathElement, conn.lineArrow, lineColor, conn);
       this.renderConnectorLabel(pathId, activePaths, conn.lineText, lineColor, connectorInfo, event => {

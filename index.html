@@ -17,9 +17,9 @@
   <link rel="stylesheet" href="vendor/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=87.0">
-  <link rel="stylesheet" href="css/canvas.css?v=86.13">
-  <link rel="stylesheet" href="css/toolbar.css?v=86.17">
+  <link rel="stylesheet" href="css/index.css?v=87.1">
+  <link rel="stylesheet" href="css/canvas.css?v=87.1">
+  <link rel="stylesheet" href="css/toolbar.css?v=87.1">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -313,6 +313,9 @@
       <button id="btn-select-all-lines" class="toolbar-btn" data-tooltip="Select All Lines" data-i18n-title="toolbar.selectAllLines" style="color: #06B6D4;">
         <svg viewBox="0 0 24 24"><path d="M4 12h16M4 6h16M4 18h16" stroke-dasharray="3 3"/></svg>
       </button>
+      <button id="btn-drawing" type="button" class="toolbar-btn" aria-pressed="false" aria-controls="drawing-tools" data-i18n-title="drawing.toggle" data-i18n-aria-label="drawing.toggle" title="Freehand drawing">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 7-7a2.1 2.1 0 0 0-3-3l-7 7-1 4 4-1zm2-8 3 3M3 18c2-2 4-2 5 0s3 3 5 1 4-2 7 0"/></svg>
+      </button>
     </div>
 
     <div class="toolbar-separator"></div>
@@ -395,8 +398,40 @@
       <svg id="svg-connectors" xmlns="http://www.w3.org/2000/svg">
         <defs></defs>
       </svg>
+      <svg id="svg-drawings" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <div id="nodes-container"></div>
     </div>
+    <div id="drawing-surface" aria-hidden="true" hidden></div>
+  </div>
+
+  <div id="drawing-tools" role="group" aria-label="Drawing tools" data-i18n-aria-label="drawing.tools" hidden>
+    <div class="drawing-brush-controls">
+      <button type="button" class="toolbar-btn" data-drawing-tool="pan" aria-pressed="false" data-i18n-title="drawing.pan" data-i18n-aria-label="drawing.pan" title="Pan drawing area">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v7c0 4-2 7-6 7h-1c-2 0-4-1-5-3l-4-5a1.6 1.6 0 0 1 2.4-2z"/></svg>
+      </button>
+      <button type="button" class="toolbar-btn" data-drawing-tool="pen" aria-pressed="true" data-i18n-title="drawing.pen" data-i18n-aria-label="drawing.pen" title="Pen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 11-11 3 3L7 20l-4 1 1-4zm11-11 2-2a2.1 2.1 0 0 1 3 3l-2 2"/></svg>
+      </button>
+      <button type="button" class="toolbar-btn" data-drawing-tool="highlighter" aria-pressed="false" data-i18n-title="drawing.highlighter" data-i18n-aria-label="drawing.highlighter" title="Highlighter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 12 8-8 3 3-8 8m-3-3 3 3-3 3H6v-4l4-2zM5 18l-2 2h11"/></svg>
+      </button>
+      <button type="button" class="toolbar-btn" data-drawing-tool="eraser" aria-pressed="false" data-i18n-title="drawing.eraser" data-i18n-aria-label="drawing.eraser" title="Eraser">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 19-4-4a2 2 0 0 1 0-3l7-7a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-5 5H8zm0-9 8 8m-2 1h7"/></svg>
+      </button>
+      <span class="toolbar-separator" aria-hidden="true"></span>
+      <input id="drawing-color" type="color" value="#4f7ffd" aria-label="Stroke color" title="Stroke color" data-i18n-title="drawing.color" data-i18n-aria-label="drawing.color">
+      <select id="drawing-width" aria-label="Stroke width" title="Stroke width" data-i18n-title="drawing.width" data-i18n-aria-label="drawing.width">
+        <option value="2">2 px</option>
+        <option value="4" selected>4 px</option>
+        <option value="8">8 px</option>
+        <option value="14">14 px</option>
+        <option value="22">22 px</option>
+        <option value="32">32 px</option>
+      </select>
+    </div>
+    <button id="btn-close-drawing" type="button" class="toolbar-btn" data-i18n-title="drawing.exit" data-i18n-aria-label="drawing.exit" title="Exit drawing mode (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
   </div>
 
 
@@ -430,6 +465,7 @@
         <h4 id="props-color-title" data-i18n="props.color">Color</h4>
         <div class="color-picker" id="color-picker" role="group" aria-labelledby="props-color-title">
           <button type="button" class="color-swatch" aria-pressed="false" data-color="" style="background: #1E1E3F; border: 1.5px solid #6C5CE7;" title="Màu ban đầu (Default #1E1E3F)"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#FFFFFF" style="background: #fff;" data-i18n-title="props.white" data-i18n-aria-label="props.white" title="White" aria-label="White"></button>
           <button type="button" class="color-swatch" aria-pressed="false" data-color="#000000" style="background: #000000; border: 1.5px solid rgba(255, 255, 255, 0.25);" title="Black"></button>
           <button type="button" class="color-swatch" aria-pressed="false" data-color="#6C5CE7" style="--custom-node-color: #6C5CE7;" title="Purple"></button>
           <button type="button" class="color-swatch" aria-pressed="false" data-color="#3B82F6" style="--custom-node-color: #3B82F6;" title="Blue"></button>
@@ -591,6 +627,10 @@
             <span style="color: #3B82F6;">📷</span>
             <span>Chèn / Dán Ảnh</span>
           </button>
+          <button id="right-fmt-drawing-btn" type="button" class="fmt-btn fmt-btn-action" data-i18n-title="drawing.inNode" title="Draw in node">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 11-11 3 3L7 20l-4 1 1-4zm11-11 2-2a2.1 2.1 0 0 1 3 3l-2 2"/></svg>
+            <span data-i18n="drawing.inNode">Draw in node</span>
+          </button>
           <input type="file" id="right-image-input" accept="image/*" style="display: none;" multiple>
         </div>
 
@@ -627,6 +667,8 @@
             <input id="image-width" type="number" min="24" max="1600" step="any">
             <button id="image-width-larger" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthLarger" data-i18n-aria-label="editor.imageWidthLarger" title="Increase image width by 10 px" aria-label="Increase image width by 10 px">+10</button>
           </div>
+          <button id="edit-inline-drawing" type="button" class="btn btn-secondary" data-i18n="drawing.editNode" hidden>Edit drawing</button>
+          <button id="move-editor-image" type="button" class="btn btn-secondary" aria-pressed="false" data-i18n="editor.moveImage">Move</button>
           <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
         </div>
         <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
@@ -652,6 +694,42 @@
       <button id="btn-cancel-right-editor" class="btn btn-secondary">
         Hủy
       </button>
+    </div>
+  </div>
+
+  <div id="node-drawing-modal" class="modal-overlay">
+    <div class="modal-content node-drawing-modal-content" role="dialog" aria-modal="true" aria-labelledby="node-drawing-title" tabindex="-1">
+      <div class="modal-header">
+        <h2 id="node-drawing-title" data-i18n="drawing.inNode">Draw in node</h2>
+        <button id="btn-close-node-drawing" type="button" class="toolbar-btn" data-i18n-aria-label="general.close" data-i18n-title="general.close" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="node-drawing-tools" role="group" aria-label="Drawing tools" data-i18n-aria-label="drawing.tools" hidden>
+        <div class="node-drawing-navigation">
+          <button type="button" class="toolbar-btn" data-drawing-action="zoom-out" data-i18n-aria-label="drawing.zoomOut" data-i18n-title="drawing.zoomOut">−</button>
+          <button type="button" class="toolbar-btn" data-drawing-action="zoom-in" data-i18n-aria-label="drawing.zoomIn" data-i18n-title="drawing.zoomIn">+</button>
+          <button type="button" class="toolbar-btn" data-drawing-action="fit" data-i18n-aria-label="drawing.fit" data-i18n-title="drawing.fit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
+          </button>
+        </div>
+        <div class="node-drawing-history">
+          <button type="button" class="toolbar-btn" data-drawing-action="undo" data-i18n-aria-label="toolbar.undo" data-i18n-title="toolbar.undo" aria-label="Undo" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          </button>
+          <button type="button" class="toolbar-btn" data-drawing-action="redo" data-i18n-aria-label="toolbar.redo" data-i18n-title="toolbar.redo" aria-label="Redo" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.13-9.36L23 10"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="node-drawing-board">
+        <svg id="svg-node-drawing" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+        <div id="node-drawing-surface" aria-hidden="true" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-node-drawing" type="button" class="btn btn-secondary" data-i18n="general.cancel">Cancel</button>
+        <button id="btn-apply-node-drawing" type="button" class="btn btn-primary" data-i18n="drawing.applyNode">Use drawing</button>
+      </div>
     </div>
   </div>
 
@@ -821,14 +899,15 @@
             <ol>
               <li>Mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> và chọn hoặc tạo một dự án.</li>
               <li>Trong <strong>APIs &amp; Services → Library</strong>, tìm và bật <strong>Google Drive API</strong>.</li>
+              <li>Trong Google Auth Platform, cấu hình <strong>Branding</strong> và <strong>Audience</strong>. Nếu ứng dụng External đang ở chế độ Testing, thêm tài khoản sẽ dùng Drive vào <strong>Test users</strong>.</li>
               <li>Mở trang <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients</a> trong Google Auth Platform. Chọn <strong>Create client</strong> rồi chọn loại <strong>Web application</strong>.</li>
               <li>Thêm địa chỉ Mindflow đang mở vào <strong>Authorized JavaScript origins</strong>.
                 Dùng đúng địa chỉ hiển thị dưới ô Client ID, bao gồm cả cổng khi chạy local.
                 Khi dùng localhost, thêm cả http://localhost và địa chỉ có cổng.
               </li>
-              <li>Nếu dự án đang ở chế độ <strong>Testing</strong>, thêm email đăng nhập vào <strong>Audience → Test users</strong>.
-              </li>
-              <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong> và chọn <strong>Kết nối Google Drive</strong>. Khi phiên hết hạn, chọn <strong>Kết nối lại</strong>.</li>
+              <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong>.</li>
+              <li>Bấm <strong data-i18n="gdrive.connect">Kết nối</strong>, chọn đúng tài khoản Google và cho phép Mindflow tạo, mở và lưu tệp trên Drive. Cho phép trình duyệt mở cửa sổ đăng nhập.</li>
+              <li>Bấm <strong data-i18n="gdrive.save">Lưu lên Drive</strong>. Các lần lưu sau cập nhật cùng tệp. Khi phiên hết hạn, chọn <strong data-i18n="gdrive.reconnect">Kết nối lại</strong> và xác nhận đúng tài khoản.</li>
             </ol>
           </section>
           <section aria-labelledby="gdrive-token-guide-title">
@@ -841,6 +920,15 @@
               <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
               <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
               <li>Dán <strong>Access Token</strong> vào ô tương ứng bên dưới rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
+            </ol>
+          </section>
+          <section aria-labelledby="gdrive-verify-guide-title">
+            <h3 id="gdrive-verify-guide-title">Kiểm tra lần lưu sau có cập nhật đúng tệp</h3>
+            <ol>
+              <li>Đặt tên riêng cho sơ đồ thử, thêm một node ghi <strong>Lần 1</strong>, lưu node rồi bấm <strong data-i18n="gdrive.save">Lưu lên Google Drive</strong>.</li>
+              <li>Trong Drive, tìm tệp <code>.mindflow</code> vừa tạo và sao chép đường liên kết của tệp.</li>
+              <li>Quay lại cùng sơ đồ trong Mindflow. Đổi chữ thành <strong>Lần 2</strong>, lưu node rồi lưu lên Drive lần nữa.</li>
+              <li>Mở lại liên kết đã sao chép và kiểm tra thời gian sửa đổi. Trong Mindflow, làm mới danh sách tệp Drive và mở lại tệp. Bạn sẽ thấy <strong>Lần 2</strong> trong node.</li>
             </ol>
           </section>
         </div>
@@ -1264,7 +1352,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=87.0"></script>
+  <script type="module" src="js/app.js?v=87.1"></script>
 </body>
 </html>
 

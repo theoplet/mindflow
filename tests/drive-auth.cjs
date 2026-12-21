@@ -28,7 +28,7 @@ function fixture(t) {
     popups, requests, localStorage, sessionStorage,
     tick: ms => t.mock.timers.tick(ms),
     respond: (config, token) => config.callback({ access_token: token, expires_in: 3600, scope: config.scope }),
-    profile: () => Response.json(user),
+    profile: () => Response.json({user: {emailAddress:user.email, displayName:user.name}}),
     files: () => Response.json({ files: [{ id: 'Drive_123-abc', name: 'Bài tập.mindflow' }] })
   };
   const google = { accounts: { oauth2: {
@@ -44,7 +44,7 @@ function fixture(t) {
   api.google = google;
   const location = new URL('https://mindflow.example.invalid/');
   const context = {
-    Date, setTimeout, clearTimeout, URL, URLSearchParams, Response, Headers, TextDecoder, queueMicrotask,
+    Date, setTimeout, clearTimeout, URL, URLSearchParams, Response, Headers, TextEncoder, TextDecoder, queueMicrotask,
     localStorage, sessionStorage, google, location, window: { google, location },
     async fetch(url, options = {}) {
       const target = new URL(url);
@@ -264,7 +264,7 @@ for (const sameAccount of [true, false]) {
     drive.queueAutoSave('local', 'Latest', () => ({ revision: 2 }));
     assert.equal(writes.length, 0);
     assert.equal(popups.length, 1);
-    if (!sameAccount) api.profile = () => Response.json({ email: 'other@example.invalid', sub: '99999' });
+    if (!sameAccount) api.profile = () => Response.json({ user: { emailAddress: 'other@example.invalid' } });
     await drive.ensureToken();
     tick(1);
     await new Promise(setImmediate);
@@ -288,7 +288,7 @@ test('an unfinished thumbnail cannot send the previous account’s map under new
   const pending = drive.saveLinkedMap('local', 'Draft', '{}', thumbnail);
   await new Promise(setImmediate);
   drive.disconnect();
-  api.profile = () => Response.json({ email: 'other@example.invalid', sub: '99999' });
+  api.profile = () => Response.json({ user: { emailAddress: 'other@example.invalid' } });
   await drive.authorize();
   ready({});
   await assert.rejects(pending, { code: 'DRIVE_CHANGED' });
@@ -324,4 +324,35 @@ test('bad persisted client ID and missing GIS SDK report distinct recoverable er
   api.google.accounts.oauth2 = oauth2;
   await drive.authorize();
   assert.equal(drive.isConnected(), true);
+});
+
+test('Drive search hints are UTF-8 strings and an inaccessible link never creates another file', async t => {
+  const api = fixture(t);
+  await login(api);
+  const { drive, requests } = api;
+  drive.setMapLink('m', {fileId: 'abc_123'});
+  api.files = () => Response.json({}, {status:404});
+  const before = requests.length;
+  const text = 'Mạch điện⚡'.repeat(20000);
+  await assert.rejects(drive.saveLinkedMap('m','Map','{}',{indexableText:text}), {code:'DRIVE_MISSING_FILE'});
+  assert.equal(requests.length, before + 1);
+  assert.equal(requests.at(-1).method, 'PATCH');
+  assert.equal(drive.getMapLink('m').fileId, 'abc_123');
+  const metadata = JSON.parse(requests.at(-1).body.split('\r\n\r\n')[1].split('\r\n--')[0]);
+  const hint = metadata.contentHints.indexableText;
+  assert.equal(typeof hint, 'string');
+  assert.ok(text.startsWith(hint));
+  assert.ok(Buffer.byteLength(hint) <= 128000 && Buffer.byteLength(hint) > 127996);
+});
+
+test('a saved expiry from the desktop version is not extended on migration', t => {
+  const api = fixture(t);
+  api.localStorage.setItem('mindflow_gdrive_token', 'legacy');
+  api.localStorage.setItem('mindflow_gdrive_expires_at', String(Date.now() + 3000));
+  const drive = api.reload();
+  assert.ok(drive.isConnected());
+  assert.equal(api.localStorage.getItem('mindflow_gdrive_expires_at'), null);
+  api.tick(4000);
+  assert.equal(drive.isConnected(), false);
+  assert.equal(drive.needsReconnect, true);
 });

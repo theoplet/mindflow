@@ -5,7 +5,7 @@
 
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
 export const DRIVE_AUTO_SAVE_MINUTES = [0, 1, 5, 10, 15, 30];
-export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
+export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install';
 
 const CLIENT_ID = /^\d+(?:-[a-z\d_-]+)?\.apps\.googleusercontent\.com$/i;
 const TOKEN_KEY = 'mindflow_gdrive_token';
@@ -48,7 +48,10 @@ export class GDrive {
     this.mapSaves = new Map();
     this.autoSaveMinutes = 0;
     this.autoSaveJobs = new Map();
-    if (this.token) this.storeSession(this.token, this.expiresAt || Date.now() + 3600_000);
+    // Honour the previous desktop build's deadline during one-time migration.
+    const legacyExpiry = Number(localStorage.getItem('mindflow_gdrive_expires_at'));
+    localStorage.removeItem('mindflow_gdrive_expires_at');
+    if (this.token) this.storeSession(this.token, this.expiresAt || legacyExpiry || Date.now() + 3600_000);
   }
 
   async init() {
@@ -58,7 +61,7 @@ export class GDrive {
       const user = await this.fetchUserProfile(token);
       if (token !== this.token) return;
       this.user = user;
-      this.loginHint = user.email || user.sub || '';
+      this.loginHint = user.email || user.permissionId || '';
       sessionStorage.setItem(HINT_KEY, this.loginHint);
       this.notify();
     } catch (error) {
@@ -128,7 +131,8 @@ export class GDrive {
     const gis = window.google?.accounts?.oauth2;
     if (!gis?.initTokenClient) throw driveError('DRIVE_GIS', 'Google sign-in did not load.');
     const version = ++this.authVersion;
-    const hint = loginHint || this.loginHint;
+    // A Drive permission ID identifies a queued save, but is not a GIS sign-in hint.
+    const hint = loginHint || (this.loginHint.includes('@') ? this.loginHint : '');
     let timeout;
     const pending = new Promise((resolve, reject) => {
       const fail = type => reject(driveError(type, 'Google authorization failed: ' + type));
@@ -176,17 +180,17 @@ export class GDrive {
       throw driveError('invalid_token', 'Invalid Google Drive access token.');
     }
     this.cancelPopup?.();
-    return this.activate(token, 3600, ++this.authVersion, true);
+    return this.activate(token, 3600, ++this.authVersion);
   }
 
-  async activate(token, seconds = 3600, version, manual = false) {
+  async activate(token, seconds = 3600, version) {
     if (version !== this.authVersion) throw driveError('popup_closed', 'Authorization canceled.');
     const expiresAt = Date.now() + Number(seconds) * 1000;
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw reconnectError();
-    const user = await this.fetchUserProfile(token, manual);
+    const user = await this.fetchUserProfile(token);
     if (version !== this.authVersion) throw driveError('popup_closed', 'Authorization canceled.');
     if (Date.now() >= expiresAt) throw reconnectError();
-    const account = user.email || user.sub || '';
+    const account = user.email || user.permissionId || '';
     const sameAccount = Boolean(account && account === this.loginHint);
     this.loginHint = account;
     sessionStorage.setItem(HINT_KEY, account);
@@ -201,19 +205,15 @@ export class GDrive {
     return user;
   }
 
-  async fetchUserProfile(token = this.token, manual = false) {
+  async fetchUserProfile(token = this.token) {
+    // Drive's own account endpoint works for both OAuth and manual drive.file grants.
     const headers = { Authorization: 'Bearer ' + token };
-    // The manual drive.file grant does not include the OAuth userinfo scopes.
-    if (!manual) {
-      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers });
-      if (res.ok) return res.json();
-    }
     const res = await fetch('https://www.googleapis.com/drive/v3/about?fields=user', { headers });
     if (res.status === 401) throw reconnectError();
     if (!res.ok) throw driveError('insufficient_scope', 'Check Drive API and drive.file permission.');
     const { user } = await res.json();
     if (!user) throw driveError('invalid_token', 'Google Drive account could not be verified.');
-    return { name: user.displayName, email: user.emailAddress, picture: user.photoLink };
+    return { name: user.displayName, email: user.emailAddress, picture: user.photoLink, permissionId: user.permissionId };
   }
 
   async request(url, options = {}) {
@@ -473,9 +473,10 @@ export class GDrive {
       };
     }
     if (opts?.indexableText) {
-      contentHints.indexableText = {
-        text: opts.indexableText
-      };
+      // Drive v3 accepts one UTF-8 string up to 128 KB, including multi-byte characters.
+      const bytes = new Uint8Array(128_000);
+      const { read } = new TextEncoder().encodeInto(opts.indexableText, bytes);
+      contentHints.indexableText = opts.indexableText.slice(0, read);
     }
     if (Object.keys(contentHints).length > 0) {
       fileMeta.contentHints = contentHints;
@@ -512,6 +513,9 @@ export class GDrive {
       body: body
     });
 
+    if (driveFileId && res.status === 404) {
+      throw driveError('DRIVE_MISSING_FILE', 'Tệp không còn trên Drive hoặc tài khoản hiện tại không có quyền. Hãy kiểm tra tệp, tài khoản và Client ID đã dùng khi tạo tệp.');
+    }
     if (res.status === 409 && !driveFileId && opts.createId) {
       // Drive already accepted an earlier POST with our pre-generated ID.
       return this.saveFile(filename, contentString, opts.createId, opts);

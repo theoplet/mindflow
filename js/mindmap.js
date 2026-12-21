@@ -1,5 +1,6 @@
 import { clamp, generateId, deepClone } from './utils.js';
 import { normalizeBackground } from './background.js';
+import { normalizeDrawings } from './drawing_geometry.js';
 
 export const ARROW_DIMENSIONS = {
   arrowLength: { min: 6, max: 40, defaultValue: 14 },
@@ -22,6 +23,22 @@ export function getVisibleChildren(node) {
   return !node || node.collapsed ? [] : (node.children || []).filter(child => !child.hidden);
 }
 
+function normalizeNodeDrawing(drawing) {
+  const strokes = normalizeDrawings(drawing);
+  return strokes.length ? strokes : undefined;
+}
+
+function cloneBranchConnections(connections, nodeIds, externalNodes) {
+  const copies = [];
+  for (const link of connections) {
+    if (!nodeIds.has(link.fromId) && !nodeIds.has(link.toId)) continue;
+    const fromId = nodeIds.get(link.fromId) ?? externalNodes?.get(link.fromId)?.id;
+    const toId = nodeIds.get(link.toId) ?? externalNodes?.get(link.toId)?.id;
+    if (fromId && toId) copies.push({ ...link, id: generateId(), fromId, toId });
+  }
+  return copies;
+}
+
 export class MindMap {
   constructor() {
     this.roots = [];
@@ -37,6 +54,7 @@ export class MindMap {
     this.smartAutoLayout = true;
     this.connections = [];
     this.background = null;
+    this.drawings = [];
   }
 
   get root() {
@@ -127,6 +145,7 @@ export class MindMap {
 
   createDefault() {
     this.roots = [];
+    this.drawings = [];
     Object.assign(this.globalLineStyle, resolveArrowSize());
     const root = this.createNode('Central Topic', null, '🧠');
     this.roots.push(root);
@@ -203,6 +222,7 @@ export class MindMap {
     delete node.relativeY;
     if (node.x !== undefined) node.customX = node.x;
     if (node.y !== undefined) node.customY = node.y;
+    node.basicStyle = true;
 
     this.roots.push(node);
     this._rebuildNodeMap();
@@ -337,7 +357,8 @@ export class MindMap {
     if (!node) return false;
     
     let structureChanged = false;
-    for (const [key, value] of Object.entries(props)) {
+    for (const [key, input] of Object.entries(props)) {
+      const value = key === 'drawing' ? normalizeNodeDrawing(input) : input;
       if (node[key] !== value) {
         if (value === undefined) {
           delete node[key];
@@ -423,6 +444,11 @@ export class MindMap {
     if (next?.image === current?.image && next?.blur === current?.blur && next?.opacity === current?.opacity) return;
 
     this.background = next;
+    this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  setDrawings(drawings) {
+    this.drawings = normalizeDrawings(drawings);
     this.emit('structureChanged', { root: this.root, roots: this.roots });
   }
 
@@ -525,12 +551,14 @@ export class MindMap {
   }
 
   toJSON(dedupeImages = true) {
-    if (!this.roots || this.roots.length === 0) return { roots: [] };
+    const drawings = deepClone(this.drawings);
+    if (!this.roots || this.roots.length === 0) return { roots: [], drawings };
     const background = this.background ? { ...this.background } : undefined;
 
     if (!dedupeImages) {
       return {
         roots: deepClone(this.roots),
+        drawings,
         background,
         connections: deepClone(this.connections || []),
         globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
@@ -545,6 +573,7 @@ export class MindMap {
     const processNode = (node) => {
       if (!node) return node;
       const copy = { ...node };
+      if (copy.drawing) copy.drawing = deepClone(copy.drawing);
 
       if (Array.isArray(copy.images)) {
         copy.images = copy.images.map(img => {
@@ -573,6 +602,7 @@ export class MindMap {
     const cleanRoots = this.roots.map(processNode);
     return {
       roots: cleanRoots,
+      drawings,
       background,
       connections: deepClone(this.connections || []),
       imagePool: Object.keys(imagePool).length > 0 ? imagePool : undefined,
@@ -615,16 +645,20 @@ export class MindMap {
 
       const normalizeNode = (node) => {
         if (!node || typeof node !== 'object') return null;
-        const text = node.text || node.title || node.name || node.label || node.topic || 'Topic';
+        const { drawing, ...fields } = node;
+        const text = node.text === '' ? '' : node.text || node.title || node.name || node.label || node.topic || 'Topic';
         const id = node.id || generateId();
         const rawChildren = Array.isArray(node.children) ? node.children : (Array.isArray(node.topics) ? node.topics : (Array.isArray(node.subtopics) ? node.subtopics : []));
         const children = rawChildren.map(normalizeNode).filter(Boolean);
-        return {
-          ...node,
+        const normalized = {
+          ...fields,
           id,
           text,
           children
         };
+        const strokes = normalizeNodeDrawing(drawing);
+        if (strokes) normalized.drawing = strokes;
+        return normalized;
       };
 
       if (Array.isArray(data.roots)) {
@@ -637,7 +671,7 @@ export class MindMap {
         return this.fromJSON(data.tree, emitEvent);
       } else if (data.root) {
         return this.fromJSON(data.root, emitEvent);
-      } else if (data.id || data.text || data.title || data.name || data.children || data.topics) {
+      } else if (data.id || data.text || data.text === '' || data.title || data.name || data.children || data.topics) {
         const singleRoot = normalizeNode(data);
         this.roots = singleRoot ? [singleRoot] : [];
       } else {
@@ -650,6 +684,8 @@ export class MindMap {
       if (this.roots.length === 0) {
         this.createDefault();
       }
+
+      this.drawings = normalizeDrawings(data.drawings);
 
       if (Array.isArray(data.connections)) {
         this.connections = deepClone(data.connections);
@@ -672,7 +708,7 @@ export class MindMap {
     }
   }
 
-  _smartCloneNode(node) {
+  _smartCloneNode(node, nodeIds, positions, parentPosition = null) {
     if (!node) return node;
     const copy = {
       id: generateId(),
@@ -689,8 +725,35 @@ export class MindMap {
       highlightColor: node.highlightColor,
       icon: node.icon,
       notes: node.notes,
-      collapsed: false
+      collapsed: Boolean(node.collapsed)
     };
+    nodeIds.set(node.id, copy.id);
+    for (const key of ['lineWidth', 'lineOpacity', 'lineDash', 'lineColor', 'lineArrow', 'lineText', 'arrowLength', 'arrowWidth']) {
+      if (Object.hasOwn(node, key)) copy[key] = node[key];
+    }
+
+    // Only descendants inherit offsets. The pasted branch root gets a new anchor at its destination.
+    const displayed = positions?.get(node.id);
+    const position = displayed ?? { x: node.customX ?? node.x, y: node.customY ?? node.y };
+    if (parentPosition) {
+      if (Number.isFinite(node.relativeX) && Number.isFinite(node.relativeY)) {
+        copy.relativeX = node.relativeX;
+        copy.relativeY = node.relativeY;
+      } else if ((displayed || !positions?.size || Number.isFinite(node.customX)) &&
+                 [position.x, position.y, parentPosition.x, parentPosition.y].every(Number.isFinite)) {
+        copy.relativeX = position.x - parentPosition.x;
+        copy.relativeY = position.y - parentPosition.y;
+      }
+      if (node.hidden) copy.hidden = true;
+    } else if (positions) {
+      copy.x = position.x;
+      copy.y = position.y;
+    }
+    if (node.side) copy.side = node.side;
+
+    const drawing = normalizeNodeDrawing(node.drawing);
+    if (drawing) copy.drawing = drawing;
+    if (node.basicStyle === true) copy.basicStyle = true;
 
     if (node.images) {
       copy.images = node.images;
@@ -702,7 +765,7 @@ export class MindMap {
     if (node.customHeight) copy.customHeight = node.customHeight;
 
     if (Array.isArray(node.children) && node.children.length > 0) {
-      copy.children = node.children.map(child => this._smartCloneNode(child));
+      copy.children = node.children.map(child => this._smartCloneNode(child, nodeIds, positions, position));
     } else {
       copy.children = [];
     }
@@ -710,10 +773,15 @@ export class MindMap {
     return copy;
   }
 
-  copySubtree(nodeId) {
+  copySubtree(nodeId, layout, mapId) {
     const node = this.findNode(nodeId);
     if (!node) return null;
-    return this._smartCloneNode(node);
+    const positions = new Map(layout?.map(item => [item.id, item]));
+    const nodeIds = new Map();
+    const snapshot = this._smartCloneNode(node, nodeIds, positions);
+    snapshot.sourceMapId = mapId;
+    snapshot.connections = cloneBranchConnections(this.connections, nodeIds, this.nodeMap);
+    return snapshot;
   }
 
   _stripKaTeXHTML(text) {
@@ -736,17 +804,18 @@ export class MindMap {
     return node;
   }
 
-  pasteSubtree(parentId, subtreeData) {
+  pasteSubtree(parentId, subtreeData, mapId) {
     if (!subtreeData) return null;
-    const clone = this._smartCloneNode(subtreeData);
+    const nodeIds = new Map();
+    const clone = this._smartCloneNode(subtreeData, nodeIds);
+    const externalNodes = mapId && mapId === subtreeData.sourceMapId ? this.nodeMap : null;
+    const links = cloneBranchConnections(subtreeData.connections ?? [], nodeIds, externalNodes);
 
     const parent = parentId ? this.findNode(parentId) : null;
     if (parent) {
       if (!Array.isArray(parent.children)) parent.children = [];
       parent.children.push(clone);
       if (parent.collapsed) parent.collapsed = false;
-      this._rebuildNodeMap();
-      this.emit('nodeAdded', { parentId, node: clone });
     } else {
       // Paste as new Central Topic root
       const origX = subtreeData.customX !== undefined ? subtreeData.customX : (subtreeData.x || 0);
@@ -754,17 +823,36 @@ export class MindMap {
       clone.customX = origX + 60;
       clone.customY = origY + 60;
       this.roots.push(clone);
-      this._rebuildNodeMap();
-      this.emit('nodeAdded', { parentId: null, node: clone });
     }
 
-    this.emit('structureChanged', { root: this.root, roots: this.roots });
+    this.connections = this.connections.concat(links);
+    this._rebuildNodeMap();
+    this.emit('nodeAdded', { parentId: parent?.id ?? null, node: clone });
+    this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
     return clone;
   }
 
   setGlobalLineStyle(style = {}) {
     this.globalLineStyle = { ...this.globalLineStyle, ...style };
     this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  setAllLineStyles(style) {
+    const properties = {
+      width: 'lineWidth',
+      opacity: 'lineOpacity',
+      dash: 'lineDash',
+      color: 'lineColor',
+      arrow: 'lineArrow'
+    };
+    const overrides = {};
+    for (const key of Object.keys(properties)) {
+      if (Object.hasOwn(style, key)) overrides[properties[key]] = style[key];
+    }
+    for (const line of [...this.getAllNodes(), ...this.connections]) {
+      Object.assign(line, overrides);
+    }
+    this.setGlobalLineStyle(style);
   }
 
   setAllArrowSizes(size) {
