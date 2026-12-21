@@ -421,7 +421,7 @@ test('Save during image paste preserves the insertion point after reload', async
 
 test('formulas run inline with prose and use display math on their own line', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
-    // KaTeX's CDN is blocked in the local suite. Expose the mode requested by the renderer.
+    // Isolate mode selection. The download test below exercises the bundled KaTeX renderer.
     window.katex = {
       renderToString: (_formula, { displayMode }) => `<span data-math-mode="${displayMode ? 'display' : 'inline'}"></span>`
     };
@@ -582,4 +582,115 @@ test('status bar clipboard copies and moves branches using the selected destinat
   }, ids)).toBe(true);
   await expect(paste).toBeDisabled();
   await expect(source).not.toHaveClass(/\bcut-pending\b/);
+});
+
+async function downloadMap(page, hasTouch, format) {
+  await activate(page.locator('#btn-export'), hasTouch);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    activate(page.locator(`#export-modal [data-format="${format}"]`), hasTouch)
+  ]);
+  expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`, 'i'));
+  expect(await download.failure()).toBeNull();
+  await expect(page.locator('#export-modal')).toBeHidden();
+  return require('node:stream/consumers').buffer(await download.createReadStream());
+}
+
+test('PNG, SVG and PDF preserve a resized node with math and mixed images at reduced zoom', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const patch = color => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 32;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 32, 16);
+      return canvas.toDataURL();
+    };
+    // Keep connectors distinct from the black node during pixel measurement.
+    mindmap.globalLineStyle.color = '#64748b';
+    // Only the last term is magenta. If the long equation is clipped, its pixels disappear.
+    const equation = String.raw`\[\frac{a+b}{x^2}+P_1+P_2+P_3+P_4+P_5+P_6+\textcolor{#ff00ff}{P_7}\]`;
+    mindmap.updateNode(mindmap.root.id, {
+      customWidth: 240, customHeight: 300, color: '#000000', icon: '',
+      text: `Điện<img style="width:48px;display:inline-block" src="${patch('#00ffff')}"> $x_i$<br>${equation}`,
+      images: ['#f00', '#ff0', '#00f', '#0f0'].map(color => ({ src: patch(color), width: 32 }))
+    });
+  });
+  const root = page.locator('.mindmap-node.root-node');
+  await expect(root.locator('.katex-html .mfrac')).toHaveCount(1);
+  await expect(root.locator('img')).toHaveCount(5);
+  await expect(root).toHaveCSS('width', '240px');
+  await expect(root).toHaveCSS('height', '300px');
+  const zoom = page.locator('#zoom-level');
+  const initial = parseInt(await zoom.textContent(), 10);
+  await activate(page.locator('#btn-zoom-out'), hasTouch);
+  await expect.poll(async () => parseInt(await zoom.textContent(), 10)).toBeLessThan(initial);
+
+  const png = await downloadMap(page, hasTouch, 'png');
+  const pixels = await page.evaluate(async base64 => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + base64;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const boxes = {};
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (data[i + 3] < 250) continue;
+      let key;
+      if (!r && !g && !b) key = 'node';
+      else if (r < 16 && g > 240 && b < 16) key = 'fourth';
+      else if (r < 16 && g > 240 && b > 240) key = 'inline';
+      else if (r > 175 && g < 40 && b > 175) key = 'lastTerm';
+      else continue;
+      const x = (i / 4) % canvas.width, y = Math.floor(i / 4 / canvas.width);
+      const box = boxes[key] ??= { left: x, right: x, top: y, bottom: y };
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x);
+      box.top = Math.min(box.top, y);
+      box.bottom = Math.max(box.bottom, y);
+    }
+    return boxes;
+  }, png.toString('base64'));
+  // Zoom changes the view only. A small map exports at twice its true CSS size.
+  for (const [name, width, height] of [['node', 480, 600], ['fourth', 64, 32], ['inline', 96, 48]]) {
+    const box = pixels[name];
+    expect(box, name).toBeDefined();
+    expect(Math.abs(box.right - box.left + 1 - width), name).toBeLessThanOrEqual(3);
+    expect(Math.abs(box.bottom - box.top + 1 - height), name).toBeLessThanOrEqual(3);
+  }
+  for (const name of ['fourth', 'inline', 'lastTerm']) {
+    const box = pixels[name];
+    expect(box, name).toBeDefined();
+    expect(box.left).toBeGreaterThan(pixels.node.left);
+    expect(box.right).toBeLessThan(pixels.node.right);
+    expect(box.top).toBeGreaterThan(pixels.node.top);
+    expect(box.bottom).toBeLessThan(pixels.node.bottom);
+  }
+  expect(pixels.inline.top).toBeGreaterThan(pixels.fourth.bottom);
+
+  const svg = await downloadMap(page, hasTouch, 'svg');
+  const snapshot = await page.evaluate(text => {
+    const xml = new DOMParser().parseFromString(text, 'image/svg+xml');
+    return {
+      root: xml.documentElement.localName,
+      formulas: xml.querySelectorAll('.katex-html').length,
+      photos: xml.querySelectorAll('img[src^="data:image/"]').length,
+      controls: xml.querySelectorAll('.resize-handle,.img-resize-handle,.collapse-toggle').length
+    };
+  }, svg.toString('utf8'));
+  expect(snapshot).toEqual({ root: 'svg', formulas: 2, photos: 5, controls: 0 });
+
+  const pdf = (await downloadMap(page, hasTouch, 'pdf')).toString('latin1');
+  expect(pdf).toMatch(/^%PDF-/);
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+  expect(pdf).toMatch(/%%EOF\s*$/);
+  await expect(root.locator('img')).toHaveCount(5);
+  await expect(root.locator('.katex-html')).toHaveCount(2);
 });

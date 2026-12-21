@@ -4,7 +4,7 @@
  * URL-safe Base64 conversion, indexable text aggregation, and fallback cards.
  */
 
-import { renderMapToCanvas } from './export.js';
+import { renderMapToCanvas } from './map_snapshot.js';
 
 /**
  * Strip HTML tags and entity escapes from text
@@ -178,7 +178,7 @@ export function renderFallbackCard(name = 'MindFlow Map', nodeCount = 1) {
 
 /**
  * Generate map thumbnail Blob for Google Drive upload.
- * Awaits document.fonts.ready, calls renderMapToCanvas with background '#0F0F23' and maxDimension 4096.
+ * Awaits document.fonts.ready, calls renderMapToCanvas with the current background and maxDimension 1600.
  * Wrapped in Promise.race with 8s timeout.
  * Any error returns renderFallbackCard(). NEVER throws.
  * @param {Object} app MindFlow App instance
@@ -195,14 +195,14 @@ export async function generateMapThumbnail(app) {
 
       const canvasEl = app?.canvas?.transformEl || document.querySelector('#canvas-transform');
       const svgEl = app?.renderer?.svg || document.querySelector('#svg-connectors');
-      const bounds = app?.lastBounds || null;
+
 
       const canvas = await renderMapToCanvas({
         canvasEl,
         svgEl,
-        bounds,
-        background: '#0F0F23',
-        maxDimension: 4096
+        backgroundPhoto: app?.mindmap?.background,
+        maxDimension: 1600,
+        scale: 1
       });
 
       const blob = await fitUnderLimit(canvas);

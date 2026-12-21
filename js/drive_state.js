@@ -27,11 +27,11 @@ export function parseDriveState(search = window.location.search) {
 
     if (!parsed || typeof parsed !== 'object') return null;
 
-    const action = parsed.action || (parsed.ids && parsed.ids.length > 0 ? 'open' : (parsed.folderId ? 'create' : null));
     const ids = Array.isArray(parsed.ids) ? parsed.ids : (parsed.id ? [parsed.id] : []);
+    const action = parsed.action || (ids.length ? 'open' : (parsed.folderId ? 'create' : null));
     const resourceKeys = parsed.resourceKeys && typeof parsed.resourceKeys === 'object' ? parsed.resourceKeys : {};
     const folderId = parsed.folderId || null;
-    const userId = parsed.userId || null;
+    const userId = typeof parsed.userId === 'string' && /^\d+$/.test(parsed.userId) ? parsed.userId : null;
 
     return {
       action,

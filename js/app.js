@@ -97,6 +97,12 @@ export class App {
     this.theme.init();
     this.i18n.init();
     this.ai.init();
+    this.gdrive.onChange(() => {
+      this.updateGDriveUI();
+      if (this.gdrive.needsReconnect) {
+        showToast(this.i18n.t(this.gdrive.hasClientId() ? 'gdrive.expired' : 'gdrive.manualExpired'), 'info', 5500);
+      }
+    });
     this.gdrive.init();
     this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0));
     this.gdrive.onAutoSaveError = () => showToast(this.i18n.t('gdrive.autoSaveFailed'), 'error');
@@ -245,6 +251,7 @@ export class App {
     // Update language label
     this.updateLangLabel();
     this.i18n.onChange(() => {
+      this.updateGDriveUI();
       this.updateLangLabel();
       this.renderMap();
     });
@@ -258,8 +265,7 @@ export class App {
    * Handle incoming Google Drive UI Integration actions ("open" or "create" via ?state=)
    * @returns {Promise<boolean>} true if Drive action was handled, false otherwise
    */
-  async handleDriveEntry() {
-    const driveState = parseDriveState();
+  async handleDriveEntry(driveState = parseDriveState()) {
     if (!driveState || !driveState.action) {
       return false;
     }
@@ -277,18 +283,9 @@ export class App {
 
         showToast(this.i18n.t('gdrive.loading') || 'Đang mở sơ đồ từ Google Drive...', 'info', 4000);
 
-        // Ensure OAuth token (silent first with userId hint)
-        if (this.gdrive.hasClientId()) {
-          try {
-            await this.gdrive.ensureToken(driveState.userId || '');
-          } catch (authErr) {
-            console.warn('Silent Google Drive auth did not complete:', authErr);
-          }
-        }
-
+        // Preserve the requested file ID while waiting for a user-initiated sign-in.
         if (!this.gdrive.isConnected()) {
-          // Not connected yet - show GDrive modal to let user connect or authorize
-          showToast('Vui lòng kết nối Google Drive để mở tệp', 'error', 4000);
+          this.pendingDriveEntry = driveState;
           this.showGDriveModal();
           clearDriveState();
           return false;
@@ -314,7 +311,7 @@ export class App {
           result.name = fileName;
         }
 
-        await this.applyImportedResult(result, fileId);
+        await this.applyImportedResult(result, fileId, resourceKey);
 
         clearDriveState();
         return true;
@@ -324,10 +321,6 @@ export class App {
         this.createNewMap();
         if (driveState.folderId) this.gdrive.setMapLink(this.currentMapId, { folderId: driveState.folderId });
 
-        if (this.gdrive.hasClientId() && driveState.userId) {
-          this.gdrive.ensureToken(driveState.userId).catch(() => {});
-        }
-
         clearDriveState();
         showToast('Sơ đồ mới sẵn sàng lưu vào Google Drive!', 'info', 3000);
         return true;
@@ -336,8 +329,12 @@ export class App {
       clearDriveState();
       return false;
     } catch (err) {
-      console.error('Failed to handle Google Drive entry:', err);
-      showToast('Lỗi khi mở từ Google Drive: ' + (err.message || err), 'error', 4000);
+      if (err.code === 'DRIVE_RECONNECT' && driveState.action === 'open') {
+        this.pendingDriveEntry = driveState;
+        this.showGDriveModal();
+      } else {
+        this.showDriveError(err);
+      }
       clearDriveState();
       return false;
     }
@@ -2000,9 +1997,14 @@ export class App {
     // Export options
     document.querySelectorAll('.export-option').forEach(opt => {
       opt.addEventListener('click', async () => {
-        const format = opt.dataset.format;
-        await this.handleExport(format);
-        this.closeAllModals();
+        const buttons = document.querySelectorAll('.export-option');
+        buttons.forEach(button => { button.disabled = true; });
+        try {
+          await this.handleExport(opt.dataset.format);
+          opt.closest('.modal-overlay').classList.remove('open');
+        } finally {
+          buttons.forEach(button => { button.disabled = false; });
+        }
       });
     });
 
@@ -2280,6 +2282,13 @@ export class App {
 
     if (syncDrive && this.gdrive.isConnected()) {
       await this.handleGDriveSave();
+    } else if (syncDrive && showToastMessage && this.gdrive.needsReconnect) {
+      // Explicit Save on an existing Drive map can renew OAuth. Name blur and timers never do.
+      if (this.gdrive.hasClientId() && this.gdrive.getMapLink(this.currentMapId).fileId) {
+        await this.handleGDriveSave();
+      } else {
+        showToast(this.i18n.t(this.gdrive.hasClientId() ? 'gdrive.expired' : 'gdrive.manualExpired'), 'info', 5000);
+      }
     }
   }
 
@@ -2440,19 +2449,18 @@ export class App {
 
     const name = this.currentMapName || 'mindmap';
     try {
-      const fullTreeData = this.mindmap.toJSON(true);
       switch (format) {
         case 'png':
-          await this.exporter.exportPNG($('#canvas-transform'), $('#svg-connectors'), `${name}.png`, this.mindmap.root, this.lastLayoutData, this.lastBounds, this.mindmap.background);
-          break;
+        case 'pdf':
         case 'svg':
-          await this.exporter.exportSVG($('#canvas-transform'), $('#svg-connectors'), `${name}.svg`, this.mindmap.root, this.lastLayoutData, this.lastBounds, this.mindmap.background);
+          await this.exporter.exportVisual(format, $('#canvas-transform'), $('#svg-connectors'),
+            name + '.' + format, this.mindmap.background);
           break;
         case 'json':
-          this.exporter.exportJSON(fullTreeData, name, `${name}.json`);
+          this.exporter.exportJSON(this.mindmap.toJSON(true), name, `${name}.json`);
           break;
         case 'mindflow':
-          await this.exporter.exportCompressed(fullTreeData, name, `${name}.mindflow`);
+          await this.exporter.exportCompressed(this.mindmap.toJSON(true), name, `${name}.mindflow`);
           break;
         case 'markdown':
           this.exporter.exportMarkdown(this.mindmap.roots && this.mindmap.roots.length > 1 ? this.mindmap.roots : this.mindmap.root, `${name}.md`);
@@ -2460,12 +2468,13 @@ export class App {
       }
       showToast(this.i18n.t('toast.exported'), 'success');
     } catch (e) {
-      showToast(this.i18n.t('toast.error'), 'error');
+      const visual = ['png', 'pdf', 'svg'].includes(format);
+      showToast(this.i18n.t(visual ? 'export.failed' : 'toast.error'), 'error', 5500);
       console.error('Export failed:', e);
     }
   }
 
-  async applyImportedResult(result, driveFileId = null) {
+  async applyImportedResult(result, driveFileId = null, resourceKey = undefined) {
     if (!result || !result.tree) {
       throw new Error('Dữ liệu sơ đồ rỗng hoặc không đúng cấu trúc.');
     }
@@ -2475,7 +2484,7 @@ export class App {
     }
 
     this.currentMapId = generateId();
-    if (driveFileId) this.gdrive.setMapLink(this.currentMapId, { fileId: driveFileId });
+    if (driveFileId) this.gdrive.setMapLink(this.currentMapId, { fileId: driveFileId, resourceKey });
     this.currentMapName = result.name || this.i18n.t('map.untitled');
     if ($('#map-name')) $('#map-name').value = this.currentMapName;
 
@@ -2660,10 +2669,9 @@ export class App {
 
   showGDriveModal() {
     $('#gdrive-setup-origin').textContent = window.location.origin;
+    $('#gdrive-access-token').value = '';
     const clientIdInput = $('#gdrive-client-id');
-    if (clientIdInput && this.gdrive.clientId) {
-      clientIdInput.value = this.gdrive.clientId;
-    }
+    clientIdInput.value = this.gdrive.clientId;
 
     this.updateGDriveUI();
 
@@ -2678,10 +2686,14 @@ export class App {
     if (btnSaveClientId && !btnSaveClientId._hasDriveListener) {
       btnSaveClientId._hasDriveListener = true;
       btnSaveClientId.addEventListener('click', () => {
-        const val = $('#gdrive-client-id').value.trim();
-        if (val) {
-          this.gdrive.setClientId(val);
-          showToast(this.i18n.t('toast.saved'), 'success');
+        try {
+          this.gdrive.setClientId(clientIdInput.value);
+          clientIdInput.value = this.gdrive.clientId;
+          this.updateGDriveUI();
+          showToast(this.i18n.t(this.gdrive.isConnected() ? 'toast.saved' : 'gdrive.clientSaved'), 'success');
+        } catch (error) {
+          this.showDriveError(error);
+          clientIdInput.focus();
         }
       });
     }
@@ -2690,18 +2702,15 @@ export class App {
     if (btnSaveToken && !btnSaveToken._hasDriveListener) {
       btnSaveToken._hasDriveListener = true;
       btnSaveToken.addEventListener('click', async () => {
-        const rawInput = $('#gdrive-access-token').value;
-        const tokenVal = rawInput ? rawInput.replace(/^["']|["']$/g, '').trim() : '';
-        if (tokenVal) {
-          try {
-            await this.gdrive.setToken(tokenVal);
-            this.updateGDriveUI();
-            showToast('Đã kết nối Google Drive thành công!', 'success');
-          } catch (e) {
-            showToast(e.message || 'Lỗi kết nối Token Google Drive', 'error');
-          }
-        } else {
-          showToast('Vui lòng nhập Access Token hợp lệ', 'error');
+        const input = $('#gdrive-access-token');
+        const value = input.value;
+        input.value = '';
+        try {
+          await this.gdrive.setToken(value);
+          showToast(this.i18n.t('gdrive.connected'), 'success');
+          await this.resumeDriveEntry();
+        } catch (error) {
+          this.showDriveError(error.code === 'DRIVE_RECONNECT' ? { code: 'invalid_token' } : error);
         }
       });
     }
@@ -2733,83 +2742,114 @@ export class App {
     this.showModal('gdrive-modal');
   }
 
-  updateGDriveUI() {
-    const isConnected = this.gdrive.isConnected();
-    const userNameEl = $('#gdrive-user-name');
-    const userEmailEl = $('#gdrive-user-email');
-    const btnAuth = $('#btn-gdrive-auth');
+  showDriveError(error) {
+    const key = {
+      DRIVE_CLIENT_ID: 'clientHelp',
+      DRIVE_INVALID_ID: 'fileIdError',
+      DRIVE_RECONNECT: this.gdrive.hasClientId() ? 'expired' : 'manualExpired',
+      DRIVE_GIS: 'gisError',
+      invalid_token: 'invalidToken',
+      popup_failed_to_open: 'popup',
+      popup_closed: 'cancelled',
+      access_denied: 'cancelled',
+      insufficient_scope: 'permission',
+      login_required: 'login',
+      invalid_client: 'setupError',
+      origin_mismatch: 'setupError',
+      unauthorized_client: 'setupError',
+      unknown: 'setupError'
+    }[error.code];
+    const message = key ? this.i18n.t('gdrive.' + key) : error.message || this.i18n.t('toast.error');
+    const alert = $('#gdrive-error');
+    alert.textContent = message;
+    alert.hidden = false;
+    showToast(message, 'error', 5500);
+  }
 
-    if (isConnected) {
-      if (userNameEl) userNameEl.textContent = this.gdrive.user?.name ? `${this.i18n.t('gdrive.connectedAs')} ${this.gdrive.user.name}` : 'Connected';
-      if (userEmailEl) userEmailEl.textContent = this.gdrive.user?.email || 'Google Drive Token Active';
-      if (btnAuth) {
-        btnAuth.textContent = this.i18n.t('gdrive.disconnect');
-        btnAuth.classList.remove('btn-primary');
-        btnAuth.classList.add('btn-secondary');
-      }
+  updateGDriveUI() {
+    const connected = this.gdrive.isConnected();
+    const expired = this.gdrive.needsReconnect;
+    const btn = $('#btn-gdrive-auth');
+    const name = $('#gdrive-user-name');
+    const email = $('#gdrive-user-email');
+    btn.classList.toggle('btn-primary', !connected);
+    btn.classList.toggle('btn-secondary', connected);
+    $('#gdrive-error').hidden = true;
+    if (connected) {
+      btn.textContent = this.i18n.t('gdrive.disconnect');
+      name.textContent = this.gdrive.user?.name
+        ? this.i18n.t('gdrive.connectedAs') + ' ' + this.gdrive.user.name
+        : this.i18n.t('gdrive.connected');
+      const time = this.gdrive.expiresAt && new Date(this.gdrive.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      email.textContent = [this.gdrive.user?.email, time && this.i18n.t('gdrive.expires') + ' ' + time].filter(Boolean).join(' · ');
     } else {
       const list = $('#gdrive-file-list');
       list.style.display = 'none';
       list.replaceChildren();
-      if (userNameEl) userNameEl.textContent = this.i18n.t('gdrive.notConnected');
-      if (userEmailEl) userEmailEl.textContent = 'Configure Client ID or Access Token';
-      if (btnAuth) {
-        btnAuth.textContent = this.i18n.t('gdrive.connect');
-        btnAuth.classList.remove('btn-secondary');
-        btnAuth.classList.add('btn-primary');
-      }
+      name.textContent = this.i18n.t('gdrive.notConnected');
+      email.textContent = expired ? this.i18n.t(this.gdrive.hasClientId() ? 'gdrive.expired' : 'gdrive.manualExpired')
+        : this.pendingDriveEntry ? this.i18n.t('gdrive.openPending') : '';
+      btn.textContent = this.i18n.t(expired ? 'gdrive.reconnect' : 'gdrive.connect');
     }
+    const toolbar = $('#btn-gdrive');
+    toolbar.dataset.tooltip = this.i18n.t(expired ? 'gdrive.expired' : 'toolbar.gdrive');
+    toolbar.style.color = expired ? '#e59d26' : '#4285F4';
+  }
+
+  // Called only from Connect, Open, Refresh or Save to Drive clicks.
+  async connectDrive() {
+    if (this.gdrive.isConnected()) return true;
+    const input = $('#gdrive-client-id');
+    try {
+      if ($('#gdrive-modal').classList.contains('open')) {
+        this.gdrive.setClientId(input.value);
+        input.value = this.gdrive.clientId;
+      }
+      await this.gdrive.ensureToken(this.pendingDriveEntry?.userId || '');
+      return true;
+    } catch (error) {
+      this.showDriveError(error);
+      if (error.code === 'DRIVE_CLIENT_ID') input.focus();
+      return false;
+    }
+  }
+
+  async resumeDriveEntry() {
+    const retry = this.pendingDriveSave;
+    this.pendingDriveSave = null;
+    if (!this.pendingDriveEntry) {
+      if (retry?.mapId === this.currentMapId && retry?.account && retry.account === this.gdrive.loginHint) {
+        await this.handleGDriveSave();
+      }
+      return;
+    }
+    const entry = this.pendingDriveEntry;
+    this.pendingDriveEntry = null;
+    if (await this.handleDriveEntry(entry)) this.closeAllModals();
   }
 
   async handleGDriveAuth() {
     if (this.gdrive.isConnected()) {
       this.gdrive.disconnect();
-      this.updateGDriveUI();
-      showToast('Disconnected', 'info');
       return;
     }
-
-    const clientIdInput = $('#gdrive-client-id').value.trim();
-    if (clientIdInput) {
-      this.gdrive.setClientId(clientIdInput);
-    }
-
-    if (!this.gdrive.hasClientId()) {
-      showToast('Please enter your Google OAuth Client ID first', 'error');
-      return;
-    }
-
-    try {
-      showToast('Opening Google Authorization...', 'info', 3000);
-      await this.gdrive.authorize();
-      this.updateGDriveUI();
-      showToast(this.i18n.t('toast.saved'), 'success');
-    } catch (e) {
-      showToast(e.message || this.i18n.t('toast.error'), 'error');
+    if (await this.connectDrive()) {
+      showToast(this.i18n.t('gdrive.connected'), 'success');
+      await this.resumeDriveEntry();
     }
   }
 
   async handleGDriveSave() {
     const mapId = this.currentMapId;
     if (!mapId || !this.mindmap.root) return;
-    if (!this.gdrive.isConnected()) {
-      if (this.gdrive.hasClientId()) {
-        try {
-          showToast('Opening Google Authorization (Trust Web)...', 'info', 3000);
-          await this.gdrive.authorize();
-          this.updateGDriveUI();
-        } catch (authErr) {
-          showToast(authErr.message || this.i18n.t('gdrive.notConnected'), 'error');
-          return;
-        }
-      } else {
-        showToast(this.i18n.t('gdrive.notConnected'), 'error');
-        this.showGDriveModal();
-        return;
-      }
-    }
-
+    const account = this.gdrive.loginHint;
+    if (!this.gdrive.isConnected() && !await this.connectDrive()) return;
     if (mapId !== this.currentMapId) return;
+    if (account && account !== this.gdrive.loginHint) {
+      showToast(this.i18n.t('gdrive.accountChanged'), 'info');
+      return;
+    }
+    this.pendingDriveSave = null;
     showToast(this.i18n.t('gdrive.saving'), 'info', 3000);
     try {
       this.gdrive.cancelAutoSave(this.gdrive.getMapLink(mapId).fileId);
@@ -2824,7 +2864,11 @@ export class App {
       }
     } catch (e) {
       if (this.currentMapId === mapId) this.thumbnailDirty = true;
-      showToast(e.message || this.i18n.t('toast.error'), 'error');
+      if (e.code === 'DRIVE_RECONNECT' && this.gdrive.needsReconnect && this.currentMapId === mapId) {
+        this.pendingDriveSave = { mapId, account };
+      } else {
+        this.showDriveError(e);
+      }
     }
   }
 
@@ -2846,10 +2890,7 @@ export class App {
   }
 
   async handleGDriveOpen() {
-    if (!this.gdrive.isConnected()) {
-      showToast(this.i18n.t('gdrive.notConnected'), 'error');
-      return;
-    }
+    if (!this.gdrive.isConnected() && !await this.connectDrive()) return;
 
     const open = $('#btn-gdrive-open-file');
     const reload = $('#btn-gdrive-reload-files');
@@ -2894,24 +2935,14 @@ export class App {
         item.addEventListener('click', async () => {
           try {
             showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
-            const content = await this.gdrive.loadFile(file.id);
-            const tree = content.tree || content;
-            this.currentMapId = generateId();
-            this.gdrive.setMapLink(this.currentMapId, { fileId: file.id });
-            this.currentMapName = content.name || file.name.replace(/\.(mindflow|json)$/i, '');
-            this.mindmap.fromJSON(tree);
-            if (this.mindmap.root) {
-              this.mindmap.selectNode(this.mindmap.root.id);
-            }
-            this.history.init(this.mindmap.toJSON());
-            $('#map-name').value = this.currentMapName;
-            this.saveCurrentMap(false);
-            this.renderMap();
-            setTimeout(() => this.centerView(), 100);
+            const text = await this.gdrive.downloadFileText(file.id);
+            const result = await this.importer.importJSONAsync(text);
+            if (token !== this.gdrive.token) return;
+            result.name ||= file.name.replace(/\.(mindflow|json)$/i, '');
+            await this.applyImportedResult(result, file.id);
             this.closeAllModals();
-            showToast(this.i18n.t('toast.imported'), 'success');
           } catch (err) {
-            showToast('Failed to load file from Google Drive', 'error');
+            if (err.code !== 'DRIVE_RECONNECT') this.showDriveError(err);
           }
         });
         listContainer.appendChild(item);

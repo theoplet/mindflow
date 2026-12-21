@@ -8,19 +8,16 @@
   <link rel="icon" href="data:,">
   <title>MindFlow — Visual Thinking, Simplified</title>
 
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/inter.css">
 
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 
   <!-- KaTeX CSS for Math Formula Rendering -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="vendor/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=86.9">
+  <link rel="stylesheet" href="css/index.css?v=87.0">
   <link rel="stylesheet" href="css/canvas.css?v=86.13">
   <link rel="stylesheet" href="css/toolbar.css?v=86.17">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
@@ -212,42 +209,37 @@
     }
     
     /* Export option cards */
+    #export-modal .modal-content { max-height: 90dvh; overflow-y: auto; }
     .export-options {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 10px;
       margin: 16px 0;
     }
     .export-option {
-      padding: 16px;
-      border: 1.5px solid var(--color-border);
+      padding: 14px 6px;
+      border: 1px solid var(--color-border);
       border-radius: var(--radius-lg);
+      background: var(--color-bg);
       cursor: pointer;
-      transition: all var(--transition-fast);
       text-align: center;
     }
-    .export-option:hover {
+    .export-option:hover, .export-option:focus-visible {
       border-color: var(--color-primary);
       background: var(--color-surface-hover);
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-md);
     }
-    .export-option.selected {
-      border-color: var(--color-primary);
-      background: rgba(108, 92, 231, 0.1);
+    .export-option:disabled { opacity: .6; cursor: progress; }
+    .export-option svg {
+      display: block; width: 24px; height: 24px; margin: 0 auto 7px;
+      fill: none; stroke: var(--color-primary); stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round;
     }
-    .export-option-icon {
-      font-size: 28px;
-      margin-bottom: 8px;
-    }
-    .export-option-name {
-      font-weight: 600;
-      font-size: var(--text-sm);
-    }
+    [data-theme="dark"] .export-option svg { stroke: #b6a6ff; }
+    .export-option[data-format="pdf"] svg { stroke: #ef5668; }
+    .export-option-name { font-size: 14px; font-weight: 650; }
     .export-option-desc {
-      font-size: var(--text-xs);
-      color: var(--color-text-muted);
-      margin-top: 4px;
+      display: block; font-size: 12px; line-height: 1.35;
+      color: var(--color-text-secondary); margin-top: 4px;
     }
 
     /* Language toggle indicator */
@@ -720,31 +712,36 @@
         </button>
       </div>
       <div class="export-options">
-        <div class="export-option" data-format="mindflow" style="background: rgba(108, 92, 231, 0.15); border: 1px solid #6C5CE7;">
-          <div class="export-option-icon">⚡</div>
-          <div class="export-option-name">MINDFLOW</div>
-          <div class="export-option-desc">File Nén Gzip Siêu Nhẹ (.mindflow)</div>
-        </div>
-        <div class="export-option" data-format="png">
-          <div class="export-option-icon">🖼️</div>
-          <div class="export-option-name">PNG</div>
-          <div class="export-option-desc" data-i18n="export.png">PNG Image</div>
-        </div>
-        <div class="export-option" data-format="svg">
-          <div class="export-option-icon">📐</div>
-          <div class="export-option-name">SVG</div>
-          <div class="export-option-desc" data-i18n="export.svg">SVG Vector</div>
-        </div>
-        <div class="export-option" data-format="json">
-          <div class="export-option-icon">📦</div>
-          <div class="export-option-name">JSON</div>
-          <div class="export-option-desc" data-i18n="export.json">JSON Data</div>
-        </div>
-        <div class="export-option" data-format="markdown">
-          <div class="export-option-icon">📝</div>
-          <div class="export-option-name">Markdown</div>
-          <div class="export-option-desc" data-i18n="export.markdown">Markdown</div>
-        </div>
+        <button type="button" class="export-option" data-format="mindflow">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4z M8 5v5h8V5 M8 19v-5h8v5"/></svg>
+          <span class="export-option-name">MindFlow</span>
+          <span class="export-option-desc" data-i18n="export.compressed">Editable, compressed map</span>
+        </button>
+        <button type="button" class="export-option" data-format="pdf">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7z M14 2v5h5 M8 12h8 M8 16h6"/></svg>
+          <span class="export-option-name">PDF</span>
+          <span class="export-option-desc" data-i18n="export.pdf">Full map on one page</span>
+        </button>
+        <button type="button" class="export-option" data-format="png">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M3 17l5-5 4 4 4-6 5 6 M9 8h.01"/></svg>
+          <span class="export-option-name">PNG</span>
+          <span class="export-option-desc" data-i18n="export.png">High-resolution image</span>
+        </button>
+        <button type="button" class="export-option" data-format="svg">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8-5 9H8z M12 3v10 M10 13h4v3h-4z"/></svg>
+          <span class="export-option-name">SVG</span>
+          <span class="export-option-desc" data-i18n="export.svg">SVG vector</span>
+        </button>
+        <button type="button" class="export-option" data-format="json">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3C3 3 9 12 3 12c6 0 0 9 6 9 M15 3c6 0 0 9 6 9-6 0 0 9-6 9"/></svg>
+          <span class="export-option-name">JSON</span>
+          <span class="export-option-desc" data-i18n="export.json">JSON Data</span>
+        </button>
+        <button type="button" class="export-option" data-format="markdown">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18V6l5 6 5-6v12 M19 7v10 M16 14l3 3 3-3"/></svg>
+          <span class="export-option-name">Markdown</span>
+          <span class="export-option-desc" data-i18n="export.markdown">Markdown</span>
+        </button>
       </div>
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;">
         <button class="btn btn-secondary modal-close-btn" data-i18n="export.cancel">Cancel</button>
@@ -803,17 +800,18 @@
       </div>
 
       <!-- Account Status Badge -->
-      <div id="gdrive-account-status" style="margin-bottom: 16px; padding: 12px; border-radius: var(--radius-md); background: var(--color-bg); display: flex; align-items: center; justify-content: space-between;">
+      <div id="gdrive-account-status" aria-live="polite" style="gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; margin-bottom: 16px; padding: 12px; border-radius: var(--radius-md); background: var(--color-bg); display: flex; align-items: center; justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 24px;">📁</span>
           <div>
-            <div id="gdrive-user-name" style="font-weight: 600; font-size: var(--text-sm);" data-i18n="gdrive.notConnected">Not connected to Google Drive</div>
+            <div id="gdrive-user-name" style="font-weight: 600; font-size: var(--text-sm);">Not connected to Google Drive</div>
             <div id="gdrive-user-email" style="font-size: var(--text-xs); color: var(--color-text-muted);">Configure Client ID or Access Token</div>
           </div>
         </div>
-        <button id="btn-gdrive-auth" class="btn btn-primary" data-i18n="gdrive.connect">Connect</button>
+        <button id="btn-gdrive-auth" class="btn btn-primary">Connect</button>
       </div>
 
+      <p id="gdrive-error" role="alert" hidden style="margin: 0 0 12px; font-size: var(--text-sm); overflow-wrap: anywhere;"></p>
       <!-- User Guide Collapsible -->
       <details class="gdrive-guide" lang="vi">
         <summary>Hướng dẫn kết nối Google Drive</summary>
@@ -825,9 +823,12 @@
               <li>Trong <strong>APIs &amp; Services → Library</strong>, tìm và bật <strong>Google Drive API</strong>.</li>
               <li>Mở trang <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients</a> trong Google Auth Platform. Chọn <strong>Create client</strong> rồi chọn loại <strong>Web application</strong>.</li>
               <li>Thêm địa chỉ Mindflow đang mở vào <strong>Authorized JavaScript origins</strong>.
-                <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
+                Dùng đúng địa chỉ hiển thị dưới ô Client ID, bao gồm cả cổng khi chạy local.
+                Khi dùng localhost, thêm cả http://localhost và địa chỉ có cổng.
               </li>
-              <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong>.</li>
+              <li>Nếu dự án đang ở chế độ <strong>Testing</strong>, thêm email đăng nhập vào <strong>Audience → Test users</strong>.
+              </li>
+              <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong> và chọn <strong>Kết nối Google Drive</strong>. Khi phiên hết hạn, chọn <strong>Kết nối lại</strong>.</li>
             </ol>
           </section>
           <section aria-labelledby="gdrive-token-guide-title">
@@ -849,17 +850,21 @@
       <div class="gdrive-field">
         <label for="gdrive-client-id" data-i18n="gdrive.clientId">OAuth Client ID</label>
         <div class="gdrive-field-row">
-          <input type="text" id="gdrive-client-id" class="input" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
+          <input type="text" id="gdrive-client-id" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-client-help gdrive-setup-origin" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
           <button id="btn-save-gdrive-client-id" class="btn btn-secondary" data-i18n="gdrive.saveClientId">Save</button>
         </div>
+        <p id="gdrive-client-help" data-i18n="gdrive.clientHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
+        <div data-i18n="gdrive.origin" style="font-size: var(--text-xs);"></div>
+        <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
       </div>
 
       <div class="gdrive-field">
         <label for="gdrive-access-token">Access Token</label>
         <div class="gdrive-field-row">
-          <input type="password" id="gdrive-access-token" class="input" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Or paste Access Token directly...">
+          <input type="password" id="gdrive-access-token" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-token-help" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Or paste Access Token directly...">
           <button id="btn-save-gdrive-token" class="btn btn-secondary" data-i18n="gdrive.saveToken">Use</button>
         </div>
+        <p id="gdrive-token-help" data-i18n="gdrive.tokenHint" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
       </div>
 
       <!-- Actions -->
@@ -1256,10 +1261,10 @@
   <div id="toast-container"></div>
 
   <!-- KaTeX JavaScript Engine -->
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=86.17"></script>
+  <script type="module" src="js/app.js?v=87.0"></script>
 </body>
 </html>
 
