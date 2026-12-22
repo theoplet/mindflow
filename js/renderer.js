@@ -1,3 +1,4 @@
+import { stripCitations } from './citations.js';
 import { safeRichHTML } from './rich_content.js';
 import { $, createElement, createBezierEasing, escapeNodeText } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
@@ -7,7 +8,7 @@ import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
 
 let gapId = 0;
-const nodeToggleSelector = '.collapse-toggle, .node-visibility-control, a[href], .node-notes-popover, .node-notes-badge';
+const nodeToggleSelector = '.mf-cite, .collapse-toggle, .node-visibility-control, a[href], .node-notes-popover, .node-notes-badge';
 const NODE_CORNER_RADIUS = 12;
 const nodeTextTags = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td)\b[^>]*>)/gi;
 
@@ -662,7 +663,7 @@ export class Renderer {
   }
 
   renderNodeText(element, node) {
-    const markup = safeRichHTML(this.formatNodeText(node.text));
+    const markup = this.renderCitedText?.(node) ?? safeRichHTML(this.formatNodeText(node.text));
     if (this.renderedNodeText.get(element) === markup) return;
     const matchesCurrentText = this.renderedNodeText.has(element) && this.getNodeTextHTML(element) === markup;
     this.renderedNodeText.set(element, markup);
@@ -671,6 +672,10 @@ export class Renderer {
 
     const occurrences = new Map();
     for (const image of element.querySelectorAll('img[src]')) {
+      if (image.closest('[data-cite]')) {
+        image.addEventListener('load', () => this.onImageLoad?.(), {once:true});
+        continue;
+      }
       const source = image.getAttribute('src');
       const occurrence = occurrences.get(source) || 0;
       occurrences.set(source, occurrence + 1);
@@ -717,8 +722,9 @@ export class Renderer {
   }
 
   getNodeTextHTML(element) {
-    if (!element.querySelector('.inline-image-frame')) return element.innerHTML;
+    if (!element.querySelector('.inline-image-frame,[data-cite]')) return element.innerHTML;
     const copy = element.cloneNode(true);
+    stripCitations(copy);
     copy.querySelectorAll('.inline-image-frame').forEach(frame => {
       const image = frame.querySelector('img');
       if (image) frame.replaceWith(image);
@@ -951,6 +957,32 @@ export class Renderer {
   /**
    * Render SVG Connectors for root(s)
    */
+  // Attach the dots to the cards so the circles stay above the node border
+  // and travel with the node, including when its entire subtree moves.
+  contact(id, active, node, color, opacity, width) {
+    const owner = this.nodeElements.get(node.id);
+    if (!owner) return;
+    active.add(id);
+    let dot = this.connectorElements.get(id);
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'line-contact';
+      dot.setAttribute('aria-hidden','true');
+      this.connectorElements.set(id, dot);
+    }
+    if (dot.parentNode !== owner) owner.append(dot);
+    dot.style.backgroundColor = color;
+    dot.style.opacity = opacity;
+    dot.style.width = dot.style.height = Math.min(10, Math.max(6, Number(width) + 4)) + 'px';
+    return dot;
+  }
+
+  positionContact(dot, x, y) {
+    if (!dot) return;
+    dot.hidden = x == null;
+    if (!dot.hidden) dot.style.transform = 'translate(' + (x - 1.5) + 'px,' + (y - 1.5) + 'px) translate(-50%,-50%)';
+  }
+
   renderConnectors(rootNode, layoutData, connections = null) {
     const activePaths = new Set();
     const layoutMap = new Map();
@@ -1035,6 +1067,8 @@ export class Renderer {
         const isSelected = this.allLinesSelected || this.selectedLineChildId === child.id;
         pathElement.setAttribute('class', `connector-path ${lineD}${isSelected ? ' selected-connector' : ''}`);
 
+        this.positionContact(this.contact(pathId+'-start', activePaths, node, lineColor, lineOp, lineW), connectorInfo.sx, connectorInfo.sy);
+        this.positionContact(this.contact(pathId+'-end', activePaths, child, lineColor, lineOp, lineW), connectorInfo.ex, connectorInfo.ey);
         this.renderConnectorArrows(pathElement, child.lineArrow || gStyle.arrow, lineColor, child);
         this.renderConnectorLabel(pathId, activePaths, child.lineText, lineColor, connectorInfo, event => {
           this.onLineClick?.(node.id, child.id, pathElement, event);
@@ -1180,6 +1214,8 @@ export class Renderer {
     const handleY = unitY * gap / 2;
     return {
       d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
+      sx: fromHalfW + unitX * startDistance, sy: fromHalfH + unitY * startDistance,
+      ex: toHalfW - unitX * endDistance, ey: toHalfH - unitY * endDistance,
       midX: (startX + endX) / 2,
       midY: (startY + endY) / 2
     };
@@ -1258,7 +1294,8 @@ export class Renderer {
         for (const element of [path, hit, label]) if (element) internalLines.append(element);
         return;
       }
-      edges.push({ from, to, path, hit, label, gap: label?.querySelector?.('clipPath path') });
+      edges.push({ from, to, path, hit, label,
+        start: this.connectorElements.get(key+'-start'), end: this.connectorElements.get(key+'-end'), gap: label?.querySelector?.('clipPath path') });
     };
     const visit = (node, parent, inherited) => {
       if (!node || !layout.has(node.id)) return;
@@ -1396,9 +1433,11 @@ export class Renderer {
       const { from, to } = edge;
       const moveFrom = moving.has(from.id);
       const moveTo = moving.has(to.id);
-      const { d, midX, midY } = this.getConnectorPath(
+      const { d, midX, midY, sx, sy, ex, ey } = this.getConnectorPath(
         from, to, dx, dy, moveFrom, moveTo
       );
+      if (edge.start) this.positionContact(edge.start, sx, sy);
+      if (edge.end) this.positionContact(edge.end, ex, ey);
       edge.path.setAttribute('d', d);
       edge.hit?.setAttribute('d', d);
       edge.gap?.setAttribute('transform', 'translate(' + midX + ' ' + midY + ')');

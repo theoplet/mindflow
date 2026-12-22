@@ -29,6 +29,12 @@ function normalizeNodeDrawing(drawing) {
   return strokes.length ? strokes : undefined;
 }
 
+function remapCitations(node, ids) {
+  node.text = node.text.replace(/(<span\b[^>]*\bdata-cite=")([^"]+)"/gi,
+    (_, prefix, id) => prefix + (ids.get(id) || id) + '"');
+  node.children.forEach(child=>remapCitations(child,ids));
+}
+
 function cloneBranchConnections(connections, nodeIds, externalNodes) {
   const copies = [];
   for (const link of connections) {
@@ -96,10 +102,10 @@ export class MindMap {
 
   // ==================== FREE LINE CONNECTIONS ====================
 
-  addConnection(fromId, toId, style = {}) {
+  addConnection(fromId, toId, style = {}, notify = true) {
     if (!fromId || !toId || fromId === toId) return null;
     const existing = this.connections.find(c => 
-      (c.fromId === fromId && c.toId === toId) || 
+      (c.fromId === fromId && c.toId === toId) || !style.citation &&
       (c.fromId === toId && c.toId === fromId)
     );
     if (existing) return existing;
@@ -119,15 +125,15 @@ export class MindMap {
       Object.assign(connection, resolveArrowSize(style, this.globalLineStyle));
     }
     this.connections.push(connection);
-    this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
+    if (notify) this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
     return connection;
   }
 
-  removeConnection(connectionId) {
+  removeConnection(connectionId, notify = true) {
     const initialLen = this.connections.length;
     this.connections = this.connections.filter(c => c.id !== connectionId);
     if (this.connections.length !== initialLen) {
-      this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
+      if (notify) this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
       return true;
     }
     return false;
@@ -355,11 +361,10 @@ export class MindMap {
     return true;
   }
 
-  updateNode(nodeId, props) {
+  updateNode(nodeId, props, structureChanged = false) {
     const node = this.findNode(nodeId);
     if (!node) return false;
     
-    let structureChanged = false;
     for (const [key, input] of Object.entries(props)) {
       const value = key === 'drawing' ? normalizeNodeDrawing(input) : input;
       if (node[key] !== value) {
@@ -784,6 +789,7 @@ export class MindMap {
     const positions = new Map(layout?.map(item => [item.id, item]));
     const nodeIds = new Map();
     const snapshot = this._smartCloneNode(node, nodeIds, positions);
+    remapCitations(snapshot,nodeIds);
     snapshot.sourceMapId = mapId;
     snapshot.connections = cloneBranchConnections(this.connections, nodeIds, this.nodeMap);
     return snapshot;
@@ -813,6 +819,7 @@ export class MindMap {
     if (!subtreeData) return null;
     const nodeIds = new Map();
     const clone = this._smartCloneNode(subtreeData, nodeIds);
+    remapCitations(clone,nodeIds);
     const externalNodes = mapId && mapId === subtreeData.sourceMapId ? this.nodeMap : null;
     const links = cloneBranchConnections(subtreeData.connections ?? [], nodeIds, externalNodes);
 

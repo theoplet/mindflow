@@ -17,9 +17,9 @@
   <link rel="stylesheet" href="vendor/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=89.0">
-  <link rel="stylesheet" href="css/canvas.css?v=89.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=89.0">
+  <link rel="stylesheet" href="css/index.css?v=90.0">
+  <link rel="stylesheet" href="css/canvas.css?v=90.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=90.0">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -353,6 +353,9 @@
       <button id="btn-auto-layout" class="toolbar-btn active-toggle" data-tooltip="Smart Auto-Layout (Toggle)" data-i18n-title="toolbar.autoLayout">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
       </button>
+      <button id="btn-find" type="button" class="toolbar-btn" data-i18n-title="find.title" data-i18n-aria-label="find.title" aria-expanded="false" aria-controls="map-find">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      </button>
       <button id="btn-fit-view" class="toolbar-btn" data-tooltip="Fit to View (Ctrl+0)" data-i18n-title="toolbar.fitView">
         <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
       </button>
@@ -531,6 +534,7 @@
     <div class="dropdown-item" data-action="copy"><span>📋</span><span data-i18n="context.copy">Copy Branch</span><span class="shortcut">Ctrl+C</span></div>
     <div class="dropdown-item" data-action="cut"><span>✂️</span><span data-i18n="context.cut">Cut Branch</span><span class="shortcut">Ctrl+X</span></div>
     <div class="dropdown-item" data-action="paste"><span>📄</span><span data-i18n="context.paste">Paste Branch</span><span class="shortcut">Ctrl+V</span></div>
+    <div class="dropdown-item" data-action="paste-outline"><span aria-hidden="true">≡</span><span data-i18n="outline.read">Paste from Word</span></div>
     <div class="dropdown-item" data-action="resetPosition"><span>📍</span><span data-i18n="toolbar.autoLayout">Auto-Layout Node</span></div>
     <div class="dropdown-item" data-action="autofitNode"><span>📐</span><span data-i18n="context.autofit">Auto-Fit Kích Thước Node</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
@@ -538,6 +542,25 @@
   </div>
 
   <!-- ==================== RIGHT-SIDE NODE EDITOR PANEL ==================== -->
+  <div id="map-find" role="search" class="map-tool-popover" hidden>
+    <input type="search" id="find-query" autocomplete="off" data-i18n-placeholder="find.query" data-i18n-aria-label="find.query">
+    <output id="find-count" aria-live="polite">0 / 0</output>
+    <button type="button" id="find-prev" data-i18n-aria-label="find.prev" data-i18n-title="find.prev">↑</button>
+    <button type="button" id="find-next" data-i18n-aria-label="find.next" data-i18n-title="find.next">↓</button>
+    <button type="button" id="find-close" data-i18n-aria-label="find.close" data-i18n-title="find.close">×</button>
+  </div>
+  <div id="cite-picker" class="map-tool-popover" hidden>
+    <strong data-i18n="cite.pick">Select a source node</strong>
+    <button type="button" id="cite-cancel" data-i18n="cite.cancel">Cancel</button>
+  </div>
+  <div id="cite-tools" class="map-tool-popover" hidden>
+    <div class="cite-colors"><strong data-i18n="cite.tint">Highlight</strong>
+      <button type="button" id="cite-close" data-i18n-aria-label="find.close">×</button>
+    </div>
+    <div id="cite-colors" class="cite-colors"></div>
+    <label><input type="checkbox" id="cite-line"><span data-i18n="cite.line">Show linking line</span></label>
+    <button id="cite-copy" type="button" data-i18n="cite.copy">Copy content</button>
+  </div>
   <div id="right-editor-panel" class="right-editor-drawer">
     <!-- Horizontal Drag Resize Handle on left border -->
     <div id="right-editor-resize-handle" class="right-editor-resize-handle" title="Kéo sang trái để mở rộng chiều ngang"></div>
@@ -560,6 +583,7 @@
     <div class="right-editor-body">
       <!-- Full MS Word Style Formatting Toolbar -->
       <div id="right-formatting-toolbar" class="right-formatting-toolbar">
+        <div class="format-scroll">
         <div class="fmt-row">
           <select id="right-fmt-font-family" class="fmt-select" title="Font Family">
             <option value="Inter">Inter</option>
@@ -613,31 +637,36 @@
           <button id="right-fmt-align-right" class="fmt-btn" title="Căn phải">➡️</button>
         </div>
 
-        <div class="fmt-row" style="margin-top: 4px;">
-          <button id="right-fmt-math-btn" class="fmt-btn fmt-btn-action" title="Chèn công thức toán LaTeX (Math Equation)">
-            <span style="color: #EC4899; font-weight: 700;">∑</span>
-            <span>Chèn Công Thức Math</span>
-          </button>
-          <button id="right-fmt-image-btn" class="fmt-btn fmt-btn-action" title="Chèn / Dán hình ảnh (Upload or Paste Image)">
-            <span style="color: #3B82F6;">📷</span>
-            <span>Chèn / Dán Ảnh</span>
+        </div>
+        <div class="fmt-row rich-insert insert-main">
+          <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-math-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6V4H5l8 8-8 8h14v-2"/></svg><span data-i18n="insert.math-btn">Formula</span>
           </button>
           <button id="right-fmt-drawing-btn" type="button" class="fmt-btn fmt-btn-action" data-i18n-title="drawing.inNode" title="Draw in node">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 11-11 3 3L7 20l-4 1 1-4zm11-11 2-2a2.1 2.1 0 0 1 3 3l-2 2"/></svg>
-            <span data-i18n="drawing.inNode">Draw in node</span>
+            <span data-i18n="insert.draw">Draw in node</span>
+          </button>
+          <button id="right-fmt-note" type="button" class="fmt-btn fmt-btn-action">
+            <svg viewBox="0 0 24 24"><path d="M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h4"/></svg>
+            <span data-i18n="node.notes">Notes</span></button>
+          <button id="right-fmt-more" type="button" class="fmt-btn" data-i18n-aria-label="insert.more" data-i18n-title="insert.more" aria-expanded="false" aria-controls="right-more-tools">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" style="stroke-width:4"/></svg>
           </button>
         </div>
-        <div class="fmt-row rich-insert">
+        <div class="rich-insert" id="right-more-tools" hidden>
           <button id="right-fmt-table" type="button" class="fmt-btn fmt-btn-action">
             <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>
             <span data-i18n="rich.table">Table</span></button>
           <button id="right-fmt-link" type="button" class="fmt-btn fmt-btn-action" title="Ctrl+K">
             <svg viewBox="0 0 24 24"><path d="M9 15l6-6m-5 0 4-4a4 4 0 0 1 6 6l-4 4M14 15l-4 4a4 4 0 0 1-6-6l4-4"/></svg>
             <span data-i18n="rich.link">Link</span></button>
-          <button id="right-fmt-note" type="button" class="fmt-btn fmt-btn-action">
-            <svg viewBox="0 0 24 24"><path d="M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h4"/></svg>
-            <span data-i18n="node.notes">Notes</span></button>
-          <input type="file" id="right-image-input" accept="image/*" style="display: none;" multiple>
+          <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-image-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg><span data-i18n="insert.image-btn">Image</span>
+          </button>
+          <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-cite">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6H4v7h4q0 4-4 5M20 6h-6v7h4q0 4-4 5"/></svg><span data-i18n="insert.cite">Cite</span>
+          </button>
+          <input type="file" id="right-image-input" accept="image/*" hidden multiple>
         </div>
 
         <!-- Color Swatch Palettes -->
@@ -1422,7 +1451,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=89.0"></script>
+  <script type="module" src="js/app.js?v=90.0"></script>
 </body>
 </html>
 

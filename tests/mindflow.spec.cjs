@@ -1216,6 +1216,7 @@ test('mixed rich text keeps inline media and links when changing list type and r
     sel.selectAllChildren(editor);
     sel.collapseToEnd();
   });
+  await page.locator('#right-fmt-more').click();
   await page.locator('#right-fmt-table').click();
   await expect(field.locator('table th').first()).toBeVisible();
   await page.keyboard.type('Power');
@@ -1314,4 +1315,94 @@ test('spreadsheet cells paste inline, stay editable, and copy back as HTML and T
   await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
   await expect(cell(1,1)).toHaveText('96.45');
   expect(await cell(3,2).evaluate(el=>el.isContentEditable)).toBe(true);
+});
+
+test('Word outline clipboard and Find include collapsed descendants without changing visibility', async ({page}) => {
+  const output = await page.evaluate(() => {
+    const map = window.app.mindmap;
+    const target = map.root.children[0];
+    map.selectNode(target.id);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', [1,2,2,3].map((level,i) =>
+      '<p style="mso-list:l1 level'+level+' lfo1"><span style="mso-list:Ignore">1. </span>Node'+(i+1)+'</p>').join(''));
+    document.body.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+    const parent = target.children[0];
+    const leaf = parent.children[1].children[0];
+    map.selectNode(parent.id);
+    getSelection().removeAllRanges();
+    const data = new DataTransfer();
+    document.body.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));
+    map.updateNode(parent.id,{collapsed:true});
+    map.updateNode(leaf.id,{text:'Điện áp và điện áp',hidden:true});
+    return [data.getData('text/plain').replaceAll('\r',''),data.getData('text/html')];
+  });
+  expect(output[0]).toBe('Node1\n\tNode2\n\tNode3\n\t\tNode4');
+  expect(output[1]).toContain('72pt');
+  await page.keyboard.press('Control+f');
+  await page.locator('#find-query').fill('dien ap');
+  await expect(page.locator('#find-count')).toHaveText('1 / 2');
+  await expect(page.locator('.find-current')).toContainText('Điện áp');
+  await page.locator('#find-prev').click();
+  await expect(page.locator('#find-count')).toHaveText('2 / 2');
+  await page.locator('#find-next').click();
+  await expect(page.locator('#find-count')).toHaveText('1 / 2');
+  await page.locator('#find-close').click();
+  await expect(page.locator('.mindmap-node')).toHaveCount(5);
+  await expect(page.locator('.find-current')).toHaveCount(0);
+});
+
+test('inline citation uses the caret and refreshes independently of its free line', async ({page}) => {
+  const ids = await page.evaluate(() => {
+    const {mindmap:map}=window.app;
+    const [host,source]=map.root.children;
+    map.updateNode(source.id,{text:'<b>Điện áp</b><table><tr><td>V1</td></tr></table>'});
+    map.updateNode(host.id,{text:'XY'});
+    window.app.startEditing(host.id);
+    return {host:host.id,source:source.id};
+  });
+  const field = page.locator('#right-editor-content');
+  await expect(field).toBeVisible();
+  await expect(page.locator('.insert-main .fmt-btn-action')).toHaveCount(3);
+  await field.evaluate(el => {
+    el.focus();
+    getSelection().collapse(el.firstChild,1);
+  });
+  await page.locator('#right-fmt-more').click();
+  await page.locator('#right-fmt-cite').click();
+  await expect(page.locator('#cite-picker')).toBeVisible();
+  await page.evaluate(id=>window.app.renderer.nodeElements.get(id).click(),ids.source);
+  const cite=field.locator('.mf-cite');
+  await expect(cite).toHaveAttribute('contenteditable','false');
+  await expect(cite.locator('td')).toHaveText('V1');
+  await expect(field).toHaveText('XĐiện ápV1Y');
+  await cite.evaluate(el=>{ getSelection().removeAllRanges();el.click(); });
+  await page.locator('#cite-line').check();
+  await page.locator('#btn-apply-right-editor').click();
+  const ref=page.locator('.node-text .mf-cite');
+  await expect(ref.locator('td')).toHaveText('V1');
+  await expect(page.locator('.line-contact')).toHaveCount(6);
+  expect(await page.evaluate(({host,source})=>{
+    const map=window.app.mindmap;
+    const compact=!map.findNode(host).text.includes('V1');
+    map.updateNode(source,{text:'220 kV'});
+    return compact && map.connections.some(c=>c.fromId===source && c.toId===host);
+  },ids)).toBe(true);
+  await expect(ref).toHaveText('220 kV');
+});
+
+test('only editor content scrolls under the main actions and overflow menu', async ({page}) => {
+  await page.evaluate(()=>window.app.startEditing(window.app.mindmap.root.id));
+  const field=page.locator('#right-editor-content');
+  await expect(field).toBeVisible();
+  await field.fill('Đường dây\n'.repeat(80));
+  expect(await field.evaluate(el=>{
+    const toolbar=document.getElementById('right-formatting-toolbar');
+    const top=toolbar.getBoundingClientRect().top;
+    el.scrollTop=400;
+    return el.scrollTop>0 && top===toolbar.getBoundingClientRect().top &&
+      el.getBoundingClientRect().top>=toolbar.getBoundingClientRect().bottom-1;
+  })).toBe(true);
+  await expect(page.locator('#right-more-tools')).toBeHidden();
+  await page.locator('#right-fmt-more').click();
+  await expect(page.locator('#right-more-tools button')).toHaveCount(4);
 });

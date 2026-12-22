@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { existsSync } from 'node:fs';
+const source = new URL(existsSync(new URL('../js', import.meta.url)) ? '../js/' : '../dist/js/', import.meta.url);
+const { MindMap } = await import(new URL('mindmap.js',source));
+const { plainOutline, outlineFormats, insertOutline } = await import(new URL('outline.js',source));
+const { wouldLoop } = await import(new URL('citations.js',source));
+const cite=id=>'<span class="mf-cite" data-cite="'+id+'" contenteditable="false"></span>';
+
+test('Word outline keeps sibling depth, tab indentation and paragraph spacing',()=>{
+  const text='Node1\r\n\tNode2\r\n\tNode3\r\n\t\tNode4';
+  const rows=plainOutline(text);
+  assert.deepEqual(rows.map(l=>l.depth),[0,1,1,2]);
+  const data=outlineFormats(rows,'token');
+  assert.equal(data['text/plain'],text);
+  assert.match(data['text/html'],/72pt">Node4/);
+  assert.deepEqual(plainOutline('• Node1\n  - Node2\n  - Node3\n      • Node4\n'),rows);
+});
+test('Word forest attaches in one atomic change and escapes HTML',()=>{
+  const map = new MindMap();map.createDefault();
+  const target=map.root.children[0];
+  let saves=0;
+  map.on('structureChanged',()=>saves++);
+  insertOutline(map,target,plainOutline('Node1\n\tNode2\n\tNode3\n\t\tNode4\n<img>'));
+  assert.equal(saves,1);
+  assert.equal(map.findNode(target.children[0].children[1].children[0].id).text,'Node4');
+  assert.equal(target.children[1].text,'&lt;img&gt;');
+  assert.throws(()=>plainOutline('line\n'.repeat(2001)),RangeError);
+});
+test('citation graph detects cycles, remaps subtree references, preserves external sources',()=>{
+  const map = new MindMap();map.createDefault();
+  const [a,b,c]=map.root.children;
+  const d=map.addChild(a.id,'source');
+  a.text=cite(d.id)+cite(b.id);
+  b.text=cite(c.id);
+  assert.equal(wouldLoop(map,c.id,a.id),true);
+  assert.equal(wouldLoop(map,b.id,b.id),true);
+  assert.equal(wouldLoop(map,a.id,b.id),false);
+  const clone=map.pasteSubtree(c.id,map.copySubtree(a.id,[],'m'),'m');
+  assert.equal(clone.text,cite(clone.children[0].id)+cite(b.id));
+});
+test('a citation connector preserves a preexisting reverse link and avoids duplicates',()=>{
+  const map = new MindMap();map.createDefault();
+  const [a,b]=map.root.children;
+  map.addConnection(b.id,a.id);
+  const line=map.addConnection(a.id,b.id,{citation:true});
+  assert.equal(map.connections.length,2);
+  assert.equal(map.addConnection(a.id,b.id,{citation:true}),line);
+  assert.equal(line.lineArrow,'end');
+  assert.equal(line.lineDash,'dashed');
+  assert.equal(line.fromId,a.id);
+});
+
+test('saving a reference and its connector only creates one undo step',()=>{
+  const map=new MindMap();map.createDefault();
+  const [a,b]=map.root.children;
+  const history=[];
+  map.on('structureChanged',()=>history.push({text:b.text,lines:map.connections.length}));
+  const line=map.addConnection(a.id,b.id,{citation:true},false);
+  map.updateNode(b.id,{text:cite(a.id)},!!line);
+  map.updateNode(b.id,{},map.removeConnection(line.id,false));
+  assert.deepEqual(history,[{text:cite(a.id),lines:1},{text:cite(a.id),lines:0}]);
+});

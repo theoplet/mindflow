@@ -2,7 +2,10 @@ import { asTableHTML, asTSV, cellText, checkSize, readGrid } from './table_clipb
 import { showToast } from './utils.js';
 
 const get = id => document.getElementById(id);
-const cellOf = node => (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.mf-table :is(th,td)');
+const cellOf = node => {
+  const cell = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.mf-table :is(th,td)');
+  return cell?.closest('[data-cite]') ? null : cell;
+};
 const widthFor = count => Math.max(96, Math.min(1600, count * 88));
 const columns = table => table.rows[0].cells.length;
 
@@ -87,7 +90,7 @@ export function initInlineTables(app, content, {editorSelection, restoreSelectio
   const selectedCell = table => table.querySelector('[data-editor-cell]') || table.rows[0]?.cells[0];
 
   function activate(cell) {
-    if (!cell || !content.contains(cell)) return;
+    if (!cell || cell.closest('[data-cite]') || !content.contains(cell)) return;
     const table = cell.closest('table');
     if (activeTable() !== table) app.selectRightEditorImage(table);
     const old = table.querySelector('[data-editor-cell]');

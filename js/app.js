@@ -1,3 +1,6 @@
+import { initOutline } from './outline.js';
+import { initFind } from './map_find.js';
+import { initCitations, stripCitations } from './citations.js';
 import { initInlineTables, prepareTables } from './inline_table.js';
 import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js';
 /**
@@ -218,6 +221,7 @@ export class App {
 
     this.mindmap.on('structureChanged', ({ loaded } = {}) => {
       this.thumbnailDirty = true;
+      if (this.find && !$('#map-find').hidden) this.find.search();
       this.renderMap();
       if (!this.isUndoRedoing && !this.isLoadingMap) {
         this.saveState();
@@ -234,6 +238,7 @@ export class App {
 
     this.mindmap.on('nodeUpdated', ({ nodeId }) => {
       this.thumbnailDirty = true;
+      if (this.find && !$('#map-find').hidden) this.find.search();
       this.renderMap();
       this.triggerAutoSave();
       this.updateFormattingBar(nodeId);
@@ -247,6 +252,7 @@ export class App {
     });
 
     // Initialize keyboard shortcuts
+    this.keyboard.pendingCut = () => this.pendingBranchCut;
     this.keyboard.init();
     this.registerKeyboardShortcuts();
 
@@ -255,7 +261,9 @@ export class App {
     this.setupModalListeners();
     this.setupPropertiesPanelListeners();
     this.setupContextMenuListeners();
+    this.outline = initOutline(this);
     this.setupRightEditorPanelListeners();
+    this.find = initFind(this);
     this.setupLineMenuListeners();
     this.setupFormattingBarListeners();
     this.setupLineContextBoxListeners();
@@ -433,6 +441,7 @@ export class App {
     });
     this.mindmap.on('structureChanged', ({ loaded } = {}) => {
       this.thumbnailDirty = true;
+      if (this.find && !$('#map-find').hidden) this.find.search();
       this.renderMap();
       if (!this.isUndoRedoing && !this.isLoadingMap) {
         this.saveState();
@@ -505,6 +514,13 @@ export class App {
   }
 
   _doRenderMap() {
+    const restore = this.find?.reveal();
+    try { this.renderMapFrame(); } finally { restore?.(); }
+    this.find?.paint();
+    this.citations?.refresh();
+  }
+
+  renderMapFrame() {
     this.refreshBubble?.();
     if (this.drawing.active && this.drawingMapId !== this.currentMapId) this.drawing.setActive(false);
     this.drawing.render(this.mindmap.drawings);
@@ -645,6 +661,7 @@ export class App {
   // ==================== NODE INTERACTIONS ====================
 
   handleNodeClick(nodeId) {
+    if (document.activeElement === $('#find-query')) document.activeElement.blur();
     // If currently editing a DIFFERENT node, stop editing first
     if (this.isEditing && this.renderer.editingNodeId && this.renderer.editingNodeId !== nodeId) {
       this.stopEditing();
@@ -1036,7 +1053,6 @@ export class App {
       zoomOut: () => this.canvas.zoomOut(),
       fitToView: () => this.canvas.fitToView(this.lastBounds),
       selectAll: () => { /* No-op for now */ },
-      copyNode: () => this.copySelectedBranch(),
       cutNode: () => this.cutSelectedBranch(),
       pasteNode: () => this.pasteBranch(),
       showShortcuts: () => this.showModal('shortcuts-modal'),
@@ -1082,12 +1098,13 @@ export class App {
     $('#btn-paste-branch').disabled = !this.canPasteBranch(selected);
   }
 
-  copySelectedBranch() {
+  copySelectedBranch(event) {
     const selected = this.mindmap.getSelectedNode();
     if (!selected) return;
     this.clearPendingBranchCut();
     this.clipboard = this.mindmap.copySubtree(selected.id, this.lastLayoutData, this.currentMapId);
     this.updateCanvasClipboard();
+    this.outline.copy(selected,event);
     showToast(this.i18n.t('toast.copied'), 'success', 2000);
   }
 
@@ -1681,6 +1698,11 @@ export class App {
         const container = range.commonAncestorContainer;
         const nodeTextEl = container.nodeType === 3 ? container.parentNode.closest('.node-text') : container.closest('.node-text');
         if (nodeTextEl) {
+          if ([...nodeTextEl.querySelectorAll('[data-cite]')].some(el => range.intersectsNode(el))) {
+            this.savedTextRange = null;
+            bar?.classList.add('hidden');
+            return;
+          }
           const nodeEl = nodeTextEl.closest('.mindmap-node');
           if (nodeEl) {
             this.savedTextRange = range.cloneRange();
@@ -1740,8 +1762,15 @@ export class App {
         return; // Skip if user is typing in an input, textarea, or right editor panel
       }
 
+      if (e.defaultPrevented || !e.clipboardData || activeEl?.closest('dialog,select')) return;
       const files = this.clipboardImages(e);
       const copied = readEditorClipboardImage(e.clipboardData);
+      const html = e.clipboardData.getData('text/html');
+      if (!copied && (!files.length || /mso-list|MsoNormal|<(?:ol|ul)\b/i.test(html)) &&
+          this.outline.paste(this.mindmap.getSelectedNode(), e.clipboardData.getData('text/plain'), html)) {
+        e.preventDefault();
+        return;
+      }
       if (!copied && !files.length) return;
       e.preventDefault();
       const target = this.mindmap.getSelectedNode() || this.mindmap.root;
@@ -2145,6 +2174,9 @@ export class App {
             break;
           case 'cut':
             this.cutSelectedBranch();
+            break;
+          case 'paste-outline':
+            this.outline.read(selected);
             break;
           case 'paste':
             this.pasteBranch();
@@ -2970,8 +3002,9 @@ export class App {
   }
 
   getRightEditorHTML(content) {
-    if (!content?.contains(this.activeImage) && !content?.querySelector('table')) return content?.innerHTML || '';
+    if (!content?.contains(this.activeImage) && !content?.querySelector('table, [data-cite]')) return content?.innerHTML || '';
     const copy = content.cloneNode(true);
+    stripCitations(copy);
     copy.querySelector('[data-editor-image-selected]')?.removeAttribute('data-editor-image-selected');
     copy.querySelectorAll('[data-editor-cell]').forEach(cell => cell.removeAttribute('data-editor-cell'));
     for (const table of copy.querySelectorAll('.mf-table')) {
@@ -2988,6 +3021,7 @@ export class App {
     this.drawing.setActive(false);
     this.nodeDrawingEditor.close(false);
 
+    this.citations?.reset();
     this.imageSession = { pending: new Set() };
     this.savedRightRange = null;
     this.selectRightEditorImage(null);
@@ -3050,6 +3084,7 @@ export class App {
     }
     this.renderRightEditorImages();
 
+    this.citations?.refresh();
     // Load or initialize persistent undo/redo history for this specific node
     this.loadOrCreateRightEditorHistory(node.id);
 
@@ -3072,6 +3107,8 @@ export class App {
   }
 
   closeRightEditorPanel() {
+    this.closeInsertMenu?.();
+    this.citations?.reset();
     this.nodeDrawingEditor.close(false);
     const drawer = $('#right-editor-panel');
     $('#editor-text-menu').hidden = true;
@@ -3125,6 +3162,7 @@ export class App {
     const content = $('#right-editor-content');
     return JSON.stringify({
       html: this.getRightEditorHTML(content),
+      citeLines: this.citations?.pending(),
       images: this.rightEditorImages,
       fontFamily: content.style.fontFamily,
       textAlign: content.style.textAlign
@@ -3136,6 +3174,7 @@ export class App {
     const content = $('#right-editor-content');
     this.selectRightEditorImage(null);
     content.innerHTML = snapshot.html;
+    this.citations?.restore(snapshot.citeLines);
     prepareTables(content);
     content.style.fontFamily = snapshot.fontFamily;
     content.style.textAlign = snapshot.textAlign;
@@ -3434,7 +3473,7 @@ export class App {
     if (!contentEl) return;
 
     const hasText = contentEl.textContent.replaceAll('\u200B', '').trim() !== '';
-    const newText = hasText || contentEl.querySelector('img,table') ? this.getRightEditorHTML(contentEl) : '';
+    const newText = hasText || contentEl.querySelector('img,table,[data-cite]') ? this.getRightEditorHTML(contentEl) : '';
 
     const fontFamily = contentEl.style.fontFamily || undefined;
     const textAlign = contentEl.style.textAlign || 'left';
@@ -3452,8 +3491,8 @@ export class App {
       updatePayload.customHeight = undefined;
     }
 
-    // Single atomic update to node
-    this.mindmap.updateNode(this.editingRightNodeId, updatePayload);
+    const connectionsChanged = this.citations?.commit(node.id);
+    this.mindmap.updateNode(this.editingRightNodeId, updatePayload, connectionsChanged);
 
     if (autoFit) {
       showToast('📐 ' + (this.i18n ? this.i18n.t('toast.autofitNode') : 'Đã lưu & Tự động căn chỉnh kích thước (Auto-Fit)!'), 'success', 2000);
@@ -3570,6 +3609,28 @@ export class App {
     const drawer = $('#right-editor-panel');
     const viewport = window.visualViewport;
     const textField = $('#right-editor-content');
+    const more = $('#right-fmt-more'), extra = $('#right-more-tools');
+    const setMore = open => {
+      more.setAttribute('aria-expanded',String(open));
+      extra.hidden = !open;
+      if (open) {
+        $('#right-color-palette').classList.add('hidden');
+        $('#right-highlight-palette').classList.add('hidden');
+      }
+    };
+    this.closeInsertMenu = () => setMore(false);
+    more.onclick = () => setMore(extra.hidden);
+    extra.addEventListener('click', e => { if (e.target.closest('button')) setMore(false); });
+    document.addEventListener('pointerdown', e => {
+      if (!extra.hidden && !e.target.closest('#right-fmt-more, #right-more-tools')) setMore(false);
+    }, true);
+    drawer.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !extra.hidden) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        setMore(false);
+        more.focus();
+      }
+    }, true);
     const toolsToggle = $('#right-typing-tools');
     const updateTypingLayout = () => {
       const unzoomed = viewport && Math.abs(viewport.scale - 1) < .01;
@@ -3583,6 +3644,7 @@ export class App {
       for (const box of document.querySelectorAll('#context-menu.open, #line-context-box:not(.hidden), #node-formatting-bar:not(.hidden)')) {
         this.clampToViewport(box);
       }
+      drawer.classList.toggle('compact-tools', visibleHeight < 480);
       if (!drawer.classList.contains('open')) return;
       if (document.activeElement === textField) {
         const compact = covered > 80 || visibleHeight < 480 || window.matchMedia('(pointer: coarse)').matches;
@@ -3853,7 +3915,18 @@ export class App {
     const editorSelection = () => {
       const selection = window.getSelection();
       const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-      return range && contentEl.contains(range.commonAncestorContainer) ? range : null;
+      if (!range || !contentEl.contains(range.commonAncestorContainer)) return null;
+      // A selection inside a citation can be copied, but must never be a
+      // destination for a formatting action, image, or table insertion.
+      const start = range.startContainer;
+      const cited = (start.nodeType === 1 ? start : start.parentElement)?.closest('[data-cite]');
+      if (!cited) return range;
+      let outer = cited;
+      while (outer.parentElement.closest('[data-cite]')) outer = outer.parentElement.closest('[data-cite]');
+      const after = document.createRange();
+      after.setStartAfter(outer);
+      after.collapse(true);
+      return after;
     };
     const releaseToolbarRange = () => {
       toolbarRange = null;
@@ -3900,7 +3973,7 @@ export class App {
       const start = range.startContainer;
       const element = start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement;
       const cell = element.closest('.mf-table :is(th,td)');
-      if (cell) inlineTables.activate(cell);
+      if (cell && !cell.closest('[data-cite]')) inlineTables.activate(cell);
       const family = getComputedStyle(element).fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
       if ([...fontFamilySelect.options].some(option => option.value === family)) fontFamilySelect.value = family;
       setFontSizeOption(fontSizeSelect, getFontSizeAt(range));
@@ -3938,7 +4011,7 @@ export class App {
     let imageTap = null;
     contentEl.addEventListener('touchstart', (event) => {
       const touch = event.touches[0];
-      const media = event.target.closest('img');
+      const media = !event.target.closest('[data-cite]') && event.target.closest('img');
       imageTap = event.touches.length === 1 && media
         ? { image: media, touch, time: event.timeStamp } : null;
     }, { passive: true });
@@ -4058,6 +4131,7 @@ export class App {
     };
 
     const selectionTools = {editorSelection, restoreSelection, setEditorSelection};
+    this.citations = initCitations(this, contentEl, selectionTools);
     const rich = initRichContent(this, contentEl, selectionTools);
     const inlineTables = initInlineTables(this, contentEl, selectionTools);
 

@@ -47,6 +47,11 @@ export class Keyboard {
     }
 
     const combo = this._getComboString(e);
+    // Let the browser fire paste with real Word/HTML/image data. A cut
+    // remains an internal move. Native selection can copy a citation.
+    if (combo === 'ctrl+c') return; // Write both formats in the native copy event.
+    if (['ctrl+x','backspace','delete'].includes(combo) && !window.getSelection().isCollapsed) return;
+    if (combo === 'ctrl+v' && !this.pendingCut?.()) return;
 
     // In editing mode, only allow certain keys
     if (this.isEditing) {
@@ -125,7 +130,6 @@ export class Keyboard {
     if (callbacks.zoomOut) this.register('ctrl+-', callbacks.zoomOut, 'Zoom out');
     if (callbacks.fitToView) this.register('ctrl+0', callbacks.fitToView, 'Fit to view');
     if (callbacks.selectAll) this.register('ctrl+a', callbacks.selectAll, 'Select all nodes');
-    if (callbacks.copyNode) this.register('ctrl+c', callbacks.copyNode, 'Copy node branch');
     if (callbacks.cutNode) this.register('ctrl+x', callbacks.cutNode, 'Cut node branch');
     if (callbacks.pasteNode) this.register('ctrl+v', callbacks.pasteNode, 'Paste node branch');
     if (callbacks.showShortcuts) this.register('?', callbacks.showShortcuts, 'Show keyboard shortcuts');
