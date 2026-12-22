@@ -17,9 +17,9 @@
   <link rel="stylesheet" href="vendor/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=88.0">
-  <link rel="stylesheet" href="css/canvas.css?v=88.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=88.0">
+  <link rel="stylesheet" href="css/index.css?v=89.0">
+  <link rel="stylesheet" href="css/canvas.css?v=89.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=89.0">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -664,7 +664,7 @@
 
       <!-- Rich Editor Content Editable Area -->
       <div id="right-editor-area-wrapper" class="right-editor-area-wrapper">
-        <label class="editor-label" id="node-content-label">Văn bản & Nội dung Node (Hỗ trợ Paste ảnh Ctrl+V):</label>
+        <label class="editor-label" id="node-content-label" data-i18n="table.content">Nội dung node · Dán ảnh hoặc bảng Excel bằng Ctrl+V</label>
         <div id="right-attachment-preview" class="node-images-container" hidden></div>
         <div id="image-controls" hidden>
           <label for="image-width" data-i18n="editor.imageWidth">Rộng (px)</label>
@@ -673,12 +673,26 @@
             <input id="image-width" type="number" min="24" max="1600" step="any">
             <button id="image-width-larger" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthLarger" data-i18n-aria-label="editor.imageWidthLarger" title="Increase image width by 10 px" aria-label="Increase image width by 10 px">+10</button>
           </div>
-          <button id="edit-inline-table" type="button" class="btn btn-secondary" data-i18n="rich.editTable" hidden>Edit table</button>
+          <div id="table-tools" hidden>
+            <button id="copy-table" type="button" class="btn btn-secondary" data-i18n-title="table.copy">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2M8 13h13M14 13v8"/></svg>
+              <span data-i18n="table.copy">Copy table</span>
+            </button>
+            <button id="table-add-row" class="btn btn-secondary" type="button" data-i18n="table.addRow">+ Row</button>
+            <button id="table-add-column" class="btn btn-secondary" type="button" data-i18n="table.addCol">+ Column</button>
+            <select id="table-actions" class="input" data-i18n-aria-label="table.options">
+              <option value="" data-i18n="table.options">Options</option>
+              <option value="header" data-i18n="table.header">Toggle header row</option>
+              <option value="deleteRow" data-i18n="table.deleteRow">Delete row</option>
+              <option value="deleteCol" data-i18n="table.deleteCol">Delete column</option>
+              <option value="delete" data-i18n="table.delete">Delete table</option>
+            </select>
+          </div>
           <button id="edit-inline-drawing" type="button" class="btn btn-secondary" data-i18n="drawing.editNode" hidden>Edit drawing</button>
           <button id="move-editor-image" type="button" class="btn btn-secondary" aria-pressed="false" data-i18n="editor.moveImage">Move</button>
           <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
         </div>
-        <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
+        <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" data-i18n-placeholder="table.placeholder" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh hoặc bảng từ Excel…"></div>
       </div>
 
       <!-- Attached Images Gallery (Legacy / Hidden for Inline Editing) -->
@@ -715,17 +729,6 @@
     <label>URL<input id="link-url" class="input" type="url" required placeholder="https://" autocomplete="off"></label>
     <footer><button class="btn btn-ghost" id="unlink" data-i18n="rich.unlink"></button><button class="btn btn-secondary" data-cancel data-i18n="general.cancel"></button><button class="btn btn-primary" data-apply data-i18n="general.save"></button></footer>
   </dialog>
-  <dialog id="table-dialog" class="mf-dialog" aria-labelledby="table-heading">
-    <h2 id="table-heading" data-i18n="rich.table"></h2>
-    <div class="table-options">
-      <label><span data-i18n="rich.rows"></span><input class="input" type="number" min="1" max="50" id="table-rows" required></label>
-      <label><span data-i18n="rich.cols"></span><input class="input" type="number" min="1" max="20" id="table-cols" required></label>
-      <label><input id="table-header" type="checkbox"><span data-i18n="rich.header"></span></label>
-    </div>
-    <div id="table-cells"></div>
-    <footer><button id="table-remove" class="btn btn-ghost" data-i18n="bubble.delete"></button><button class="btn btn-secondary" data-cancel data-i18n="general.cancel"></button><button class="btn btn-primary" data-apply data-i18n="general.save"></button></footer>
-  </dialog>
-
   <div id="node-drawing-modal" class="modal-overlay">
     <div class="modal-content node-drawing-modal-content" role="dialog" aria-modal="true" aria-labelledby="node-drawing-title" tabindex="-1">
       <div class="modal-header">
@@ -1419,7 +1422,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=88.0"></script>
+  <script type="module" src="js/app.js?v=89.0"></script>
 </body>
 </html>
 

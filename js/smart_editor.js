@@ -14,6 +14,8 @@ export function getCurrentLineInfo(container) {
   const range = sel.getRangeAt(0);
 
   if (!container.contains(range.commonAncestorContainer)) return null;
+  const origin = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+  if (origin?.closest('table.mf-table')) return null;
 
   let lineEl = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer : range.startContainer.parentElement;
   lineEl = lineEl.closest('div,p,li') || container;
@@ -22,7 +24,7 @@ export function getCurrentLineInfo(container) {
   before.selectNodeContents(lineEl);
   before.setEnd(range.startContainer, range.startOffset);
   const fragment = before.cloneContents();
-  fragment.querySelectorAll('img, [contenteditable="false"]').forEach(item => item.replaceWith('\uFFFC'));
+  fragment.querySelectorAll('img, table.mf-table, [contenteditable="false"]').forEach(item => item.replaceWith('\uFFFC'));
   fragment.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
   fragment.querySelectorAll('div,p,li').forEach(block => block.after('\n'));
   const lineBeforeCursor = fragment.textContent.split(/\r?\n/).at(-1);

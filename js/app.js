@@ -1,3 +1,4 @@
+import { initInlineTables, prepareTables } from './inline_table.js';
 import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js';
 /**
  * MindFlow — Main Application Controller
@@ -2953,10 +2954,14 @@ export class App {
   selectRightEditorImage(image) {
     $('#move-editor-image').setAttribute('aria-pressed', 'false');
     this.activeImage?.removeAttribute('data-editor-image-selected');
+    this.activeImage?.querySelector('[data-editor-cell]')?.removeAttribute('data-editor-cell');
     this.activeImage = image;
     $('#image-controls').hidden = !image;
     const table = image?.matches('table.mf-table');
-    $('#edit-inline-table').hidden = !table;
+    $('#table-tools').hidden = !table;
+    $('#image-controls').classList.toggle('table-mode', !!table);
+    $('#move-editor-image').title = this.i18n.t(table ? 'table.move' : 'rich.move');
+    if (table) $('#image-controls').scrollLeft = 0;
     $('#copy-editor-image').hidden = !!table;
     $('#edit-inline-drawing').hidden = !image?.dataset.mindflowDrawing;
     if (!image) return;
@@ -2965,9 +2970,15 @@ export class App {
   }
 
   getRightEditorHTML(content) {
-    if (!content?.contains(this.activeImage)) return content?.innerHTML || '';
+    if (!content?.contains(this.activeImage) && !content?.querySelector('table')) return content?.innerHTML || '';
     const copy = content.cloneNode(true);
     copy.querySelector('[data-editor-image-selected]')?.removeAttribute('data-editor-image-selected');
+    copy.querySelectorAll('[data-editor-cell]').forEach(cell => cell.removeAttribute('data-editor-cell'));
+    for (const table of copy.querySelectorAll('.mf-table')) {
+      table.style.removeProperty('--mf-cols');
+      table.classList.remove('moving-table');
+      table.contentEditable = 'false';
+    }
     return copy.innerHTML;
   }
 
@@ -3004,7 +3015,8 @@ export class App {
       }
       const hasHtml = /<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td)\b[^>]*>/i.test(rawText);
       if (hasHtml) {
-        content.innerHTML = safeRichHTML(rawText);
+        content.innerHTML = safeRichHTML(rawText, true);
+        prepareTables(content);
       } else {
         content.innerHTML = escapeNodeText(rawText).replaceAll('<br>', '\n');
       }
@@ -3124,6 +3136,7 @@ export class App {
     const content = $('#right-editor-content');
     this.selectRightEditorImage(null);
     content.innerHTML = snapshot.html;
+    prepareTables(content);
     content.style.fontFamily = snapshot.fontFamily;
     content.style.textAlign = snapshot.textAlign;
     this.rightEditorImages = snapshot.images;
@@ -3491,7 +3504,7 @@ export class App {
       this.selectRightEditorImage(image);
       this.saveRightEditorLocalState();
     };
-    bindTableDrag(content, editorCaretAtPoint, moveTo);
+    bindTableDrag(content, editorCaretAtPoint, moveTo, moveButton, () => this.activeImage);
     content.addEventListener('click', event => {
       if (moveButton.getAttribute('aria-pressed') !== 'true' || !content.contains(this.activeImage)) return;
       const range = editorCaretAtPoint(content, event.clientX, event.clientY);
@@ -3817,7 +3830,7 @@ export class App {
     });
 
     contentEl?.addEventListener('paste', async e => {
-      if (rich.paste(e)) return;
+      if (inlineTables.paste(e) || rich.paste(e)) return;
       const copied = readEditorClipboardImage(e.clipboardData);
       const files = this.clipboardImages(e);
       if (!copied && !files.length) return;
@@ -3886,6 +3899,8 @@ export class App {
       this.savedRightRange = range.cloneRange();
       const start = range.startContainer;
       const element = start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement;
+      const cell = element.closest('.mf-table :is(th,td)');
+      if (cell) inlineTables.activate(cell);
       const family = getComputedStyle(element).fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
       if ([...fontFamilySelect.options].some(option => option.value === family)) fontFamilySelect.value = family;
       setFontSizeOption(fontSizeSelect, getFontSizeAt(range));
@@ -3903,10 +3918,15 @@ export class App {
       setEditorSelection(caret);
     };
     contentEl.addEventListener('input', () => {
-      if (this.activeImage) this.selectRightEditorImage(null);
+      if (this.activeImage && !this.activeImage.contains(editorSelection()?.startContainer || null)) this.selectRightEditorImage(null);
     });
     contentEl.addEventListener('click', event => {
-      const media = event.target.closest('img,table.mf-table');
+      const cell = event.target.closest('.mf-table :is(th,td)');
+      if (cell) {
+        inlineTables.activate(cell);
+        return;
+      }
+      const media = event.target.closest('img');
       if (!media) {
         if (this.activeImage) this.selectRightEditorImage(null);
         return;
@@ -4037,7 +4057,9 @@ export class App {
       this.savedRightRange = range.cloneRange();
     };
 
-    const rich = initRichContent(this, contentEl, { editorSelection, restoreSelection, setEditorSelection, selectImageAtCaret });
+    const selectionTools = {editorSelection, restoreSelection, setEditorSelection};
+    const rich = initRichContent(this, contentEl, selectionTools);
+    const inlineTables = initInlineTables(this, contentEl, selectionTools);
 
     const applyCmd = (cmd, val = null) => {
       this.saveRightEditorLocalState();

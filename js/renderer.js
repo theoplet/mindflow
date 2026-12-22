@@ -1709,6 +1709,14 @@ export class Renderer {
       result += escapeText(preceding);
 
       const fullMatch = match[0];
+      // Dollar amounts in different spreadsheet cells are never a single
+      // expression. Resume at the next cell to allow its own inline math.
+      const boundary = fullMatch.search(/<\/?(?:td|th|table)\b/i);
+      if (boundary >= 0) {
+        result += escapeText(fullMatch.slice(0, boundary));
+        lastIdx = mathRegex.lastIndex = match.index + boundary;
+        continue;
+      }
       let formula = '';
       let isDisplay = false;
 

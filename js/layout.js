@@ -131,6 +131,10 @@ export class Layout {
     const inlineImgMatches = cleanForLength.match(/<img\b[^>]*>/gi) || [];
     const inlineImgCount = inlineImgMatches.length;
 
+    // A table has a width of its own. Adding every cell to a single
+    // line of text makes narrow spreadsheets occupy the full 1600 px.
+    cleanForLength = cleanForLength.replace(/<table\b[\s\S]*?<\/table>/gi, ' ');
+
     // 3. Strip ALL HTML tags completely (especially <img src="data:image/..."> containing huge Base64 data URLs)
     // so base64 characters NEVER blow up textLen into hundreds of thousands of characters!
     const plainText = cleanForLength.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -162,7 +166,7 @@ export class Layout {
       width = Math.max(width, Math.min(targetMaxWidth, 220));
     }
 
-    for (const table of cleanForLength.matchAll(/<table\b[^>]*?width:\s*(\d+)px/gi)) {
+    for (const table of textStr.matchAll(/<table\b[^>]*?width:\s*(\d+)px/gi)) {
       width = Math.max(width, Math.min(1600, Number(table[1]) + paddingX * 2 + 4));
     }
 

@@ -1217,8 +1217,8 @@ test('mixed rich text keeps inline media and links when changing list type and r
     sel.collapseToEnd();
   });
   await page.locator('#right-fmt-table').click();
-  await page.locator('#table-cells textarea').first().fill('Power');
-  await page.locator('#table-dialog [data-apply]').click();
+  await expect(field.locator('table th').first()).toBeVisible();
+  await page.keyboard.type('Power');
   for (const type of ['bullet','numbered','numbered']) {
     await field.evaluate(editor => { editor.focus(); window.getSelection().selectAllChildren(editor); });
     await page.locator('#right-fmt-'+type+'-list').click();
@@ -1249,4 +1249,69 @@ test('Enter creates a sibling, double-clicking an open note edits only that note
   await expect(page.locator('#note-text')).toBeFocused();
   await expect(page.locator('#note-text')).toHaveValue('node note');
   await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+});
+
+test('spreadsheet cells paste inline, stay editable, and copy back as HTML and TSV', async ({page}) => {
+  await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
+  const field = page.locator('#right-editor-content');
+  const table = field.locator('table');
+  const cell = (r,c) => table.locator('tr').nth(r).locator('th,td').nth(c);
+  const paste = async (plain,html) => field.evaluate((editor,{plain,html}) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain',plain);
+    if (html) clipboardData.setData('text/html',html);
+    const event = new Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'clipboardData',{value:clipboardData});
+    editor.dispatchEvent(event);
+    return event.defaultPrevented;
+  },{plain,html});
+  await field.evaluate(editor => {
+    editor.focus();
+    window.getSelection().selectAllChildren(editor);
+    window.getSelection().collapseToEnd();
+  });
+  const data = 'Mã\tMW\tVị trí\r\n001\t72.5\tHà Nội\r\n002\t\t"Vũng Tàu\nTrạm 1"\r\n';
+  expect(await paste(data)).toBe(true);
+  await expect(table).toHaveCount(1);
+  await expect(table.locator('tr')).toHaveCount(3);
+  await expect(cell(2,1)).toBeEmpty();
+  await expect(cell(2,2)).toHaveText('Vũng Tàu\nTrạm 1');
+  await cell(1,1).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('96.45');
+  await page.keyboard.press('Tab');
+  await expect(cell(1,2)).toHaveAttribute('data-editor-cell','');
+  await page.keyboard.press('Enter');
+  await expect(cell(2,2)).toHaveAttribute('data-editor-cell','');
+  const output = await field.evaluate(editor => {
+    const clipboardData = new DataTransfer();
+    const event = new Event('copy',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'clipboardData',{value:clipboardData});
+    const rows = editor.querySelector('table').rows;
+    const range = document.createRange();
+    range.setStart(rows[1].cells[0],0);
+    range.setEnd(rows[2].cells[2],1);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    editor.dispatchEvent(event);
+    return [clipboardData.getData('text/plain'),clipboardData.getData('text/html')];
+  });
+  expect(output[0].replace(/\r\n/g,'\n')).toBe('001\t96.45\tHà Nội\n002\t\t"Vũng Tàu\nTrạm 1"\n');
+  expect(output[1]).toContain('mso-data-placement:same-cell');
+  await cell(2,2).click();
+  expect(await paste('a\tb\nc\t\n','<table><tr><td onclick="bad()">a<br>1</td><td>b</td></tr><tr><td colspan=2>c</td></tr></table>')).toBe(true);
+  await expect(table.locator('td')).toHaveCount(16);
+  await expect(cell(2,2)).toHaveText('a\n1');
+  await expect(cell(3,2)).toHaveText('c');
+  await expect(table.locator('[onclick]')).toHaveCount(0);
+  await expect(cell(1,1)).toHaveText('96.45');
+  await page.evaluate(() => window.app.undoRightEditor());
+  await expect(table.locator('td')).toHaveCount(9);
+  await page.evaluate(() => window.app.redoRightEditor());
+  await expect(table.locator('td')).toHaveCount(16);
+  await page.locator('#btn-apply-right-editor').click();
+  await expect(page.locator('.node-text table')).toHaveAttribute('contenteditable','false');
+  await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
+  await expect(cell(1,1)).toHaveText('96.45');
+  expect(await cell(3,2).evaluate(el=>el.isContentEditable)).toBe(true);
 });

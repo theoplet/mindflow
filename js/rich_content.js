@@ -12,7 +12,7 @@ function setLink(link, url) {
   link.rel = 'noopener noreferrer';
 }
 
-export function safeRichHTML(html) {
+export function safeRichHTML(html, editing = false) {
   if (!/<(?:a|table|thead|tbody|tr|th|td)\b/i.test(html)) return html;
   const template = document.createElement('template');
   template.innerHTML = html;
@@ -25,7 +25,7 @@ export function safeRichHTML(html) {
       else el.replaceWith(...el.childNodes);
     } else if (el.localName === 'table') {
       el.className = 'mf-table';
-      el.contentEditable = 'false';
+      if (!editing) el.contentEditable = 'false';
       el.draggable = false;
       if (/^\d+px$/.test(width)) el.style.width = width;
     }
@@ -36,13 +36,11 @@ export function safeRichHTML(html) {
 const get = id => document.getElementById(id);
 const closest = (node, selector) => (node.nodeType === 1 ? node : node.parentElement)?.closest(selector);
 
-export function initRichContent(app, content, { editorSelection, restoreSelection, setEditorSelection, selectImageAtCaret }) {
+export function initRichContent(app, content, { editorSelection, restoreSelection, setEditorSelection }) {
   const notes = get('note-dialog'), field = get('note-text');
   const links = get('link-dialog'), url = get('link-url'), label = get('link-label');
-  const tables = get('table-dialog'), grid = get('table-cells');
-  const rows = get('table-rows'), cols = get('table-cols'), header = get('table-header');
   const apply = dialog => dialog.querySelector('[data-apply]');
-  for (const dialog of [notes, links, tables]) {
+  for (const dialog of [notes, links]) {
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     dialog.addEventListener('keydown', e => {
       e.stopPropagation();
@@ -85,8 +83,6 @@ export function initRichContent(app, content, { editorSelection, restoreSelectio
       range.selectNodeContents(content);
       range.collapse(false);
     }
-    const cell = closest(range.startContainer, 'table.mf-table');
-    if (cell) { range.setStartAfter(cell); range.collapse(true); }
     return range;
   }
   function change(range, edit) {
@@ -184,88 +180,17 @@ export function initRichContent(app, content, { editorSelection, restoreSelectio
     }
   });
 
-  function openTable(table) {
-    const range = selectionOrEnd();
-    range.collapse(false);
-    if (table) { range.setStartAfter(table); range.collapse(true); }
-    const saved = [...(table?.rows || [])].map(row => [...row.cells].map(cell => cell.textContent));
-    rows.value = saved.length || 3;
-    cols.value = saved[0]?.length || 3;
-    header.checked = !table || !!table.querySelector('th');
-    function draw() {
-      if (!rows.validity.valid || !cols.validity.valid) return;
-      grid.style.gridTemplateColumns = 'repeat(' + cols.valueAsNumber + ',minmax(86px,1fr))';
-      grid.replaceChildren();
-      for (let r = 0; r < rows.valueAsNumber; r++) {
-        saved[r] ||= [];
-        for (let c = 0; c < cols.valueAsNumber; c++) {
-          const cell = document.createElement('textarea');
-          cell.rows = 1;
-          cell.setAttribute('aria-label', app.i18n.t('rich.rows') + ' ' + (r+1) + ', ' + app.i18n.t('rich.cols') + ' ' + (c+1));
-          if (header.checked && !r) cell.className = 'heading';
-          cell.value = saved[r][c] || '';
-          cell.oninput = () => { saved[r][c] = cell.value; };
-          grid.append(cell);
-        }
-      }
-    }
-    rows.oninput = cols.oninput = header.onchange = draw;
-    draw();
-    get('table-remove').hidden = !table;
-    get('table-remove').onclick = () => {
-      tables.close();
-      change(range, () => {
-        app.selectRightEditorImage(null);
-        table.remove();
-        setEditorSelection(range);
-      });
-    };
-    apply(tables).onclick = () => {
-      if (!rows.reportValidity() || !cols.reportValidity()) return;
-      const result = document.createElement('table');
-      result.className = 'mf-table';
-      result.contentEditable = 'false';
-      result.draggable = false;
-      result.style.width = table?.style.width || Math.min(1000, cols.valueAsNumber * 88) + 'px';
-      const body = result.createTBody();
-      for (let r = 0; r < rows.valueAsNumber; r++) {
-        const row = body.insertRow();
-        for (let c = 0; c < cols.valueAsNumber; c++) {
-          const cell = document.createElement(header.checked && !r ? 'th' : 'td');
-          cell.textContent = saved[r][c] || '';
-          row.append(cell);
-        }
-      }
-      tables.close();
-      change(range, () => {
-        if (table) table.replaceWith(result);
-        else range.insertNode(result);
-        selectImageAtCaret(result);
-      });
-    };
-    tables.showModal();
-    grid.firstElementChild?.focus();
-  }
-  get('right-fmt-table').onclick = () => openTable(null);
-  get('edit-inline-table').onclick = () => {
-    if (app.activeImage?.matches('table.mf-table')) openTable(app.activeImage);
-  };
-  content.addEventListener('dblclick', e => {
-    const table = e.target.closest('table.mf-table');
-    if (table) { e.preventDefault(); openTable(table); }
-  });
   return { paste, openLink, note };
 }
-// Editable browsers disagree about dragging a non-editable table. Use pointer
-// capture for mouse, pen and touch, and show a caret at the actual drop site.
-export function bindTableDrag(content, caretAtPoint, moveTo) {
+// The move control is a drag handle. Keep native text selection inside cells.
+export function bindTableDrag(content, caretAtPoint, moveTo, handle, getActive) {
   let drag, marker, suppressClick = false;
-  content.addEventListener('pointerdown', e => {
+  handle.addEventListener('pointerdown', e => {
     suppressClick = false;
-    const table = e.target.closest('table.mf-table');
-    if (!table || !e.isPrimary || e.button !== 0 || drag) return;
+    const table = getActive();
+    if (!table?.matches('table.mf-table') || !e.isPrimary || e.button !== 0 || drag) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, table };
-    table.setPointerCapture(e.pointerId);
+    handle.setPointerCapture(e.pointerId);
   });
   function target(e) {
     const hit = document.elementFromPoint(e.clientX, e.clientY);
@@ -281,7 +206,7 @@ export function bindTableDrag(content, caretAtPoint, moveTo) {
     range.collapse(true);
     return range;
   }
-  content.addEventListener('pointermove', e => {
+  handle.addEventListener('pointermove', e => {
     if (drag?.id !== e.pointerId) return;
     if (!marker && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
     e.preventDefault();
@@ -311,8 +236,8 @@ export function bindTableDrag(content, caretAtPoint, moveTo) {
     table.classList.remove('moving-table');
     if (range) moveTo(table, range);
   }
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) content.addEventListener(type, finish);
-  content.addEventListener('click', e => {
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(type, finish);
+  handle.addEventListener('click', e => {
     if (suppressClick) {
       e.preventDefault();
       e.stopImmediatePropagation();

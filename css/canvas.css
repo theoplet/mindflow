@@ -840,5 +840,5 @@
   overflow-wrap: anywhere;
 }
 .mf-table th { background: #8a76fb38; font-weight: 700; }
-#right-editor-content .mf-table { cursor: grab; user-select: none; -webkit-user-select: none; }
-#right-editor-content .mf-table[data-editor-image-selected] { outline: 2px solid #9474ff; outline-offset: 2px; }
+#right-editor-content .mf-table { cursor: text; user-select: text; -webkit-user-select: text; -webkit-user-drag: none; }
+#right-editor-content .mf-table[data-editor-image-selected] { outline: 1px solid #9474ff88; outline-offset: 1px; }
