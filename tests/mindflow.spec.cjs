@@ -1531,3 +1531,60 @@ test('the top toolbar slides left, stays accessible after scrolling, and remembe
   await expect(page.locator('.mindmap-node')).toHaveCount(4);
   await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
 });
+
+test('Word branch copy keeps tables, cell math, citations and collapsed subtrees in both clipboard paths', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const a = window.app, map = a.mindmap;
+    const [parent,source,target] = map.root.children;
+    map.updateNode(parent.id,{text:'Công suất $P=\\frac{U^2}{R}$'});
+    map.updateNode(source.id,{text:'Dòng điện \\(I_{dc}\\)'});
+    const node = map.addChild(parent.id,'Trước<table class="mf-table" style="width:1440px">'+
+      '<tbody><tr><th>Tên</th><th>Giá trị</th></tr><tr><td>Điện áp</td><td>$U_1=220$ V</td></tr>'+
+      '<tr><td></td><td>R &amp; L<br>Ω</td></tr></tbody></table>Sau');
+    const leaf = map.addChild(node.id,'$$\\sqrt{R^2+X^2}$$<br>Xem <span class="mf-cite" data-cite="'+source.id+'"></span>');
+    map.updateNode(parent.id,{collapsed:true});
+    map.selectNode(parent.id);
+    getSelection().removeAllRanges();
+    const data = new DataTransfer();
+    document.body.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));
+    const html = data.getData('text/html');
+    const doc = new DOMParser().parseFromString(html,'text/html');
+    const table = doc.querySelector('table');
+    const plain = data.getData('text/plain').replaceAll('\r','');
+    map.selectNode(target.id);
+    document.body.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+    const clone = target.children.at(-1);
+    let fallback = null;
+    if (typeof ClipboardItem === 'function') {
+      const exec = document.execCommand;
+      try {
+        document.execCommand = () => false;
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async ([item])=>{
+          const rich = await (await item.getType('text/html')).text();
+          const text = await (await item.getType('text/plain')).text();
+          fallback = rich.slice(rich.indexOf('>')) === html.slice(html.indexOf('>')) &&
+            text.replaceAll('\r','') === plain;
+        }}});
+        map.selectNode(parent.id);
+        await a.copySelectedBranch();
+      } finally { document.execCommand = exec; delete navigator.clipboard; }
+    }
+    return {
+      plain, fallback,
+      cells:table && [...table.rows].map(row=>row.cells.length),
+      headers:table?.querySelectorAll('th').length, width:table?.style.width,
+      order:[table?.previousElementSibling?.textContent,table?.nextElementSibling?.textContent],
+      breaks:table?.querySelectorAll('br').length, indent:table?.style.marginLeft,
+      math:doc.querySelectorAll('math').length, cellMath:!!table?.querySelector('td math msub'),
+      fraction:!!doc.querySelector('mfrac msup'), radical:!!doc.querySelector('math[display="block"] msqrt'),
+      leak:/katex-|contenteditable|annotation|data-cite|\\frac|\\sqrt/.test(html),
+      internal:clone?.children[0]?.text === node.text && clone?.children[0]?.children[0]?.text === leaf.text
+    };
+  });
+  expect(result).toMatchObject({cells:[2,2,2],headers:2,breaks:1,order:['Trước','Sau'],width:'',indent:'36pt',
+    math:4,cellMath:true,fraction:true,radical:true,leak:false,internal:true});
+  expect(result.plain.split('\n')).toHaveLength(3);
+  expect(result.plain).toContain('P=\\frac{U^2}{R}\n\tTrước');
+  expect(result.plain).toContain('\n\t\t\\sqrt{R^2+X^2} Xem Dòng điện I_{dc}');
+  if (result.fallback !== null) expect(result.fallback).toBe(true);
+});

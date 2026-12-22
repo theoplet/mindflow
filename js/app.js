@@ -1,4 +1,4 @@
-import { initOutline } from './outline.js';
+import { initOutline } from './outline.js?v=94.0';
 import { initFind } from './map_find.js';
 import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
@@ -25,7 +25,7 @@ import { Storage } from './storage.js';
 import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
-import { I18n } from './i18n.js?v=93.0';
+import { I18n } from './i18n.js?v=94.0';
 import { AI } from './ai.js';
 import { GDrive } from './gdrive.js';
 import { parseDriveState, clearDriveState } from './drive_state.js';
@@ -1106,8 +1106,7 @@ export class App {
     this.clearPendingBranchCut();
     this.clipboard = this.mindmap.copySubtree(selected.id, this.lastLayoutData, this.currentMapId);
     this.updateCanvasClipboard();
-    this.outline.copy(selected,event);
-    showToast(this.i18n.t('toast.copied'), 'success', 2000);
+    return this.outline.copy(selected,event);
   }
 
   cutSelectedBranch() {
