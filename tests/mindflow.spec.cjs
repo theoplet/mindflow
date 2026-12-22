@@ -1434,3 +1434,68 @@ test('only editor content scrolls under the main actions and overflow menu', asy
     expect(overflow).toEqual([]);
   }
 });
+
+test('move a numbered citation inline, undo and retain its source after saving', async ({page}) => {
+  const ids = await page.evaluate(() => {
+    const {mindmap:map}=window.app;
+    const [source,host]=map.root.children;
+    map.updateNode(source.id,{text:'<div><b>4</b><br></div>'});
+    map.updateNode(host.id,{text:'[<span class="mf-cite" data-tint="none" data-cite="'+source.id+'" contenteditable="false"></span>] dsf sd<br>sdfsdf sd fds sd'});
+    window.app.startEditing(host.id);
+    return {source:source.id,host:host.id};
+  });
+  const field=page.locator('#right-editor-content');
+  await field.focus();
+  await page.locator('#right-editor-panel').evaluate(panel=>Promise.allSettled(panel.getAnimations().map(t=>t.finished)));
+  await field.locator('.mf-cite b').dblclick();
+  expect(await page.evaluate(()=>getSelection().toString())).toBe('4');
+  const from=await selectEditorText(field,'4');
+  const to=await field.evaluate(el=>{
+    const r=document.createRange();
+    r.setStart(el.lastChild,7);
+    r.collapse(true);
+    const b=r.getBoundingClientRect();
+    return {x:b.left+1,y:b.top+b.height/2};
+  });
+  const text=()=>field.innerText();
+  expect(await text()).toBe('[4] dsf sd\nsdfsdf sd fds sd');
+  await drawGesture(page,null,[from,to]);
+  expect(await text()).toBe('[] dsf sd\nsdfsdf 4sd fds sd');
+  await expect(field.locator('.mf-cite')).toHaveCount(1);
+  await expect(field.locator('.mf-cite')).toHaveAttribute('data-cite',ids.source);
+  await page.locator('#right-fmt-undo').click();
+  expect(await text()).toBe('[4] dsf sd\nsdfsdf sd fds sd');
+  await page.locator('#right-fmt-redo').click();
+  await page.locator('#btn-apply-right-editor').click();
+  await page.evaluate(id=>window.app.mindmap.updateNode(id,{text:'<p>5</p>'}),ids.source);
+  const host=page.locator('[data-node-id="'+ids.host+'"] .node-text');
+  await expect(host.locator('.mf-cite')).toHaveText('5');
+  expect(await host.innerText()).toBe('[] dsf sd\nsdfsdf 5sd fds sd');
+});
+
+test('hold a touch selection to move formatted text, and cancel without deleting it', async ({page,hasTouch,browserName})=>{
+  test.skip(!hasTouch || browserName!=='chromium','Uses the Chromium touchscreen input session.');
+  await openRootEditor(page,true);
+  const field=page.locator('#right-editor-content');
+  await field.evaluate(el=>{el.focus();el.innerHTML='A<b>điện áp</b>B C';});
+  await page.locator('#right-editor-panel').evaluate(panel=>Promise.allSettled(panel.getAnimations().map(t=>t.finished)));
+  const touch=await page.context().newCDPSession(page);
+  for(const cancel of [true,false]){
+    const from=await selectEditorText(field,'điện áp');
+    const to=await field.evaluate(el=>{
+      const r=document.createRange();
+      r.setStart(el.lastChild,2);
+      r.collapse(true);
+      const b=r.getBoundingClientRect();
+      return {x:b.left+1,y:b.top+b.height/2};
+    });
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[from]});
+    await expect(page.locator('.editor-move-preview')).toHaveText('điện áp');
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[to]});
+    await expect(page.locator('.editor-drop-caret')).toBeVisible();
+    await touch.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+    await expect(field).toHaveText(cancel?'Ađiện ápB C':'AB điện ápC');
+    await expect(field.locator('b:not(:empty)')).toHaveText('điện áp');
+    await expect(page.locator('.editor-move-preview')).toHaveCount(0);
+  }
+});

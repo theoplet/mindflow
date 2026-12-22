@@ -74,6 +74,20 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     path.add(id);
     const temp=document.createElement('template');
     temp.innerHTML=render(source,path,budget);
+    // A one-line citation may arrive wrapped in a paragraph by the browser.
+    // Keep the formatting, but don't force a line break on either side.
+    let parent=temp.content;
+    while (parent.childNodes.length===1 && parent.firstChild.matches?.('div,p')) {
+      const block=parent.firstChild;
+      const span=document.createElement('span');
+      span.style.cssText=block.style.cssText;
+      span.style.removeProperty('display');
+      span.append(...block.childNodes);
+      block.replaceWith(span);
+      parent=span;
+    }
+    if (parent.lastChild?.nodeName==='BR' && parent.querySelectorAll('br').length===1 &&
+        parent.textContent.trim() && !parent.querySelector('div,p,li,table')) parent.lastChild.remove();
     wrap.append(temp.content);
     if (source.drawing?.length) wrap.append(makeDrawingImage(source.drawing));
     if (!wrap.childNodes.length) wrap.append('…');
@@ -169,6 +183,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     const host=inEditor ? app.editingRightNodeId : el.closest('.mindmap-node')?.dataset.nodeId;
     if (!host) return;
     const source=el.dataset.cite;
+    get('cite-move').hidden=!inEditor;
     current={el,host,inEditor,source,image:event.target.closest('img')};
     line.checked=inEditor && changes.has(source) ? changes.get(source) : !!link(source,host);
     line.disabled=!app.mindmap.findNode(source);
@@ -208,6 +223,11 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
       changes.set(source,line.checked);
       app.saveRightEditorLocalState();
     } else applyLine(source,host,line.checked);
+    closeTools();
+  };
+  get('cite-move').onclick=()=>{
+    if (!current?.inEditor) return;
+    app.editorMoves.pickCitation(current.el);
     closeTools();
   };
   get('cite-none').onclick=()=>changeColor('none');
@@ -255,9 +275,25 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
   },true);
   for (const type of ['mousedown','touchstart','touchend','dblclick','contextmenu','dragstart']) {
     document.addEventListener(type,e=>{
-      const card=e.target.closest('.mindmap-node');
+      // Touch selection and dragging belong to the editor, including cited text.
+      if (type.startsWith('touch') && field.contains(e.target)) return;
+      if (type==='dblclick' && field.contains(e.target)) {
+        const cite=parentOf(e.target)?.closest('.mf-cite');
+        if (cite && !cite.querySelector('img, table, .katex') && /^\S+$/.test(cite.textContent)) {
+          // Browsers may expand a word across a non-editable span and
+          // select the next punctuation mark instead of the reference.
+          closeTools();
+          e.preventDefault();
+          const range=document.createRange();
+          range.selectNodeContents(cite);
+          const selection=getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+      }
+      const card=parentOf(e.target)?.closest('.mindmap-node');
       if (picking && card && !e.target.closest('.collapse-toggle,.node-visibility-control') ||
-          e.target.closest('.mf-cite') && !tools.contains(e.target)) {
+          parentOf(e.target)?.closest('.mf-cite') && !tools.contains(e.target)) {
         e.stopPropagation();
         if (type==='dragstart') e.preventDefault();
       }

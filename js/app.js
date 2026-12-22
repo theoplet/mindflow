@@ -1,5 +1,6 @@
 import { initOutline } from './outline.js';
 import { initFind } from './map_find.js';
+import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
 import { initInlineTables, prepareTables } from './inline_table.js';
 import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js';
@@ -3021,6 +3022,7 @@ export class App {
     this.drawing.setActive(false);
     this.nodeDrawingEditor.close(false);
 
+    this.editorMoves?.reset();
     this.citations?.reset();
     this.imageSession = { pending: new Set() };
     this.savedRightRange = null;
@@ -3108,6 +3110,7 @@ export class App {
 
   closeRightEditorPanel() {
     this.closeInsertMenu?.();
+    this.editorMoves?.reset();
     this.citations?.reset();
     this.nodeDrawingEditor.close(false);
     const drawer = $('#right-editor-panel');
@@ -3170,6 +3173,7 @@ export class App {
   }
 
   restoreRightEditorSnapshot(json) {
+    this.editorMoves?.reset();
     const snapshot = JSON.parse(json);
     const content = $('#right-editor-content');
     this.selectRightEditorImage(null);
@@ -4131,6 +4135,7 @@ export class App {
     };
 
     const selectionTools = {editorSelection, restoreSelection, setEditorSelection};
+    this.editorMoves = bindEditorMoves(this, contentEl, editorCaretAtPoint, setEditorSelection);
     this.citations = initCitations(this, contentEl, selectionTools);
     const rich = initRichContent(this, contentEl, selectionTools);
     const inlineTables = initInlineTables(this, contentEl, selectionTools);
