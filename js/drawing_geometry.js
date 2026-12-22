@@ -3,6 +3,8 @@ export const MAX_STROKE_POINTS = 16_000;
 export const MAX_DRAWING_POINTS = 100_000;
 export const MAX_COORDINATE = 1_000_000;
 const MAX_STROKE_WIDTH = 128;
+// At minimum zoom a 32 px eraser spans 3,200 map units.
+export const MAX_ERASER_WIDTH = 4096;
 
 export function normalizeDrawings(input) {
   if (!Array.isArray(input)) return [];
@@ -13,8 +15,8 @@ export function normalizeDrawings(input) {
     if (!pointsLeft) break;
     const { id, tool, color, width, points } = stroke ?? {};
     if (typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id) || ids.has(id) ||
-        !['pen', 'highlighter'].includes(tool) || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color) ||
-        !Number.isFinite(width) || width <= 0 || width > MAX_STROKE_WIDTH || !Array.isArray(points)) continue;
+        !['pen', 'highlighter', 'eraser'].includes(tool) || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color) ||
+        !Number.isFinite(width) || width <= 0 || width > (tool === 'eraser' ? MAX_ERASER_WIDTH : MAX_STROKE_WIDTH) || !Array.isArray(points)) continue;
 
     const clean = [];
     for (const point of points.slice(0, Math.min(MAX_STROKE_POINTS, pointsLeft))) {
@@ -28,11 +30,11 @@ export function normalizeDrawings(input) {
       const previous = clean.at(-1);
       if (!previous || x !== previous[0] || y !== previous[1]) clean.push([x, y]);
     }
-    if (clean.length === 0) continue;
+    if (!clean.length || (tool === 'eraser' && !drawings.length)) continue;
 
     ids.add(id);
     pointsLeft -= clean.length;
-    drawings.push({ id, tool, color: color.toLowerCase(), width, points: clean });
+    drawings.push({ id, tool, color: tool === 'eraser' ? '#000000' : color.toLowerCase(), width, points: clean });
   }
   return drawings;
 }
@@ -41,11 +43,13 @@ function midpoint(a, b) {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 }
 
-export function drawingPath(points) {
+export function drawingPath(points, tool) {
   if (!points?.length) return '';
   let d = `M ${points[0].join(' ')}`;
   // A short segment always paints a dot when stroked with round caps.
   if (points.length === 1) return `${d} l 0.001 0`;
+  // The eraser sweeps straight segments between the actual input samples.
+  if (tool === 'eraser') return d + points.slice(1).map(p => ' L ' + p.join(' ')).join('');
   for (let index = 1; index < points.length - 1; index++) {
     const control = points[index];
     d += ` Q ${control.join(' ')} ${midpoint(control, points[index + 1]).join(' ')}`;
@@ -129,4 +133,11 @@ export function drawingIntersects(stroke, from, to, radius) {
     start = end;
   }
   return hitsSegment(start, points.at(-1));
+}
+
+// A capsule is convex. If every control point fits with room for the ink
+// radius, the entire stroked curve fits. Otherwise retain it under the mask.
+export function fullyCovered(stroke, from, to, radius) {
+  const margin = radius - stroke.width / 2;
+  return margin >= 0 && stroke.points.every(p => pointSegmentDistanceSquared(p, from, to) <= margin ** 2);
 }

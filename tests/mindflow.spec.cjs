@@ -677,8 +677,43 @@ test('image width steps by 10 px from a custom width', async ({ page, hasTouch }
   await expect(page.locator('.root-node .node-text img')).toHaveCSS('width', '127px');
 });
 
-test('status bar clipboard copies and moves branches using the selected destination', async ({ page, hasTouch }) => {
-  const clipboard = page.locator('#status-bar #canvas-clipboard');
+test('quick actions toggle on tap and move without toggling or panning the map', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const button = page.locator('#btn-action-bubble');
+  const panel = page.locator('#canvas-clipboard');
+  const transform = () => page.locator('#canvas-transform').evaluate(el => el.style.transform);
+  await expect(panel).toBeHidden();
+  await expect(panel.locator('button')).toHaveCount(6);
+  await page.waitForFunction(() => !window.app.renderPending);
+  const before = await transform();
+  const moveTo = async (x, y) => {
+    const rect = await button.boundingBox();
+    await drawGesture(page, touch, [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, { x, y }]);
+  };
+  await moveTo(42, 100);
+  await expect(panel).toBeHidden();
+  await activate(button, hasTouch);
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await moveTo(44, page.viewportSize().height - 44);
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  expect(await transform()).toBe(before);
+  const box = await button.boundingBox();
+  expect(box.x).toBeLessThan(40);
+  await activate(button, hasTouch);
+  await expect(panel).toBeHidden();
+  await page.reload();
+  await expect(button).toBeVisible();
+  expect(await button.boundingBox()).toEqual(box);
+  await button.press('Enter');
+  await expect(panel).toBeVisible();
+  await button.press('Escape');
+  await expect(panel).toBeHidden();
+});
+
+test('action bubble copies and moves branches using the selected destination', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
+  const clipboard = page.locator('#action-bubble #canvas-clipboard');
   await expect(clipboard).toBeInViewport();
   const copy = clipboard.locator('#btn-copy-branch');
   const paste = clipboard.locator('#btn-paste-branch');
@@ -862,19 +897,25 @@ test('freehand drawing, erasing and undo are saved with the map', async ({ page,
   await activate(eraser, hasTouch);
   await expect(eraser).toHaveAttribute('aria-pressed', 'true');
   await drawGesture(page, touch, [{ x: x + 22, y: y - 35 }, { x: x + 22, y: y + 12 }]);
-  await expect(strokes).toHaveCount(1);
-  await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
+  const cuts = page.locator('#svg-drawings mask path');
+  await expect(strokes).toHaveCount(2);
+  await expect(strokes.last()).toHaveAttribute('stroke', '#da760e');
+  await expect(cuts).toHaveCount(1);
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
   await activate(page.locator('#btn-undo'), hasTouch);
+  await expect(cuts).toHaveCount(0);
   await expect(strokes).toHaveCount(2);
   await activate(page.locator('#btn-redo'), hasTouch);
-  await expect(strokes).toHaveCount(1);
+  await expect(cuts).toHaveCount(1);
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
 
   await activate(tools.locator('#btn-close-drawing'), hasTouch);
   await expect(tools).toBeHidden();
   await activate(page.locator('#btn-save-map'), hasTouch);
   await page.reload();
-  await expect(strokes).toHaveCount(1);
-  await expect(strokes.first()).toHaveAttribute('stroke', '#da760e');
+  await expect(strokes).toHaveCount(2);
+  await expect(cuts).toHaveCount(1);
+  await expect(strokes.last()).toHaveAttribute('stroke', '#da760e');
   await openRootEditor(page, hasTouch);
 });
 
@@ -904,6 +945,7 @@ test('pasting a branch on the opposite side preserves its internal layout after 
   await expect(page.locator(`[data-node-id="${ids.leaf}"].mindmap-node`)).toBeAttached();
   const original = await layoutOf(ids.source);
   expect(original[1]).toEqual([-40, -140]);
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
   await activate(page.locator('#btn-copy-branch'), hasTouch);
   await page.evaluate(id => window.app.mindmap.selectNode(id), ids.target);
   await activate(page.locator('#btn-paste-branch'), hasTouch);
@@ -913,6 +955,39 @@ test('pasting a branch on the opposite side preserves its internal layout after 
   await page.reload();
   await expect(page.locator(`[data-node-id="${pasted}"].mindmap-node`)).toBeAttached();
   expect(await layoutOf(pasted)).toEqual(original);
+});
+
+test('a small cut leaves thick ink on either side, accepts new ink, and survives export', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { makeDrawingImage, imageDrawing } = await import('/js/drawing_svg.js');
+    const { createMapSVG, renderMapToCanvas } = await import('/js/map_snapshot.js');
+    const line = { id:'base', color:'#ff0000', tool:'pen', width:22, points:[[0,0],[120,0]] };
+    const cut = { id:'erase', color:'#000000', tool:'eraser', width:8, points:[[30,0]] };
+    const ops = [line, cut, { ...cut, id:'gap', width:20, points:[[60,-100],[60,100]] },
+      { ...line, id:'new', width:5, color:'#00ff00', points:[[60,-7],[60,7]] },
+      { ...cut, id:'last', width:12, points:[[100,-32],[100,32]] }];
+    const image = makeDrawingImage(ops);
+    await image.decode();
+    const buffer = document.createElement('canvas');
+    buffer.width = image.naturalWidth;
+    buffer.height = image.naturalHeight;
+    buffer.getContext('2d').drawImage(image,0,0);
+    const sample = (canvas, x, y) => [[0,0],[30,0],[30,7],[54,0],[60,0],[67,0],[80,0],[100,0],[115,0]]
+      .map(([dx,dy]) => Array.from(canvas.getContext('2d').getImageData(x+dx,y+dy,1,1).data));
+    const restored = imageDrawing(image);
+    const canvasEl = document.querySelector('#canvas-transform');
+    const left = Math.min(...Array.from(canvasEl.querySelectorAll('.mindmap-node'), el => parseFloat(el.style.left))) - 260;
+    window.app.mindmap.setDrawings(restored.map(s => ({ ...s, points:s.points.map(([x,y]) => [x+left,y]) })));
+    await new Promise(requestAnimationFrame);
+    const options = { canvasEl, svgEl: document.querySelector('#svg-connectors'), scale:1, background:'#ffffff' };
+    const { bounds } = await createMapSVG(options);
+    const raster = await renderMapToCanvas(options);
+    return { inline:sample(buffer,19,19), snapshot:sample(raster,left-bounds.x,-bounds.y) };
+  });
+  const red = [255,0,0,255], green = [0,255,0,255];
+  const expected = gap => [red,gap,red,gap,green,gap,red,gap,red];
+  expect(result.inline).toEqual(expected([0,0,0,0]));
+  expect(result.snapshot).toEqual(expected([255,255,255,255]));
 });
 
 test('canvas ink is visible outside a node and covered inside it on canvas and export', async ({ page }) => {

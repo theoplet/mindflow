@@ -9,6 +9,7 @@ import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
+import { initActionBubble } from './action_bubble.js';
 import { Drawing } from './drawing.js';
 import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
 import { NodeDrawingEditor } from './node_drawing_editor.js';
@@ -99,6 +100,7 @@ export class App {
     // Initialize theme & i18n & gdrive
     this.theme.init();
     this.i18n.init();
+    initActionBubble($('#action-bubble'), this.storage);
     this.ai.init();
     this.gdrive.onChange(() => {
       this.updateGDriveUI();
@@ -1068,6 +1070,7 @@ export class App {
       this.renderer.nodeElements.get(this.pendingBranchCut.nodeId)?.classList.add('cut-pending');
     }
     const selected = this.mindmap.getSelectedNode();
+    $('#btn-delete-node').disabled = !selected;
     $('#btn-copy-branch').disabled = !selected;
     $('#btn-cut-branch').disabled = !selected || this.mindmap.isRoot(selected.id);
     $('#btn-paste-branch').disabled = !this.canPasteBranch(selected);

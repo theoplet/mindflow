@@ -59,3 +59,30 @@ test('node drawings survive map round trips and branch copies independently', ()
   assert.deepEqual(reopened.findNode(copied.id).drawing, [stroke]);
   assert.deepEqual(reopened.drawings, [stroke]);
 });
+
+test('only a fully contained stroke may be removed without an area mask', async () => {
+  const { fullyCovered } = await import(new URL('drawing_geometry.js', source));
+  const line = { ...stroke, points: [[0, 0], [100, 0]] };
+  assert.equal(fullyCovered(line, [50, -50], [50, 50], 11), false);
+  assert.equal(fullyCovered(line, [0, 0], [100, 0], 3), false);
+  assert.equal(fullyCovered(line, [0, 0], [100, 0], 5), true);
+  assert.equal(fullyCovered({ ...line, points: [[0, 0], [50, 80], [100, 0]] }, [0, 0], [100, 0], 5), false);
+  assert.equal(fullyCovered({ ...line, points: [[2, 0]] }, [0, 0], [0, 0], 8), true);
+});
+
+test('erasers keep their exact sweep, zoomed width and place in the drawing order', async () => {
+  const { normalizeDrawings } = await import(new URL('drawing_geometry.js', source));
+  const cut = { ...stroke, id: 'cut', tool: 'eraser', width: 2200, color: '#000000', points: [[0,0],[10,10],[10,20]] };
+  const newer = { ...stroke, id: 'new-ink' };
+  assert.equal(drawingPath(cut.points, cut.tool), 'M 0 0 L 10 10 L 10 20');
+  assert.deepEqual(normalizeDrawings([cut, stroke, { ...cut, width: Infinity }, { ...cut, width: 5000 }, newer]), [stroke, newer]);
+  const map = new MindMap();
+  map.createDefault();
+  const ops = [stroke, cut, newer];
+  map.setDrawings(ops);
+  map.updateNode(map.root.id, { drawing: ops });
+  const reopened = new MindMap();
+  reopened.fromJSON(JSON.parse(JSON.stringify(map.toJSON())));
+  assert.deepEqual(reopened.drawings, ops);
+  assert.deepEqual(reopened.root.drawing, ops);
+});

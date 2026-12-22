@@ -123,11 +123,14 @@ function copyCard(node, width, height) {
   // The downloaded SVG can be opened as a document. Keep only presentation
   // attributes, never editor handlers, active URLs or interactive elements.
   for (const el of [copy, ...copy.querySelectorAll('*')]) {
-    if (!/^(div|span|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|svg|path|line|g|rect|polyline)$/i.test(el.localName)) {
+    if (!/^(div|span|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|svg|defs|mask|path|line|g|rect|polyline)$/i.test(el.localName)) {
       el.remove();
       continue;
     }
     for (const attr of [...el.attributes]) {
+      if (el.localName === 'mask' && ((attr.name === 'id' && /^mf-ink-\d+-\d+$/.test(attr.value)) ||
+          (attr.name === 'maskUnits' && attr.value === 'userSpaceOnUse'))) continue;
+      if (el.localName === 'g' && attr.name === 'mask' && /^url\(#mf-ink-\d+-\d+\)$/.test(attr.value)) continue;
       if (attr.name === 'src' && el.localName === 'img') continue;
       if (!/^(class|style|data-node-color|data-basic-node-style|width|height|color|size|face|align|dir|viewBox|preserveAspectRatio|d|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-opacity|x|y|x1|x2|y1|y2|points|transform)$/.test(attr.name)
           || /url\s*\(/i.test(attr.value)) el.removeAttribute(attr.name);
@@ -194,11 +197,17 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   // Capture committed pen/highlighter paths in map coordinates. Include the
   // round caps even for single-point dots and ink beyond all node bounds.
   const ink = svgElement('g', {class: 'mindmap-drawings-layer'});
-  for (const path of canvasEl.querySelectorAll('#svg-drawings path[data-drawing-id]:not([data-drawing-erased])')) {
+  const layer = canvasEl.querySelector('#svg-drawings');
+  // Keep the committed mask tree intact. Ignore a live pen or eraser preview.
+  const committed = layer?.querySelector(':scope > g')?.cloneNode(true);
+  if (committed) {
+    committed.removeAttribute('mask');
+    ink.append(layer.querySelector('defs').cloneNode(true), committed);
+  }
+  for (const path of layer?.querySelectorAll('path[data-drawing-id]') || []) {
     const {x, y, width, height} = path.getBBox();
     const radius = Number(path.getAttribute('stroke-width')) / 2;
     boxes.push({x:x-radius, y:y-radius, width:width+2*radius, height:height+2*radius});
-    ink.append(path.cloneNode(false));
   }
   const bounds = snapshotBounds(boxes);
   svg.removeAttribute('id');
