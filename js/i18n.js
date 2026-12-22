@@ -19,6 +19,7 @@ export class I18n {
         'find.close': 'Close',
         'cite.pick': 'Select a source node',
         'cite.tint': 'Highlight',
+        'cite.none': 'No highlight',
         'cite.line': 'Show linking line',
         'cite.copy': 'Copy content',
         'cite.cancel': 'Cancel',
@@ -115,7 +116,7 @@ export class I18n {
         'toolbar.deleteNode': 'Delete Node',
         
         // Nodes
-        'node.defaultText': 'New Topic',
+        'node.untitled': 'Untitled node',
         'node.rootText': 'Central Topic',
         'node.addChild': 'Add Child',
         'node.addSibling': 'Add Sibling',
@@ -336,6 +337,7 @@ export class I18n {
         'find.close': 'Đóng',
         'cite.pick': 'Chọn node để trích dẫn',
         'cite.tint': 'Màu đánh dấu',
+        'cite.none': 'Không tô sáng',
         'cite.line': 'Hiện đường nối từ nguồn',
         'cite.copy': 'Sao chép nội dung',
         'cite.cancel': 'Hủy',
@@ -432,7 +434,7 @@ export class I18n {
         'toolbar.deleteNode': 'Xóa nhánh',
         
         // Nodes
-        'node.defaultText': 'Chủ đề mới',
+        'node.untitled': 'Node chưa đặt tên',
         'node.rootText': 'Chủ đề chính',
         'node.addChild': 'Thêm nhánh con',
         'node.addSibling': 'Thêm nhánh cùng cấp',

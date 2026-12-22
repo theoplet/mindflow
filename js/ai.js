@@ -174,7 +174,7 @@ Respond ONLY with a valid JSON array (no markdown, no explanation):
 
       const suggestions = JSON.parse(text);
       return suggestions.map(s => ({
-        text: s.text || 'New Topic',
+        text: s.text || '',
         icon: s.icon || '',
         color: s.color || '#6C5CE7',
         children: []

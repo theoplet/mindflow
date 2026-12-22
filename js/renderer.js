@@ -824,7 +824,7 @@ export class Renderer {
         button.addEventListener('click', () => this.onNodeVisibilityToggle?.(child.id));
       }
       const label = String(child.text).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-      button.textContent = label || this.i18n.t('node.defaultText');
+      button.textContent = label || this.i18n.t('node.untitled');
       button.title = button.textContent;
       if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
       existing.delete(child.id);

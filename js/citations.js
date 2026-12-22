@@ -4,7 +4,13 @@ import { makeDrawingImage } from './drawing_svg.js';
 import { writeEditorClipboardImage } from './editor_image_clipboard.js';
 
 const colors=['#f472b6','#fbbf24','#34d399','#60a5fa','#a78bfa'];
-const tintOf=el=>colors.includes(el.dataset.tint) ? el.dataset.tint : colors[0];
+const tintOf=el=>el.dataset.tint==='none' || colors.includes(el.dataset.tint) ? el.dataset.tint : colors[0];
+function paintTint(el) {
+  const tint=tintOf(el);
+  // Snapshots keep classes and inline presentation, but omit data attributes.
+  el.classList.toggle('cite-plain',tint==='none');
+  el.style.setProperty('--cite-tint',tint==='none' ? 'transparent' : tint);
+}
 const get=id=>document.getElementById(id);
 const parentOf=node=>node?.nodeType===1 ? node : node?.parentElement;
 const topLevel=root=>[...root.querySelectorAll('span[data-cite]')].filter(el=>!el.parentElement?.closest('[data-cite]'));
@@ -78,7 +84,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     const html=sourceHTML(el.dataset.cite,path,budget);
     el.classList.add('mf-cite');
     el.contentEditable='false';
-    el.style.setProperty('--cite-tint',tintOf(el));
+    paintTint(el);
     if (seenHTML.get(el)!==html) {
       el.innerHTML=html;
       seenHTML.set(el,html);
@@ -143,7 +149,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     if (inEditor) {
       app.saveRightEditorLocalState();
       el.dataset.tint=color;
-      el.style.setProperty('--cite-tint',color);
+      paintTint(el);
       app.saveRightEditorLocalState();
     } else {
       const node=app.mindmap.findNode(host);
@@ -166,6 +172,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     current={el,host,inEditor,source,image:event.target.closest('img')};
     line.checked=inEditor && changes.has(source) ? changes.get(source) : !!link(source,host);
     line.disabled=!app.mindmap.findNode(source);
+    get('cite-none').setAttribute('aria-pressed',String(tintOf(el)==='none'));
     const labels=t('colors').split('|');
     palette.replaceChildren(...colors.map((color,i)=>{
       const button=document.createElement('button');
@@ -203,6 +210,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     } else applyLine(source,host,line.checked);
     closeTools();
   };
+  get('cite-none').onclick=()=>changeColor('none');
   get('cite-close').onclick=closeTools;
 
   // Copy rendered content, never a reference that would become editable or

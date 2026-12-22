@@ -757,7 +757,7 @@ export class App {
       this.startEditing();
       return;
     }
-    const sibling = this.mindmap.addSibling(selected.id, this.i18n.t('node.defaultText'));
+    const sibling = this.mindmap.addSibling(selected.id);
     if (!sibling) return;
     this.mindmap.selectNode(sibling.id);
     requestAnimationFrame(() => {
@@ -986,7 +986,7 @@ export class App {
       addChild: () => {
         const selected = this.mindmap.getSelectedNode() || this.mindmap.root;
         if (selected) {
-          const newNode = this.mindmap.addChild(selected.id, this.i18n.t('node.defaultText'));
+          const newNode = this.mindmap.addChild(selected.id);
           if (newNode) {
             this.mindmap.selectNode(newNode.id);
             setTimeout(() => this.startEditing(newNode.id), 100);
@@ -1219,7 +1219,7 @@ export class App {
       const count = this.mindmap.roots ? this.mindmap.roots.length : 1;
       const spawnX = (count % 2 === 1 ? 1 : -1) * Math.ceil(count / 2) * 320;
       const spawnY = 0;
-      const newRoot = this.mindmap.addCentralTopic(`Central Topic ${count + 1}`, spawnX, spawnY);
+      const newRoot = this.mindmap.addCentralTopic('', spawnX, spawnY);
       if (newRoot) {
         this.mindmap.selectNode(newRoot.id);
         this.canvas.centerOnPoint(spawnX, spawnY, true);
@@ -1230,7 +1230,7 @@ export class App {
     $('#btn-add-child')?.addEventListener('click', () => {
       const selected = this.mindmap.getSelectedNode() || this.mindmap.root;
       if (selected) {
-        const newNode = this.mindmap.addChild(selected.id, this.i18n.t('node.defaultText'));
+        const newNode = this.mindmap.addChild(selected.id);
         if (newNode) {
           this.mindmap.selectNode(newNode.id);
           setTimeout(() => this.startEditing(newNode.id), 100);
@@ -2122,7 +2122,7 @@ export class App {
 
         switch (action) {
           case 'addChild': {
-            const newNode = this.mindmap.addChild(selected.id, this.i18n.t('node.defaultText'));
+            const newNode = this.mindmap.addChild(selected.id);
             if (newNode) {
               this.mindmap.selectNode(newNode.id);
               setTimeout(() => this.startEditing(newNode.id), 100);

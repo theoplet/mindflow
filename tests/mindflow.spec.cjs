@@ -1241,6 +1241,7 @@ test('Enter creates a sibling, double-clicking an open note edits only that note
   await page.keyboard.press('Enter');
   await expect(page.locator('.mindmap-node')).toHaveCount(5);
   await expect(page.locator('#right-editor-content')).toBeVisible();
+  await expect(page.locator('#right-editor-content')).toHaveText('');
   await page.locator('#right-fmt-note').click();
   await page.locator('#note-text').fill('node note');
   await page.locator('#note-dialog [data-apply]').click();
@@ -1388,6 +1389,18 @@ test('inline citation uses the caret and refreshes independently of its free lin
     return compact && map.connections.some(c=>c.fromId===source && c.toId===host);
   },ids)).toBe(true);
   await expect(ref).toHaveText('220 kV');
+  await ref.evaluate(el=>{getSelection().removeAllRanges();el.click();});
+  await page.locator('#cite-none').click();
+  await expect(ref).toHaveAttribute('data-tint','none');
+  await expect(ref).toHaveCSS('border-bottom-width','0px');
+  await expect(ref).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  await page.evaluate(id=>window.app.startEditing(id),ids.host);
+  await expect(cite).toHaveAttribute('data-tint','none');
+  await cite.evaluate(el=>{getSelection().removeAllRanges();el.click();});
+  await expect(page.locator('#cite-none')).toHaveAttribute('aria-pressed','true');
+  await page.locator('#cite-colors button').first().click();
+  await page.locator('#btn-apply-right-editor').click();
+  await expect(ref).toHaveAttribute('data-tint','#f472b6');
 });
 
 test('only editor content scrolls under the main actions and overflow menu', async ({page}) => {
@@ -1405,4 +1418,19 @@ test('only editor content scrolls under the main actions and overflow menu', asy
   await expect(page.locator('#right-more-tools')).toBeHidden();
   await page.locator('#right-fmt-more').click();
   await expect(page.locator('#right-more-tools button')).toHaveCount(4);
+  const actions = page.locator('#right-formatting-toolbar .rich-insert button');
+  await expect(actions).toHaveCount(8);
+  for (const lang of ['vi','en']) {
+    await page.evaluate(lang=>window.app.i18n.setLang(lang),lang);
+    const overflow = await actions.evaluateAll(buttons=>buttons.filter(button=>{
+      const box=button.getBoundingClientRect();
+      if (box.height<38 || box.width<40 || button.scrollWidth>button.clientWidth+1) return true;
+      return [...button.children].some(el=>{
+        const label=el.getBoundingClientRect();
+        return label.width && (label.left<box.left || label.right>box.right ||
+          label.top<box.top || label.bottom>box.bottom);
+      });
+    }).map(button=>button.id));
+    expect(overflow).toEqual([]);
+  }
 });

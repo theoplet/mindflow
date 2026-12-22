@@ -75,3 +75,17 @@ test('Enter on a node is a sibling shortcut but leaves text inputs, dialogs and 
     {target:{closest: s => s === 'dialog'}}]) keys.handleKeyDown({...event,...extra});
   assert.equal(count,1);
 });
+
+test('added roots, children and siblings start blank and stay blank after reload', () => {
+  const map = new MindMap();
+  map.createDefault();
+  const child = map.addChild(map.root.id);
+  const sibling = map.addSibling(child.id);
+  const root = map.addCentralTopic();
+  const imported = map.addChild(root.id, 'New Topic');
+  const blank = [child, sibling, root];
+  assert.deepEqual(blank.map(n=>n.text), ['', '', '']);
+  map.fromJSON(JSON.parse(JSON.stringify(map.toJSON())));
+  assert.deepEqual(blank.map(n=>map.findNode(n.id).text), ['', '', '']);
+  assert.equal(map.findNode(imported.id).text, 'New Topic');
+});

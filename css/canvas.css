@@ -864,7 +864,7 @@
   -webkit-user-select:text !important;
   pointer-events:auto;
 }
-.mf-cite .mf-cite { background:none; border:0; padding:0; }
+.mf-cite .mf-cite, .mf-cite.cite-plain { background:none; border:0; padding:0; }
 .mf-cite img, #right-editor-content .mf-cite img {
   max-width:100%; height:auto; vertical-align: middle; cursor:pointer;
   box-shadow:0 0 0 2px var(--cite-tint);

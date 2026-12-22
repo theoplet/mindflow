@@ -169,7 +169,7 @@ export class MindMap {
     return root;
   }
 
-  createNode(text, color = null, icon = '') {
+  createNode(text = '', color = null, icon = '') {
     const id = generateId();
     return {
       id,
@@ -205,7 +205,7 @@ export class MindMap {
     };
   }
 
-  addCentralTopic(text = 'Central Topic', x = 0, y = 0) {
+  addCentralTopic(text = '', x = 0, y = 0) {
     const newRoot = this.createNode(text, null, '💡');
     newRoot.customX = x;
     newRoot.customY = y;
@@ -240,7 +240,7 @@ export class MindMap {
     return true;
   }
 
-  addChild(parentId, text = 'New Topic') {
+  addChild(parentId, text = '') {
     const parent = this.findNode(parentId);
     if (!parent) return null;
     
@@ -257,7 +257,7 @@ export class MindMap {
     return newNode;
   }
 
-  addSibling(nodeId, text = 'New Topic') {
+  addSibling(nodeId, text = '') {
     if (this.isRoot(nodeId)) return null;
     
     const parent = this.getParent(nodeId);
