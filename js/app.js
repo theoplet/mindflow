@@ -15,17 +15,17 @@ import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
-import { initActionBubble } from './action_bubble.js';
+import { initActionBubble } from './action_bubble.js?v=93.0';
 import { Drawing } from './drawing.js';
 import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
 import { NodeDrawingEditor } from './node_drawing_editor.js';
-import { Keyboard } from './keyboard.js';
+import { Keyboard } from './keyboard.js?v=93.0';
 import { History } from './history.js';
 import { Storage } from './storage.js';
 import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
-import { I18n } from './i18n.js';
+import { I18n } from './i18n.js?v=93.0';
 import { AI } from './ai.js';
 import { GDrive } from './gdrive.js';
 import { parseDriveState, clearDriveState } from './drive_state.js';
@@ -258,6 +258,7 @@ export class App {
     this.registerKeyboardShortcuts();
 
     // Set up UI event listeners
+    this.setupToolbarToggle();
     this.setupToolbarListeners();
     this.setupModalListeners();
     this.setupPropertiesPanelListeners();
@@ -1177,6 +1178,31 @@ export class App {
   }
 
   // ==================== TOOLBAR LISTENERS ====================
+
+  setupToolbarToggle() {
+    const toolbar = $('#toolbar');
+    const dock = $('#toolbar-dock');
+    const toggle = $('#toolbar-toggle');
+    const storageKey = 'toolbarCollapsed';
+    const updateLabel = () => {
+      const label = this.i18n.t(toolbar.inert ? 'toolbar.expand' : 'toolbar.collapse');
+      toggle.title = label;
+      toggle.setAttribute('aria-label', label);
+    };
+    const setCollapsed = collapsed => {
+      dock.classList.toggle('is-collapsed', collapsed);
+      toolbar.inert = collapsed;
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      updateLabel();
+    };
+    setCollapsed(this.storage.getPreference(storageKey, false) === true);
+    this.i18n.onChange(updateLabel);
+    toggle.addEventListener('click', () => {
+      dock.classList.add('animated');
+      setCollapsed(!toolbar.inert);
+      this.storage.setPreference(storageKey, toolbar.inert);
+    });
+  }
 
   setupToolbarListeners() {
     const toolbar = $('#toolbar');

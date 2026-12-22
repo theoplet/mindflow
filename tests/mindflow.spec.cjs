@@ -1499,3 +1499,35 @@ test('hold a touch selection to move formatted text, and cancel without deleting
     await expect(page.locator('.editor-move-preview')).toHaveCount(0);
   }
 });
+
+test('the top toolbar slides left, stays accessible after scrolling, and remembers its state', async ({page, hasTouch})=>{
+  const bar = page.locator('#toolbar');
+  const toggle = page.locator('#toolbar-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  const scrolled = await bar.evaluate(el => {
+    el.scrollLeft = el.scrollWidth;
+    return el.scrollLeft;
+  });
+  await activate(toggle,hasTouch);
+  await expect(bar).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect(await toggle.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const zoom = document.getElementById('zoom-controls').getBoundingClientRect();
+    const hit = document.elementFromPoint(innerWidth / 2,r.top + r.height / 2);
+    return r.left <= 10 && r.width >= 44 && r.height >= 44 && r.bottom < zoom.top &&
+      !hit.closest('#toolbar-dock') && document.getElementById('toolbar').inert;
+  })).toBe(true);
+  await activate(toggle,hasTouch);
+  await expect(bar).toBeVisible();
+  expect(await bar.evaluate(el=>el.scrollLeft)).toBe(scrolled);
+  await toggle.press('Space');
+  await expect(bar).toBeHidden();
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await expect(bar).toBeHidden();
+  await toggle.press('Enter');
+  await expect(bar).toBeVisible();
+  await expect(page.locator('.mindmap-node')).toHaveCount(4);
+  await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+});

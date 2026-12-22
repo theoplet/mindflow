@@ -128,6 +128,7 @@ export function initActionBubble(root, app) {
     position = config.position;
     refresh(config.actions);
     resize();
+    root.classList.add('positioned');
   };
 }
 

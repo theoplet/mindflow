@@ -81,6 +81,8 @@ export class I18n {
         'app.tagline': 'Visual Thinking, Simplified',
         
         // Toolbar
+        'toolbar.collapse': 'Collapse toolbar',
+        'toolbar.expand': 'Expand toolbar',
         'toolbar.newMap': 'New Map',
         'toolbar.openMap': 'Open',
         'toolbar.save': 'Save',
@@ -399,6 +401,8 @@ export class I18n {
         'app.tagline': 'Tư Duy Trực Quan, Đơn Giản Hóa',
         
         // Toolbar
+        'toolbar.collapse': 'Thu gọn thanh công cụ',
+        'toolbar.expand': 'Mở rộng thanh công cụ',
         'toolbar.newMap': 'Bản đồ mới',
         'toolbar.openMap': 'Mở',
         'toolbar.save': 'Lưu',

@@ -19,7 +19,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=92.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=92.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=93.0">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -254,7 +254,12 @@
 <body>
 
   <!-- ==================== TOOLBAR ==================== -->
-  <div id="toolbar" class="toolbar">
+  <div id="toolbar-dock">
+    <button id="toolbar-toggle" type="button" class="toolbar-btn" aria-expanded="true"
+            aria-controls="toolbar" aria-label="Collapse toolbar" title="Collapse toolbar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>
+    </button>
+    <div id="toolbar" class="toolbar">
     <div class="logo">
       <span class="logo-icon">🧠</span>
       <span>MindFlow</span>
@@ -385,6 +390,7 @@
       <button id="btn-shortcuts" class="toolbar-btn" data-tooltip="Shortcuts (?)" data-i18n-title="toolbar.shortcuts">
         <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="6" y2="8"/><line x1="10" y1="8" x2="10" y2="8"/><line x1="14" y1="8" x2="14" y2="8"/><line x1="18" y1="8" x2="18" y2="8"/><line x1="6" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="18" y2="12"/><line x1="8" y1="16" x2="16" y2="16"/></svg>
       </button>
+    </div>
     </div>
   </div>
 
@@ -1456,7 +1462,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=92.0"></script>
+  <script type="module" src="js/app.js?v=93.0"></script>
 </body>
 </html>
 

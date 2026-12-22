@@ -20,7 +20,7 @@ export class Keyboard {
   handleKeyDown(e) {
     if (!this.enabled || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.target.closest('dialog')) return;
     if (e.key === 'Enter' && e.target.closest('button, a[href], [role="button"]')) return;
-    if (e.target.closest('#action-bubble, #drawing-tools, #btn-drawing') && ['Tab', 'Enter', ' '].includes(e.key)) return;
+    if (e.target.closest('#action-bubble, #drawing-tools, #btn-drawing, #toolbar-toggle') && ['Tab', 'Enter', ' '].includes(e.key)) return;
 
     const isFormInput = e.target && (
       (e.target.tagName === 'INPUT' && e.target.type !== 'range') ||

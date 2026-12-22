@@ -11,14 +11,69 @@
   scrollbar-color: var(--ui-scroll-thumb) transparent;
 }
 
-#toolbar {
+/* Keep the toggle outside the horizontal scroller, even at its far end. */
+#toolbar-dock {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top, 0px));
   left: max(8px, env(safe-area-inset-left, 0px));
   right: max(8px, env(safe-area-inset-right, 0px));
+  z-index: var(--z-toolbar);
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+#toolbar-dock::before, #toolbar-dock::after {
+  content: "";
+  flex: 1 0 0;
+}
+
+#toolbar-dock.is-collapsed::before { flex-grow: 0; }
+
+#toolbar-toggle {
+  flex: 0 0 44px;
+  height: 44px;
+  margin-right: 6px;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: manipulation;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  color: var(--color-text-secondary);
+}
+
+#toolbar-toggle svg { width: 20px; height: 20px; }
+#toolbar-toggle:hover { color: var(--color-text); background: var(--color-surface-hover); }
+#toolbar-toggle:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
+#toolbar-toggle[aria-expanded="false"] {
+  background: var(--color-primary);
+  color: white;
+  border-color: transparent;
+}
+#toolbar-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
+
+#toolbar-dock.is-collapsed #toolbar {
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(calc(-100% - 64px - env(safe-area-inset-left, 0px)));
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #toolbar-dock.animated::before { transition: flex-grow 220ms ease-out; }
+  #toolbar-dock.animated #toolbar {
+    transition: transform 220ms ease-out, opacity 180ms ease-out, visibility 220ms;
+  }
+  #toolbar-dock.animated #toolbar-toggle svg { transition: transform 200ms ease-out; }
+}
+
+#toolbar {
+  position: relative;
+  pointer-events: auto;
   width: max-content;
-  max-width: calc(100% - max(8px, env(safe-area-inset-left, 0px)) - max(8px, env(safe-area-inset-right, 0px)));
-  margin-inline: auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -29,11 +84,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
-  z-index: var(--z-toolbar);
-}
-
-[data-theme='light'] #toolbar {
-  background: rgba(30, 30, 63, 0.85); /* Dark mode uniform bg */
+  z-index: 0;
 }
 
 /* 2. Toolbar buttons */
@@ -1062,6 +1113,8 @@
 }
 
 /* Floating quick actions. Only the handle and open buttons intercept the map. */
+/* Avoid covering the toolbar toggle before the map restores its bubble position. */
+#action-bubble:not(.positioned) { visibility: hidden; }
 #action-bubble {
   position: fixed;
   left: 0;
