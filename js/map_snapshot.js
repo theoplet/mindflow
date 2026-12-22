@@ -123,7 +123,7 @@ function copyCard(node, width, height) {
   // The downloaded SVG can be opened as a document. Keep only presentation
   // attributes, never editor handlers, active URLs or interactive elements.
   for (const el of [copy, ...copy.querySelectorAll('*')]) {
-    if (!/^(div|span|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|svg|defs|mask|path|line|g|rect|polyline)$/i.test(el.localName)) {
+    if (!/^(div|span|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td|svg|defs|mask|path|line|g|rect|polyline)$/i.test(el.localName)) {
       el.remove();
       continue;
     }

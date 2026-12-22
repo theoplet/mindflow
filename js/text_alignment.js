@@ -113,6 +113,14 @@ function applyAlignment(line, alignment) {
 
 export function alignEditorParagraphs(editor, range, alignment) {
   if (!range || !editor.contains(range.commonAncestorContainer) || !['left', 'center', 'right'].includes(alignment)) return null;
+  return editLines(editor, range, lines => {
+    for (const line of lines.reverse()) applyAlignment(line, alignment);
+  });
+}
+
+// Bookmark both ends across text splits. Mutating the prefixes leaves rich
+// content, media and the actual selection in place.
+export function editLines(editor, range, edit) {
   const start = document.createComment('alignment-start');
   const end = range.collapsed ? null : document.createComment('alignment-end');
   if (end) {
@@ -131,7 +139,7 @@ export function alignEditorParagraphs(editor, range, alignment) {
 
   const selected = collectLines(editor)
     .filter(line => lineIntersectsSelection(line.range, selection, end ? null : start));
-  for (const line of selected.reverse()) applyAlignment(line, alignment);
+  edit(selected);
 
   selection.setStartAfter(start);
   if (end) selection.setEndBefore(end);

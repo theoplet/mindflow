@@ -1,3 +1,4 @@
+import { normalizeBubble } from './bubble_config.js';
 import { clamp, generateId, deepClone } from './utils.js';
 import { normalizeBackground } from './background.js';
 import { normalizeDrawings } from './drawing_geometry.js';
@@ -55,6 +56,7 @@ export class MindMap {
     this.connections = [];
     this.background = null;
     this.drawings = [];
+    this.bubble = normalizeBubble();
   }
 
   get root() {
@@ -146,6 +148,7 @@ export class MindMap {
   createDefault() {
     this.roots = [];
     this.drawings = [];
+    this.bubble = normalizeBubble();
     Object.assign(this.globalLineStyle, resolveArrowSize());
     const root = this.createNode('Central Topic', null, '🧠');
     this.roots.push(root);
@@ -552,13 +555,14 @@ export class MindMap {
 
   toJSON(dedupeImages = true) {
     const drawings = deepClone(this.drawings);
-    if (!this.roots || this.roots.length === 0) return { roots: [], drawings };
+    const bubble = normalizeBubble(this.bubble);
+    if (!this.roots || this.roots.length === 0) return { roots: [], drawings, bubble };
     const background = this.background ? { ...this.background } : undefined;
 
     if (!dedupeImages) {
       return {
         roots: deepClone(this.roots),
-        drawings,
+        drawings, bubble,
         background,
         connections: deepClone(this.connections || []),
         globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
@@ -602,7 +606,7 @@ export class MindMap {
     const cleanRoots = this.roots.map(processNode);
     return {
       roots: cleanRoots,
-      drawings,
+      drawings, bubble,
       background,
       connections: deepClone(this.connections || []),
       imagePool: Object.keys(imagePool).length > 0 ? imagePool : undefined,
@@ -686,6 +690,7 @@ export class MindMap {
       }
 
       this.drawings = normalizeDrawings(data.drawings);
+      this.bubble = normalizeBubble(data.bubble);
 
       if (Array.isArray(data.connections)) {
         this.connections = deepClone(data.connections);

@@ -1,3 +1,4 @@
+import { editLines } from './text_alignment.js';
 /**
  * MindFlow Smart Text Editor Engine
  * Handles bullet lists (*, -, •), numbered lists (1., 2.), fast Tab indentation, and markdown triggers.
@@ -14,34 +15,17 @@ export function getCurrentLineInfo(container) {
 
   if (!container.contains(range.commonAncestorContainer)) return null;
 
-  // 1. Check if cursor is inside a top-level block child inside container (like <div> or <p>)
-  let lineEl = range.startContainer;
-  while (lineEl && lineEl.parentNode && lineEl.parentNode !== container) {
-    lineEl = lineEl.parentNode;
-  }
-
-  let lineBeforeCursor = '';
-  if (lineEl && lineEl !== container && lineEl.nodeType === 1) {
-    const lineRange = document.createRange();
-    lineRange.setStart(lineEl, 0);
-    lineRange.setEnd(range.startContainer, range.startOffset);
-    lineBeforeCursor = lineRange.toString();
-  } else {
-    // 2. Flat container with <br> or text nodes: clone contents up to cursor and check innerText
-    const preRange = document.createRange();
-    preRange.selectNodeContents(container);
-    try {
-      preRange.setEnd(range.startContainer, range.startOffset);
-    } catch (err) {
-      return null;
-    }
-    const clone = preRange.cloneContents();
-    const tempDiv = document.createElement('div');
-    tempDiv.appendChild(clone);
-    const textBefore = tempDiv.innerText !== undefined ? tempDiv.innerText : preRange.toString();
-    const lastNl = Math.max(textBefore.lastIndexOf('\n'), textBefore.lastIndexOf('\r'));
-    lineBeforeCursor = lastNl >= 0 ? textBefore.substring(lastNl + 1) : textBefore;
-  }
+  let lineEl = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer : range.startContainer.parentElement;
+  lineEl = lineEl.closest('div,p,li') || container;
+  if (!container.contains(lineEl)) lineEl = container;
+  const before = document.createRange();
+  before.selectNodeContents(lineEl);
+  before.setEnd(range.startContainer, range.startOffset);
+  const fragment = before.cloneContents();
+  fragment.querySelectorAll('img, [contenteditable="false"]').forEach(item => item.replaceWith('\uFFFC'));
+  fragment.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  fragment.querySelectorAll('div,p,li').forEach(block => block.after('\n'));
+  const lineBeforeCursor = fragment.textContent.split(/\r?\n/).at(-1);
 
   return {
     range,
@@ -58,73 +42,19 @@ export function handleSmartEnter(container, e) {
   if (!info) return false;
 
   const line = info.lineBeforeCursor;
-  const lineEl = info.lineEl;
-  const sel = window.getSelection();
-
-  // 1. Bullet list: matches e.g. "   • text", "  * text", " - text"
-  const bulletMatch = line.match(/^(\s*)([•\*\-])\s*(.*)$/);
-  if (bulletMatch) {
-    const indent = bulletMatch[1] || '';
-    const content = bulletMatch[3];
-
-    if (content.trim().length === 0) {
-      // Empty bullet item: user wants to exit bullet list
-      if (e) { e.preventDefault(); e.stopPropagation(); }
-      if (lineEl && lineEl !== container && lineEl.nodeType === 1) {
-        lineEl.innerHTML = '<br>';
-        const newR = document.createRange();
-        newR.setStart(lineEl, 0);
-        newR.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(newR);
-      } else {
-        const toDelete = line.length;
-        for (let i = 0; i < toDelete; i++) sel.modify('extend', 'backward', 'character');
-        document.execCommand('delete', false, null);
-      }
-      return true;
-    } else {
-      // Continue bullet list on next line
-      if (e) { e.preventDefault(); e.stopPropagation(); }
-      document.execCommand('insertText', false, '\n' + indent + '• ');
-      return true;
-    }
+  if (!info.range.collapsed) return false;
+  const match = line.match(/^(\s*)([•*-]|(\d+)([.)]))\s+(.*)$/);
+  if (!match) return false;
+  e?.preventDefault();
+  e?.stopPropagation();
+  if (!match[5].trim()) {
+    // Remove just the empty marker, never the rest of the paragraph.
+    formatPrefixes(container, 'clear');
+  } else {
+    const marker = match[3] ? String(Number(match[3]) + 1) + match[4] : '•';
+    document.execCommand('insertText', false, '\n' + match[1] + marker + ' ');
   }
-
-  // 2. Numbered list: matches e.g. "   1. text" or " 1) text"
-  const numMatch = line.match(/^(\s*)(\d+)([\.\)])\s*(.*)$/);
-  if (numMatch) {
-    const indent = numMatch[1] || '';
-    const num = parseInt(numMatch[2], 10);
-    const delim = numMatch[3];
-    const content = numMatch[4];
-
-    if (content.trim().length === 0) {
-      // Empty number item: user wants to exit numbered list
-      if (e) { e.preventDefault(); e.stopPropagation(); }
-      if (lineEl && lineEl !== container && lineEl.nodeType === 1) {
-        lineEl.innerHTML = '<br>';
-        const newR = document.createRange();
-        newR.setStart(lineEl, 0);
-        newR.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(newR);
-      } else {
-        const toDelete = line.length;
-        for (let i = 0; i < toDelete; i++) sel.modify('extend', 'backward', 'character');
-        document.execCommand('delete', false, null);
-      }
-      return true;
-    } else {
-      // Continue numbered list
-      if (e) { e.preventDefault(); e.stopPropagation(); }
-      const nextNum = num + 1;
-      document.execCommand('insertText', false, '\n' + indent + nextNum + delim + ' ');
-      return true;
-    }
-  }
-
-  return false;
+  return true;
 }
 
 /**
@@ -144,29 +74,10 @@ export function handleSmartTab(container, e) {
       // Fast spacing: insert 4 spaces
       document.execCommand('insertText', false, '    ');
     } else {
-      // Shift+Tab: outdent current line
-      const info = getCurrentLineInfo(container);
-      if (info) {
-        const line = info.lineBeforeCursor;
-        const leading = line.match(/^ {1,4}|\t/);
-        if (leading && leading[0].length > 0) {
-          for (let i = 0; i < leading[0].length; i++) sel.modify('extend', 'backward', 'character');
-          document.execCommand('delete', false, null);
-        }
-      }
+      formatPrefixes(container, 'outdent');
     }
   } else {
-    // Multi-line selection indent / outdent
-    const selectedText = sel.toString();
-    const lines = selectedText.split('\n');
-
-    let modifiedText;
-    if (!isShift) {
-      modifiedText = lines.map(line => '    ' + line).join('\n');
-    } else {
-      modifiedText = lines.map(line => line.replace(/^( {1,4}|\t)/, '')).join('\n');
-    }
-    document.execCommand('insertText', false, modifiedText);
+    formatPrefixes(container, isShift ? 'outdent' : 'indent');
   }
 }
 
@@ -178,7 +89,7 @@ export function handleSmartSpace(container, e) {
   if (!info) return false;
 
   const match = info.lineBeforeCursor.match(/^(\s*)([\*\-])$/);
-  if (match) {
+  if (match && info.range.collapsed) {
     if (e) { e.preventDefault(); e.stopPropagation(); }
     const sel = window.getSelection();
     sel.modify('extend', 'backward', 'character');
@@ -199,7 +110,7 @@ export function handleSmartBackspace(container, e) {
   const line = info.lineBeforeCursor;
   // If line is exactly a list marker followed by cursor (e.g. "• ", "* ", "1. ")
   const markerOnlyMatch = line.match(/^(\s*)([•\*\-]|\d+[\.\)])\s$/);
-  if (markerOnlyMatch) {
+  if (markerOnlyMatch && info.range.collapsed) {
     e.preventDefault();
     e.stopPropagation();
     const toDelete = line.length;
@@ -213,146 +124,63 @@ export function handleSmartBackspace(container, e) {
   return false;
 }
 
-/**
- * Toggle bullet list for selected text or current line
- */
-export function toggleBulletList(container) {
-  container.focus();
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount) return;
-  const range = sel.getRangeAt(0);
-
-  if (range.collapsed) {
-    const info = getCurrentLineInfo(container);
-    if (!info) {
-      document.execCommand('insertText', false, '• ');
-      return;
+// Only look at text before the first object. In particular, a digit in a
+// table cell must not be treated as the paragraph's numbering.
+function prefixInfo({ range }) {
+  const root = range.commonAncestorContainer;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const nodes = [];
+  let text = '';
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) continue;
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.matches('img, [contenteditable="false"], table, br')) break;
+      continue;
     }
-
-    const line = info.lineBeforeCursor;
-    const bulletMatch = line.match(/^(\s*)([•\*\-])\s*(.*)$/);
-    if (bulletMatch) {
-      // Toggle OFF: remove bullet
-      const toDelete = line.length;
-      for (let i = 0; i < toDelete; i++) sel.modify('extend', 'backward', 'character');
-      document.execCommand('delete', false, null);
-      if (bulletMatch[3]) document.execCommand('insertText', false, bulletMatch[1] + bulletMatch[3]);
-    } else {
-      // Toggle ON: insert bullet at cursor
-      document.execCommand('insertText', false, '• ');
-    }
-  } else {
-    const selectedText = sel.toString();
-    const lines = selectedText.split('\n');
-    const allHaveBullet = lines.every(l => /^\s*[•\*\-]\s/.test(l));
-
-    let newText;
-    if (allHaveBullet) {
-      newText = lines.map(l => l.replace(/^(\s*)[•\*\-]\s+/, '$1')).join('\n');
-    } else {
-      newText = lines.map(l => {
-        const m = l.match(/^(\s*)(.*)$/);
-        return (m ? m[1] : '') + '• ' + (m ? m[2] : l);
-      }).join('\n');
-    }
-    document.execCommand('insertText', false, newText);
+    nodes.push(node);
+    text += node.data;
+    if (/[^\s\d•*.\-)]/.test(text)) break;
   }
+  const match = /^([ \t\u00a0]*)(?:([•*-]|\d+[.)])([ \t\u00a0]+))?/.exec(text);
+  return { range, nodes, indent: match[1], marker: match[2], length: match[0].length };
 }
 
-/**
- * Toggle numbered list for selected text or current line
- */
-export function toggleNumberedList(container) {
-  container.focus();
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount) return;
-  const range = sel.getRangeAt(0);
-
-  if (range.collapsed) {
-    const info = getCurrentLineInfo(container);
-    if (!info) {
-      document.execCommand('insertText', false, '1. ');
-      return;
-    }
-
-    const line = info.lineBeforeCursor;
-    const numMatch = line.match(/^(\s*)(\d+[\.\)])\s*(.*)$/);
-    if (numMatch) {
-      // Toggle OFF: remove number
-      const toDelete = line.length;
-      for (let i = 0; i < toDelete; i++) sel.modify('extend', 'backward', 'character');
-      document.execCommand('delete', false, null);
-      if (numMatch[3]) document.execCommand('insertText', false, numMatch[1] + numMatch[3]);
-    } else {
-      // Toggle ON: insert "1. " at cursor
-      document.execCommand('insertText', false, '1. ');
-    }
-  } else {
-    const selectedText = sel.toString();
-    const lines = selectedText.split('\n');
-    const allHaveNum = lines.every(l => /^\s*\d+[\.\)]\s/.test(l));
-
-    let newText;
-    if (allHaveNum) {
-      newText = lines.map(l => l.replace(/^(\s*)\d+[\.\)]\s+/, '$1')).join('\n');
-    } else {
-      let count = 1;
-      newText = lines.map(l => {
-        const m = l.match(/^(\s*)(.*)$/);
-        const indent = m ? m[1] : '';
-        const body = m ? m[2] : l;
-        return `${indent}${count++}. ${body}`;
-      }).join('\n');
-    }
-    document.execCommand('insertText', false, newText);
-  }
-}
-
-/**
- * Indent current line or selection by 4 spaces
- */
-export function indentSelection(container) {
-  container.focus();
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount) return;
-  const range = sel.getRangeAt(0);
-
-  if (range.collapsed) {
-    document.execCommand('insertText', false, '    ');
-  } else {
-    const selectedText = sel.toString();
-    const lines = selectedText.split('\n');
-    const indented = lines.map(line => '    ' + line).join('\n');
-    document.execCommand('insertText', false, indented);
-  }
-}
-
-/**
- * Outdent current line or selection by up to 4 spaces
- */
-export function outdentSelection(container) {
-  container.focus();
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount) return;
-  const range = sel.getRangeAt(0);
-
-  if (range.collapsed) {
-    const info = getCurrentLineInfo(container);
-    if (info) {
-      const line = info.lineBeforeCursor;
-      const leading = line.match(/^ {1,4}|\t/);
-      if (leading && leading[0].length > 0) {
-        for (let i = 0; i < leading[0].length; i++) sel.modify('extend', 'backward', 'character');
-        document.execCommand('delete', false, null);
+function formatPrefixes(editor, mode) {
+  editor.focus({ preventScroll: true });
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || !editor.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+  const result = editLines(editor, selection.getRangeAt(0), lines => {
+    const items = lines.map(prefixInfo);
+    const remove = mode === 'clear' || items.every(({ marker }) =>
+      marker && (mode === 'number' ? /^\d/.test(marker) : /^[•*-]/.test(marker)));
+    for (let i = items.length - 1; i >= 0; i--) {
+      const { range, nodes, indent, length } = items[i];
+      const spacing = mode === 'indent' || mode === 'outdent';
+      let count = spacing ? indent.length : length;
+      let prefix = indent;
+      if (mode === 'indent') prefix += '    ';
+      else if (mode === 'outdent') prefix = indent.replace(/^([ \u00a0]{1,4}|\t)/, '');
+      else if (!remove) prefix += mode === 'number' ? (i + 1) + '. ' : '• ';
+      for (const node of nodes) {
+        if (!count) break;
+        const size = Math.min(count, node.length);
+        node.deleteData(0, size);
+        count -= size;
+      }
+      if (prefix) {
+        range.collapse(true);
+        range.insertNode(document.createTextNode(prefix));
       }
     }
-  } else {
-    const selectedText = sel.toString();
-    const lines = selectedText.split('\n');
-    const outdented = lines.map(line => line.replace(/^( {1,4}|\t)/, '')).join('\n');
-    document.execCommand('insertText', false, outdented);
-  }
+  });
+  selection.removeAllRanges();
+  selection.addRange(result);
 }
+
+export function toggleBulletList(container) { formatPrefixes(container, 'bullet'); }
+export function toggleNumberedList(container) { formatPrefixes(container, 'number'); }
+export function indentSelection(container) { formatPrefixes(container, 'indent'); }
+export function outdentSelection(container) { formatPrefixes(container, 'outdent'); }
 
 /**
  * Attach smart text editing listeners to any contenteditable or textarea element
@@ -400,6 +228,7 @@ export function attachSmartEditor(element, options = {}) {
 
   // Contenteditable element handling
   element.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Tab') {
       handleSmartTab(element, e);
       if (options.onSave) options.onSave();
@@ -419,7 +248,7 @@ export function attachSmartEditor(element, options = {}) {
 
   // Fallback on input for mobile or virtual keyboards
   element.addEventListener('input', (e) => {
-    handleSmartInput(element, options);
+    if (!e.isComposing && (e.data == null || /\s$/.test(e.data))) handleSmartInput(element, options);
   });
 }
 

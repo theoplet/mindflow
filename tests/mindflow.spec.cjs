@@ -1191,3 +1191,62 @@ test('a map round trip keeps editable ink alongside formulas and exports the ful
   });
   expect(result).toEqual({editable:true, strokes:1, ink:1, inline:1, math:1, uncropped:true});
 });
+
+test('mixed rich text keeps inline media and links when changing list type and reopening', async ({page}) => {
+  const field = page.locator('#right-editor-content');
+  await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
+  await field.evaluate(async editor => {
+    const {makeDrawingImage} = await import('/js/drawing_svg.js');
+    const drawing = makeDrawingImage([{id:'ink',tool:'pen',color:'#facc15',width:4,points:[[1,3],[40,1]]}]);
+    const image = new Image();
+    image.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+    editor.innerHTML = 'See <b>sd dsf</b>';
+    editor.append(image,document.createElement('br'),drawing,' End');
+    editor.focus();
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(editor.querySelector('b'));
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const paste = new Event('paste',{bubbles:true,cancelable:true});
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain','https://www.youtube.com/watch?v=8RqtckfBsyE&start=6');
+    Object.defineProperty(paste,'clipboardData',{value:clipboardData});
+    editor.dispatchEvent(paste);
+    sel.selectAllChildren(editor);
+    sel.collapseToEnd();
+  });
+  await page.locator('#right-fmt-table').click();
+  await page.locator('#table-cells textarea').first().fill('Power');
+  await page.locator('#table-dialog [data-apply]').click();
+  for (const type of ['bullet','numbered','numbered']) {
+    await field.evaluate(editor => { editor.focus(); window.getSelection().selectAllChildren(editor); });
+    await page.locator('#right-fmt-'+type+'-list').click();
+    await expect(field.locator('img')).toHaveCount(2);
+    await expect(field.locator('table th').first()).toHaveText('Power');
+    await expect(field.locator('b a')).toHaveText('sd dsf');
+    if (type === 'bullet') await expect(field).toContainText('•');
+  }
+  await page.locator('#btn-apply-right-editor').click();
+  await expect(page.locator('.node-text table th').first()).toHaveText('Power');
+  await expect(page.locator('.node-text a')).toHaveAttribute('href','https://www.youtube.com/watch?v=8RqtckfBsyE&start=6');
+  await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
+  await expect(field.locator('img[data-mindflow-drawing]')).toHaveCount(1);
+  await expect(field.locator('table tr')).toHaveCount(3);
+});
+
+test('Enter creates a sibling, double-clicking an open note edits only that note', async ({page}) => {
+  await page.getByText('Topic 1',{exact:true}).first().click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.mindmap-node')).toHaveCount(5);
+  await expect(page.locator('#right-editor-content')).toBeVisible();
+  await page.locator('#right-fmt-note').click();
+  await page.locator('#note-text').fill('node note');
+  await page.locator('#note-dialog [data-apply]').click();
+  await page.locator('#btn-cancel-right-editor').click();
+  await page.locator('.node-notes-badge').click();
+  await page.locator('.node-notes-popover').dblclick();
+  await expect(page.locator('#note-text')).toBeFocused();
+  await expect(page.locator('#note-text')).toHaveValue('node note');
+  await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+});

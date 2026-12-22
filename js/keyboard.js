@@ -18,7 +18,8 @@ export class Keyboard {
   }
 
   handleKeyDown(e) {
-    if (!this.enabled) return;
+    if (!this.enabled || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.target.closest('dialog')) return;
+    if (e.key === 'Enter' && e.target.closest('button, a[href], [role="button"]')) return;
     if (e.target.closest('#action-bubble, #drawing-tools, #btn-drawing') && ['Tab', 'Enter', ' '].includes(e.key)) return;
 
     const isFormInput = e.target && (
@@ -97,7 +98,7 @@ export class Keyboard {
    */
   registerDefaults(callbacks) {
     if (callbacks.addChild) this.register('tab', callbacks.addChild, 'Add child node');
-    // Enter key shortcut removed as requested - users can add branch via right-click menu or Tab
+    if (callbacks.addSibling) this.register('enter', callbacks.addSibling, 'Add sibling node');
     if (callbacks.deleteNode) {
       this.register('delete', callbacks.deleteNode, 'Delete selected node');
       this.register('backspace', callbacks.deleteNode, 'Delete selected node');

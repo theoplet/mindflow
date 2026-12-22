@@ -162,6 +162,10 @@ export class Layout {
       width = Math.max(width, Math.min(targetMaxWidth, 220));
     }
 
+    for (const table of cleanForLength.matchAll(/<table\b[^>]*?width:\s*(\d+)px/gi)) {
+      width = Math.max(width, Math.min(1600, Number(table[1]) + paddingX * 2 + 4));
+    }
+
     const totalLines = Math.max(1, rawLines.length);
     let height = totalLines * fontSize * 1.6 + paddingY * 2;
 

@@ -17,9 +17,9 @@
   <link rel="stylesheet" href="vendor/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=87.2">
-  <link rel="stylesheet" href="css/canvas.css?v=87.2">
-  <link rel="stylesheet" href="css/toolbar.css?v=87.2">
+  <link rel="stylesheet" href="css/index.css?v=88.0">
+  <link rel="stylesheet" href="css/canvas.css?v=88.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=88.0">
   <link rel="stylesheet" href="css/animations.css?v=86.9">
 
   <style>
@@ -286,6 +286,9 @@
       <button id="btn-add-central-topic" class="toolbar-btn" data-tooltip="+ Central Topic" data-i18n-title="toolbar.addCentralTopic" style="color: #A855F7;">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
       </button>
+      <button id="btn-bubble-settings" type="button" class="toolbar-btn" data-i18n-title="quick.customize" data-i18n-aria-label="quick.customize">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 9h3m3 0h4M7 15h6m3 0h1"/><circle cx="11" cy="9" r="1.6"/><circle cx="15" cy="15" r="1.6"/></svg>
+      </button>
       <button id="btn-add-sibling" class="toolbar-btn" data-tooltip="Add Sibling" data-i18n-title="toolbar.addSibling">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
       </button>
@@ -520,6 +523,7 @@
     <div class="dropdown-item" data-action="addSibling"><span>➕</span><span data-i18n="context.addSibling">Add Sibling Node</span><span class="shortcut">Enter</span></div>
     <div class="dropdown-item" data-action="connect"><span>🔗</span><span>Nối Node (Connect)</span></div>
     <div class="dropdown-item" data-action="freeline"><span>↗️</span><span>Vẽ Line tự do (Free Line)</span></div>
+    <div class="dropdown-item" data-action="note"><span>📝</span><span data-i18n="rich.notes">Add or edit note</span></div>
     <div class="dropdown-item" data-action="edit"><span>✏️</span><span data-i18n="context.edit">Edit Text</span><span class="shortcut">Space</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
@@ -622,6 +626,17 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 11-11 3 3L7 20l-4 1 1-4zm11-11 2-2a2.1 2.1 0 0 1 3 3l-2 2"/></svg>
             <span data-i18n="drawing.inNode">Draw in node</span>
           </button>
+        </div>
+        <div class="fmt-row rich-insert">
+          <button id="right-fmt-table" type="button" class="fmt-btn fmt-btn-action">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>
+            <span data-i18n="rich.table">Table</span></button>
+          <button id="right-fmt-link" type="button" class="fmt-btn fmt-btn-action" title="Ctrl+K">
+            <svg viewBox="0 0 24 24"><path d="M9 15l6-6m-5 0 4-4a4 4 0 0 1 6 6l-4 4M14 15l-4 4a4 4 0 0 1-6-6l4-4"/></svg>
+            <span data-i18n="rich.link">Link</span></button>
+          <button id="right-fmt-note" type="button" class="fmt-btn fmt-btn-action">
+            <svg viewBox="0 0 24 24"><path d="M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h4"/></svg>
+            <span data-i18n="node.notes">Notes</span></button>
           <input type="file" id="right-image-input" accept="image/*" style="display: none;" multiple>
         </div>
 
@@ -658,6 +673,7 @@
             <input id="image-width" type="number" min="24" max="1600" step="any">
             <button id="image-width-larger" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthLarger" data-i18n-aria-label="editor.imageWidthLarger" title="Increase image width by 10 px" aria-label="Increase image width by 10 px">+10</button>
           </div>
+          <button id="edit-inline-table" type="button" class="btn btn-secondary" data-i18n="rich.editTable" hidden>Edit table</button>
           <button id="edit-inline-drawing" type="button" class="btn btn-secondary" data-i18n="drawing.editNode" hidden>Edit drawing</button>
           <button id="move-editor-image" type="button" class="btn btn-secondary" aria-pressed="false" data-i18n="editor.moveImage">Move</button>
           <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
@@ -687,6 +703,28 @@
       </button>
     </div>
   </div>
+
+  <dialog id="note-dialog" class="mf-dialog" aria-labelledby="note-heading">
+    <h2 id="note-heading" data-i18n="node.notes"></h2>
+    <textarea id="note-text" class="input" rows="6" data-i18n-placeholder="props.notesPlaceholder" data-i18n-aria-label="node.notes"></textarea>
+    <footer><button class="btn btn-secondary" data-cancel data-i18n="general.cancel"></button><button class="btn btn-primary" data-apply data-i18n="general.save"></button></footer>
+  </dialog>
+  <dialog id="link-dialog" class="mf-dialog" aria-labelledby="link-heading">
+    <h2 id="link-heading" data-i18n="rich.link"></h2>
+    <label><span data-i18n="rich.label"></span><input id="link-label" class="input"></label>
+    <label>URL<input id="link-url" class="input" type="url" required placeholder="https://" autocomplete="off"></label>
+    <footer><button class="btn btn-ghost" id="unlink" data-i18n="rich.unlink"></button><button class="btn btn-secondary" data-cancel data-i18n="general.cancel"></button><button class="btn btn-primary" data-apply data-i18n="general.save"></button></footer>
+  </dialog>
+  <dialog id="table-dialog" class="mf-dialog" aria-labelledby="table-heading">
+    <h2 id="table-heading" data-i18n="rich.table"></h2>
+    <div class="table-options">
+      <label><span data-i18n="rich.rows"></span><input class="input" type="number" min="1" max="50" id="table-rows" required></label>
+      <label><span data-i18n="rich.cols"></span><input class="input" type="number" min="1" max="20" id="table-cols" required></label>
+      <label><input id="table-header" type="checkbox"><span data-i18n="rich.header"></span></label>
+    </div>
+    <div id="table-cells"></div>
+    <footer><button id="table-remove" class="btn btn-ghost" data-i18n="bubble.delete"></button><button class="btn btn-secondary" data-cancel data-i18n="general.cancel"></button><button class="btn btn-primary" data-apply data-i18n="general.save"></button></footer>
+  </dialog>
 
   <div id="node-drawing-modal" class="modal-overlay">
     <div class="modal-content node-drawing-modal-content" role="dialog" aria-modal="true" aria-labelledby="node-drawing-title" tabindex="-1">
@@ -725,6 +763,8 @@
   </div>
 
   <div id="editor-text-menu" role="menu" aria-label="Định dạng văn bản" hidden>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="note" data-i18n="rich.notes">Add or edit note</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="link" data-i18n="rich.link">Link</button>
     <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="copy" data-i18n="editor.copyText">Sao chép</button>
     <div class="editor-menu-divider" role="separator"></div>
     <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="bold" data-i18n="editor.bold">In đậm</button>
@@ -904,7 +944,7 @@
           <section aria-labelledby="gdrive-token-guide-title">
             <h3 id="gdrive-token-guide-title">Cách 2 · Access Token</h3>
             <ol>
-              <li>Mở <a href="https://developers.google.com/oauthplayground/" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
+              <li>Mở <a href="https://developers.google.com/oauthplayground/#:~:text=Manager%20API%20v2-,Drive%20API%20v3,-Drive%20Activity%20API" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
               <li>Trong <strong>Drive API v3</strong>, chọn hoặc nhập phạm vi quyền sau.
                 <code class="gdrive-code-block">https://www.googleapis.com/auth/drive.file</code>
               </li>
@@ -992,6 +1032,7 @@
       </div>
       <table class="shortcuts-table">
         <tr><td class="section-header" colspan="2" data-i18n="shortcuts.editing">Editing</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td data-i18n="toolbar.addSibling">Add sibling node</td></tr>
         <tr><td><kbd>Tab</kbd></td><td>Add child node</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Insert newline in text</td></tr>
         <tr><td><kbd>Space</kbd> / <kbd>F2</kbd></td><td>Edit node text</td></tr>
@@ -1022,6 +1063,16 @@
   </div>
 
   <!-- ==================== QUICK ACTIONS ==================== -->
+  <dialog class="mf-dialog" id="bubble-dialog" aria-labelledby="bubble-heading">
+    <h2 id="bubble-heading" data-i18n="quick.customize">Customize bubble</h2>
+    <p data-i18n="quick.help"></p>
+    <div class="quick-add"><select class="input" id="bubble-choices" data-i18n-aria-label="quick.choose"></select>
+      <button type="button" id="bubble-add" class="btn btn-secondary" data-i18n="quick.add"></button></div>
+    <div id="bubble-order"></div>
+    <footer><button class="btn btn-ghost" id="bubble-reset" data-i18n="quick.reset"></button>
+      <button class="btn btn-secondary" data-cancel data-i18n="general.cancel">Cancel</button>
+      <button class="btn btn-primary" data-apply data-i18n="general.save">Save</button></footer>
+  </dialog>
   <div id="action-bubble">
     <div class="bubble-area">
       <button id="btn-action-bubble" type="button" aria-controls="canvas-clipboard" aria-expanded="false"
@@ -1032,10 +1083,6 @@
         </svg>
       </button>
       <div id="canvas-clipboard" role="group" data-i18n-aria-label="bubble.name" hidden>
-        <button id="btn-add-child" type="button" class="toolbar-btn" data-i18n-title="toolbar.addChild">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="2"/><path d="M6.5 9v6a2 2 0 0 0 2 2H12m5-4v8m-4-4h8"/></svg>
-          <span data-i18n="bubble.child">Add child</span>
-        </button>
         <button id="btn-copy-branch" type="button" class="toolbar-btn" data-i18n-title="context.copy" title="Copy Branch" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
           <span data-i18n="clipboard.copy">Copy</span>
@@ -1043,6 +1090,10 @@
         <button id="btn-cut-branch" type="button" class="toolbar-btn" data-i18n-title="context.cut" title="Cut Branch" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l12 12M8 16l12-12"/></svg>
           <span data-i18n="clipboard.cut">Cut</span>
+        </button>
+        <button id="btn-add-child" type="button" class="toolbar-btn" data-i18n-title="toolbar.addChild">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="2"/><path d="M6.5 9v6a2 2 0 0 0 2 2H12m5-4v8m-4-4h8"/></svg>
+          <span data-i18n="bubble.child">Add child</span>
         </button>
         <button id="btn-paste-branch" type="button" class="toolbar-btn" data-i18n-title="context.paste" title="Paste Branch" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M8 12h8m-8 4h6"/></svg>
@@ -1368,7 +1419,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=87.2"></script>
+  <script type="module" src="js/app.js?v=88.0"></script>
 </body>
 </html>
 

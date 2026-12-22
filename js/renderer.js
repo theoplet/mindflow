@@ -1,3 +1,4 @@
+import { safeRichHTML } from './rich_content.js';
 import { $, createElement, createBezierEasing, escapeNodeText } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
 import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
@@ -5,9 +6,10 @@ import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
 
-const nodeToggleSelector = '.collapse-toggle, .node-visibility-control';
+let gapId = 0;
+const nodeToggleSelector = '.collapse-toggle, .node-visibility-control, a[href], .node-notes-popover, .node-notes-badge';
 const NODE_CORNER_RADIUS = 12;
-const nodeTextTags = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li)\b[^>]*>)/gi;
+const nodeTextTags = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td)\b[^>]*>)/gi;
 
 function getEditorLineBreaks(text) {
   const breaks = [];
@@ -239,31 +241,7 @@ export class Renderer {
       element.appendChild(iconBadge);
     }
 
-    // Top-Right Notes Badge & Popover
-    if (node.notes) {
-      const notesBadge = document.createElement('div');
-      notesBadge.className = 'node-notes-badge';
-      notesBadge.textContent = '📝';
-      notesBadge.title = 'Click to view notes';
-      element.appendChild(notesBadge);
-
-      const notesPopover = document.createElement('div');
-      notesPopover.className = 'node-notes-popover';
-      notesPopover.textContent = node.notes;
-      element.appendChild(notesPopover);
-
-      notesBadge.addEventListener('click', (e) => {
-        e.stopPropagation();
-        notesPopover.classList.toggle('open');
-        if (notesPopover.classList.contains('open')) {
-          notesPopover.classList.remove('popover-left');
-          const rect = notesPopover.getBoundingClientRect();
-          if (rect.right > window.innerWidth - 12) {
-            notesPopover.classList.add('popover-left');
-          }
-        }
-      });
-    }
+    this.updateNote(element, node);
 
     // Node Images (Multiple & Resizable)
     const imagesList = node.images || (node.image ? [node.image] : []);
@@ -450,6 +428,12 @@ export class Renderer {
 
     element.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      const note = e.target.closest('.node-notes-popover');
+      if (note) {
+        e.preventDefault();
+        this.onNoteEdit?.(node.id, note);
+        return;
+      }
       if (e.target.closest(nodeToggleSelector)) return;
       if (this.onNodeDoubleClick) this.onNodeDoubleClick(node.id);
     });
@@ -584,38 +568,7 @@ export class Renderer {
       iconBadge.remove();
     }
 
-    // Update notes badge & popover
-    let notesBadge = element.querySelector('.node-notes-badge');
-    let notesPopover = element.querySelector('.node-notes-popover');
-    if (node.notes) {
-      if (!notesBadge) {
-        notesBadge = document.createElement('div');
-        notesBadge.className = 'node-notes-badge';
-        notesBadge.textContent = '📝';
-        notesBadge.title = 'Click to view notes';
-        element.appendChild(notesBadge);
-
-        notesPopover = document.createElement('div');
-        notesPopover.className = 'node-notes-popover';
-        element.appendChild(notesPopover);
-
-        notesBadge.addEventListener('click', (e) => {
-          e.stopPropagation();
-          notesPopover.classList.toggle('open');
-          if (notesPopover.classList.contains('open')) {
-            notesPopover.classList.remove('popover-left');
-            const rect = notesPopover.getBoundingClientRect();
-            if (rect.right > window.innerWidth - 12) {
-              notesPopover.classList.add('popover-left');
-            }
-          }
-        });
-      }
-      if (notesPopover) notesPopover.textContent = node.notes;
-    } else {
-      if (notesBadge) notesBadge.remove();
-      if (notesPopover) notesPopover.remove();
-    }
+    this.updateNote(element, node);
 
     // Update images container
     let imgContainer = element.querySelector('.node-images-container');
@@ -666,8 +619,50 @@ export class Renderer {
     }
   }
 
+  updateNote(element, node) {
+    let badge = element.querySelector('.node-notes-badge');
+    let popover = element.querySelector('.node-notes-popover');
+    if (!node.notes) {
+      badge?.remove();
+      popover?.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('button');
+      badge.className = 'node-notes-badge';
+      badge.type = 'button';
+      badge.textContent = '📝';
+      badge.setAttribute('aria-expanded', 'false');
+      popover = document.createElement('div');
+      popover.className = 'node-notes-popover';
+      element.append(badge, popover);
+      badge.addEventListener('click', e => {
+        e.stopPropagation();
+        const open = popover.classList.toggle('open');
+        badge.setAttribute('aria-expanded', String(open));
+        popover.classList.remove('popover-left');
+        if (open && popover.getBoundingClientRect().right > window.innerWidth - 12) {
+          popover.classList.add('popover-left');
+        }
+      });
+      let lastTap = 0;
+      popover.addEventListener('touchend', e => {
+        const now = Date.now();
+        if (now - lastTap < 320 && !e.touches.length) {
+          if (e.cancelable) e.preventDefault();
+          this.onNoteEdit?.(node.id, popover);
+        }
+        lastTap = now;
+      });
+    }
+    badge.title = this.i18n.t('node.notes');
+    badge.setAttribute('aria-label', badge.title);
+    popover.title = this.i18n.t('rich.editNote');
+    if (popover.textContent !== node.notes) popover.textContent = node.notes;
+  }
+
   renderNodeText(element, node) {
-    const markup = this.formatNodeText(node.text);
+    const markup = safeRichHTML(this.formatNodeText(node.text));
     if (this.renderedNodeText.get(element) === markup) return;
     const matchesCurrentText = this.renderedNodeText.has(element) && this.getNodeTextHTML(element) === markup;
     this.renderedNodeText.set(element, markup);
@@ -905,7 +900,11 @@ export class Renderer {
   renderConnectorLabel(pathId, activePaths, value, color, { midX, midY }, onClick) {
     const id = `${pathId}-label`;
     const text = String(value ?? '').trim();
-    if (!text) return;
+    const line = this.connectorElements.get(pathId);
+    if (!text) {
+      line?.removeAttribute('clip-path');
+      return;
+    }
     activePaths.add(id);
     let label = this.connectorElements.get(id);
     if (!label) {
@@ -918,7 +917,15 @@ export class Renderer {
       badge.setAttribute('height', '22');
       const caption = document.createElementNS(namespace, 'text');
       caption.setAttribute('class', 'connector-label-text');
-      label.append(badge, caption);
+      // Leave a gap in the stroke so the canvas grid stays visible through the label.
+      const defs = document.createElementNS(namespace, 'defs');
+      const gap = document.createElementNS(namespace, 'clipPath');
+      gap.id = 'mf-gap-' + (++gapId);
+      const shape = document.createElementNS(namespace, 'path');
+      shape.setAttribute('clip-rule', 'evenodd');
+      gap.append(shape);
+      defs.append(gap);
+      label.append(badge, caption, defs);
       label.addEventListener('click', event => {
         event.stopPropagation();
         onClick(event);
@@ -932,8 +939,12 @@ export class Renderer {
       const width = Math.max(34, Math.ceil(caption.getComputedTextLength()) + 16);
       badge.setAttribute('x', -width / 2);
       badge.setAttribute('width', width);
+      label.querySelector('clipPath path').setAttribute('d',
+        'M-1000000 -1000000H1000000V1000000H-1000000Z M' + (-width/2) + ' -11h' + width + 'v22h-' + width + 'Z');
     }
+    line?.setAttribute('clip-path', 'url(#' + label.querySelector('clipPath').id + ')');
     badge.setAttribute('stroke', color);
+    label.querySelector('clipPath path').setAttribute('transform', 'translate(' + midX + ' ' + midY + ')');
     label.setAttribute('transform', `translate(${midX} ${midY})`);
   }
 
@@ -1247,7 +1258,7 @@ export class Renderer {
         for (const element of [path, hit, label]) if (element) internalLines.append(element);
         return;
       }
-      edges.push({ from, to, path, hit, label });
+      edges.push({ from, to, path, hit, label, gap: label?.querySelector?.('clipPath path') });
     };
     const visit = (node, parent, inherited) => {
       if (!node || !layout.has(node.id)) return;
@@ -1390,6 +1401,7 @@ export class Renderer {
       );
       edge.path.setAttribute('d', d);
       edge.hit?.setAttribute('d', d);
+      edge.gap?.setAttribute('transform', 'translate(' + midX + ' ' + midY + ')');
       edge.label?.setAttribute('transform', `translate(${midX} ${midY})`);
     }
   }

@@ -1,3 +1,4 @@
+import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js';
 /**
  * MindFlow — Main Application Controller
  * Wires together all modules: MindMap, Layout, Renderer, Canvas, Keyboard,
@@ -100,7 +101,7 @@ export class App {
     // Initialize theme & i18n & gdrive
     this.theme.init();
     this.i18n.init();
-    initActionBubble($('#action-bubble'), this.storage);
+    this.refreshBubble = initActionBubble($('#action-bubble'), this);
     this.ai.init();
     this.gdrive.onChange(() => {
       this.updateGDriveUI();
@@ -503,6 +504,7 @@ export class App {
   }
 
   _doRenderMap() {
+    this.refreshBubble?.();
     if (this.drawing.active && this.drawingMapId !== this.currentMapId) this.drawing.setActive(false);
     this.drawing.render(this.mindmap.drawings);
     if (this.renderer.dragState.isDragging) return;
@@ -727,6 +729,22 @@ export class App {
 
       this.mindmap.setNodePosition(dragId, centerX, centerY, parentCenterX, parentCenterY);
     }
+  }
+
+  addSiblingToSelection() {
+    const selected = this.mindmap.getSelectedNode();
+    if (!selected) return;
+    if (this.mindmap.isRoot(selected.id)) {
+      $('#btn-add-central-topic').click();
+      this.startEditing();
+      return;
+    }
+    const sibling = this.mindmap.addSibling(selected.id, this.i18n.t('node.defaultText'));
+    if (!sibling) return;
+    this.mindmap.selectNode(sibling.id);
+    requestAnimationFrame(() => {
+      if (this.mindmap.getSelectedNode() === sibling) this.startEditing(sibling.id);
+    });
   }
 
   startEditing(nodeId) {
@@ -958,24 +976,8 @@ export class App {
         }
       },
       addSibling: () => {
-        if (this.isEditing) {
-          this.stopEditing();
-          return;
-        }
-        const selected = this.mindmap.getSelectedNode();
-        if (selected && selected.id !== this.mindmap.root?.id) {
-          const newNode = this.mindmap.addSibling(selected.id, this.i18n.t('node.defaultText'));
-          if (newNode) {
-            this.mindmap.selectNode(newNode.id);
-            setTimeout(() => this.startEditing(newNode.id), 100);
-          }
-        } else if (this.mindmap.root) {
-          const newNode = this.mindmap.addChild(this.mindmap.root.id, this.i18n.t('node.defaultText'));
-          if (newNode) {
-            this.mindmap.selectNode(newNode.id);
-            setTimeout(() => this.startEditing(newNode.id), 100);
-          }
-        }
+        if (this.isEditing || this.drawing.active || this.editingRightNodeId || document.querySelector('.modal-overlay.open')) return;
+        this.addSiblingToSelection();
       },
       deleteNode: () => {
         const selected = this.mindmap.getSelectedNode();
@@ -1070,6 +1072,9 @@ export class App {
       this.renderer.nodeElements.get(this.pendingBranchCut.nodeId)?.classList.add('cut-pending');
     }
     const selected = this.mindmap.getSelectedNode();
+    for (const button of document.querySelectorAll('#action-bubble [data-action]')) {
+      if (['note', 'edit-text', 'table'].includes(button.dataset.action)) button.disabled = !selected;
+    }
     $('#btn-delete-node').disabled = !selected;
     $('#btn-copy-branch').disabled = !selected;
     $('#btn-cut-branch').disabled = !selected || this.mindmap.isRoot(selected.id);
@@ -1215,22 +1220,7 @@ export class App {
       }
     });
 
-    $('#btn-add-sibling')?.addEventListener('click', () => {
-      const selected = this.mindmap.getSelectedNode();
-      if (selected && !this.mindmap.isRoot(selected.id)) {
-        const newNode = this.mindmap.addSibling(selected.id, this.i18n.t('node.defaultText'));
-        if (newNode) {
-          this.mindmap.selectNode(newNode.id);
-          setTimeout(() => this.startEditing(newNode.id), 100);
-        }
-      } else if (this.mindmap.root) {
-        const newNode = this.mindmap.addChild(this.mindmap.root.id, this.i18n.t('node.defaultText'));
-        if (newNode) {
-          this.mindmap.selectNode(newNode.id);
-          setTimeout(() => this.startEditing(newNode.id), 100);
-        }
-      }
-    });
+    $('#btn-add-sibling')?.addEventListener('click', () => this.addSiblingToSelection());
 
     $('#btn-delete-node')?.addEventListener('click', () => {
       const selected = this.mindmap.getSelectedNode();
@@ -2109,16 +2099,9 @@ export class App {
             }
             break;
           }
-          case 'addSibling': {
-            if (selected.id !== this.mindmap.root?.id) {
-              const newNode = this.mindmap.addSibling(selected.id, this.i18n.t('node.defaultText'));
-              if (newNode) {
-                this.mindmap.selectNode(newNode.id);
-                setTimeout(() => this.startEditing(newNode.id), 100);
-              }
-            }
+          case 'addSibling':
+            this.addSiblingToSelection();
             break;
-          }
           case 'connect':
             if (selected) {
               this.connectingSourceNodeId = selected.id;
@@ -2136,6 +2119,9 @@ export class App {
               if (el) el.classList.add('connecting-source');
               showToast('↗️ Đang ở chế độ Vẽ Line tự do: Click chọn Node mục tiêu để kết nối!', 'info', 3500);
             }
+            break;
+          case 'note':
+            if (selected) this.editNote(selected.id);
             break;
           case 'edit':
             this.openRightEditorPanel(selected ? selected.id : null);
@@ -2969,6 +2955,9 @@ export class App {
     this.activeImage?.removeAttribute('data-editor-image-selected');
     this.activeImage = image;
     $('#image-controls').hidden = !image;
+    const table = image?.matches('table.mf-table');
+    $('#edit-inline-table').hidden = !table;
+    $('#copy-editor-image').hidden = !!table;
     $('#edit-inline-drawing').hidden = !image?.dataset.mindflowDrawing;
     if (!image) return;
     image.setAttribute('data-editor-image-selected', '');
@@ -3013,9 +3002,9 @@ export class App {
         });
         rawText = tempDiv.innerHTML;
       }
-      const hasHtml = /<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li)\b[^>]*>/i.test(rawText);
+      const hasHtml = /<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td)\b[^>]*>/i.test(rawText);
       if (hasHtml) {
-        content.innerHTML = rawText;
+        content.innerHTML = safeRichHTML(rawText);
       } else {
         content.innerHTML = escapeNodeText(rawText).replaceAll('<br>', '\n');
       }
@@ -3432,7 +3421,7 @@ export class App {
     if (!contentEl) return;
 
     const hasText = contentEl.textContent.replaceAll('\u200B', '').trim() !== '';
-    const newText = hasText || contentEl.querySelector('img') ? this.getRightEditorHTML(contentEl) : '';
+    const newText = hasText || contentEl.querySelector('img,table') ? this.getRightEditorHTML(contentEl) : '';
 
     const fontFamily = contentEl.style.fontFamily || undefined;
     const textAlign = contentEl.style.textAlign || 'left';
@@ -3482,12 +3471,15 @@ export class App {
     moveButton.addEventListener('click', () => {
       const active = moveButton.getAttribute('aria-pressed') !== 'true';
       moveButton.setAttribute('aria-pressed', String(active));
-      if (active) showToast(this.i18n.t('editor.moveHint'), 'info', 2500);
+      if (active) showToast(this.i18n.t('rich.move'), 'info', 2500);
     });
     const moveTo = (image, range) => {
+      if (image.contains(range.startContainer)) return;
+      const target = range.startContainer.parentElement?.closest('table.mf-table');
+      if (target) { range.setStartAfter(target); range.collapse(true); }
       this.saveRightEditorLocalState();
       image.style.float = 'none';
-      image.style.display = 'inline-block';
+      image.style.display = image.matches('table') ? 'inline-table' : 'inline-block';
       range.insertNode(image);
       range.setStartAfter(image);
       range.collapse(true);
@@ -3499,18 +3491,19 @@ export class App {
       this.selectRightEditorImage(image);
       this.saveRightEditorLocalState();
     };
+    bindTableDrag(content, editorCaretAtPoint, moveTo);
     content.addEventListener('click', event => {
       if (moveButton.getAttribute('aria-pressed') !== 'true' || !content.contains(this.activeImage)) return;
       const range = editorCaretAtPoint(content, event.clientX, event.clientY);
-      if (!range || event.target === this.activeImage) return;
+      if (!range || this.activeImage.contains(event.target)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       moveTo(this.activeImage, range);
     }, true);
 
     content.addEventListener('dragstart', event => {
-      if (event.target.tagName !== 'IMG' || !event.dataTransfer) return;
-      draggedImage = event.target;
+      draggedImage = event.target.closest('img');
+      if (!draggedImage || !event.dataTransfer) return;
       event.dataTransfer.setData(imageType, 'image');
       event.dataTransfer.effectAllowed = 'move';
     });
@@ -3532,7 +3525,7 @@ export class App {
       if (!move && !files.length) return;
       event.preventDefault();
       event.stopPropagation();
-      if (move && event.target === draggedImage) return;
+      if (move && draggedImage.contains(event.target)) return;
 
       let range = editorCaretAtPoint(content, event.clientX, event.clientY);
       if (!range) {
@@ -3824,6 +3817,7 @@ export class App {
     });
 
     contentEl?.addEventListener('paste', async e => {
+      if (rich.paste(e)) return;
       const copied = readEditorClipboardImage(e.clipboardData);
       const files = this.clipboardImages(e);
       if (!copied && !files.length) return;
@@ -3912,19 +3906,21 @@ export class App {
       if (this.activeImage) this.selectRightEditorImage(null);
     });
     contentEl.addEventListener('click', event => {
-      if (event.target.tagName !== 'IMG') {
+      const media = event.target.closest('img,table.mf-table');
+      if (!media) {
         if (this.activeImage) this.selectRightEditorImage(null);
         return;
       }
-      selectImageAtCaret(event.target);
+      selectImageAtCaret(media);
     });
 
     // The touch target stays on the image even if the drawer changes layout when the editor gets focus.
     let imageTap = null;
     contentEl.addEventListener('touchstart', (event) => {
       const touch = event.touches[0];
-      imageTap = event.touches.length === 1 && event.target.tagName === 'IMG'
-        ? { image: event.target, touch, time: event.timeStamp } : null;
+      const media = event.target.closest('img');
+      imageTap = event.touches.length === 1 && media
+        ? { image: media, touch, time: event.timeStamp } : null;
     }, { passive: true });
     contentEl.addEventListener('touchcancel', () => { imageTap = null; });
     contentEl.addEventListener('touchend', (event) => {
@@ -3981,12 +3977,12 @@ export class App {
     $('#copy-editor-image').addEventListener('click', copySelectedImage);
     panelEl.addEventListener('keydown', event => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return;
-      if (!contentEl.contains(this.activeImage) || event.target.closest('input, select, textarea') || editorSelection()?.toString()) return;
+      if (this.activeImage?.matches('table') || !contentEl.contains(this.activeImage) || event.target.closest('input, select, textarea') || editorSelection()?.toString()) return;
       event.preventDefault();
       copySelectedImage();
     });
     contentEl.addEventListener('copy', event => {
-      if (!event.clipboardData || !contentEl.contains(this.activeImage) || editorSelection()?.toString()) return;
+      if (!event.clipboardData || this.activeImage?.matches('table') || !contentEl.contains(this.activeImage) || editorSelection()?.toString()) return;
       event.clipboardData.setData('text/html', editorImageClipboardHTML(this.activeImage));
       event.preventDefault();
     });
@@ -4040,6 +4036,8 @@ export class App {
       selection.addRange(range);
       this.savedRightRange = range.cloneRange();
     };
+
+    const rich = initRichContent(this, contentEl, { editorSelection, restoreSelection, setEditorSelection, selectImageAtCaret });
 
     const applyCmd = (cmd, val = null) => {
       this.saveRightEditorLocalState();
@@ -4296,6 +4294,7 @@ export class App {
 
     const textMenu = $('#editor-text-menu');
     const textMenuActions = {
+      note: rich.note, link: rich.openLink,
       copy: () => {
         restoreSelection();
         document.execCommand('copy');

@@ -1104,8 +1104,8 @@
 #canvas-clipboard:not([hidden]) {
   position: absolute;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(238px, 100%);
+  grid-template-columns: repeat(var(--bubble-cols, 3), minmax(0, 1fr));
+  width: min(calc(74px * var(--bubble-cols, 3) + 16px), 100%);
   padding: 7px;
   gap: 4px;
   overflow-y: auto;
@@ -2118,4 +2118,106 @@
   .modal-overlay .modal-content { width: 100%; padding: 14px; }
   .modal-footer { flex-wrap: wrap; }
   .ai-api-key-row .input { min-width: 0; }
+}
+
+/* Native dialogs stay above drawers and trap focus for keyboard and touch users. */
+.mf-dialog {
+  margin: auto;
+  width: min(450px, calc(100vw - 20px));
+  max-width: none;
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: clamp(12px, 3vw, 22px);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 14px 50px #080a2460;
+  font: 14px/1.45 var(--font-family);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+.mf-dialog::backdrop { background: #05061880; }
+.mf-dialog h2 { font-size: 18px; margin: 0 0 12px; }
+.mf-dialog p { font-size: 13px; margin-bottom: 14px; opacity: .8; }
+.mf-dialog label { display: grid; gap: 5px; margin: 10px 0; font-size: 13px; }
+.mf-dialog .input { width: 100%; min-width: 0; font-size: 16px; }
+.mf-dialog textarea { resize: vertical; user-select: text; -webkit-user-select: text; }
+.mf-dialog footer { display: flex; margin-top: 16px; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.mf-dialog footer .btn { min-height: 38px; }
+.mf-dialog footer .btn-ghost { margin-right: auto; }
+.mf-dialog [hidden], #image-controls [hidden] { display: none !important; }
+#note-text { min-height: 120px; line-height: 1.5; }
+.rich-insert .fmt-btn-action { flex: 1; min-width: 0; }
+.rich-insert svg, .quick-tile svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rich-insert svg { width: 16px; height: 16px; flex-shrink: 0; }
+#table-dialog { width: min(640px, calc(100vw - 20px)); }
+.table-options { display: flex; gap: 12px; align-items: center; }
+.table-options label { width: 82px; min-width: 0; }
+.table-options label:last-child { display: flex; align-items: center; width: auto; flex: 1; }
+#table-cells {
+  display: grid;
+  overflow: auto;
+  max-height: 42dvh;
+  gap: 1px;
+  background: var(--color-border);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  touch-action: pan-x pan-y;
+}
+#table-cells textarea {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: none;
+  font: 16px/1.4 var(--font-family);
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px;
+  outline-offset: -2px;
+}
+#table-cells .heading { font-weight: bold; background: color-mix(in srgb, var(--color-surface) 82%, #9370ff); }
+.quick-add { display: flex; gap: 8px; margin-bottom: 14px; }
+.quick-add select { flex: 1; }
+#bubble-order {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+.quick-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  background: #8c7af512; border: 1px solid var(--color-border); border-radius: 12px;
+  padding: 10px 2px 4px; gap: 5px; text-align: center; cursor: grab;
+}
+.quick-tile strong { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.quick-tile svg, .quick-tile > strong:first-child { width: 20px; height: 20px; color: #9882ff; font-size: 16px; }
+.quick-tile > div { display: flex; width: 100%; }
+.quick-tile button {
+  flex: 1; min-height: 34px; font-size: 21px; cursor: pointer;
+  background: none; color: inherit; border: 0; border-radius: 7px;
+}
+.quick-tile button:disabled { opacity: .22; cursor: default; }
+.quick-tile button:last-child { color: #ed657a; }
+.quick-tile button:enabled:hover { background: #917aff28; }
+#canvas-clipboard .toolbar-btn { white-space: normal; padding: 4px 1px; height: auto; min-height: 58px; }
+#canvas-clipboard .toolbar-btn span { overflow-wrap: anywhere; }
+#right-editor-content .mf-table { touch-action: none; -webkit-user-drag: none; }
+#right-editor-content .moving-table { opacity: .55; cursor: grabbing; }
+.table-drop-caret {
+  position: fixed;
+  width: 3px;
+  height: 22px;
+  background: #9474ff;
+  border-radius: 3px;
+  box-shadow: 0 0 5px #9474ff;
+  z-index: 99999;
+  pointer-events: none;
 }
