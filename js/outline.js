@@ -1,3 +1,4 @@
+import { cellBorder } from './table_clipboard.js';
 import { escapeNodeText, generateId, showToast } from './utils.js';
 
 const BULLET = /^(?:[\u2022\u25cf\u25cb\u25aa\u25e6\uf0b7\uf0a7\u00b7*-]|\(?\d+(?:\.\d+)*[.)]|[a-zA-Z][.)])\s+/;
@@ -112,7 +113,7 @@ function wordBlocks(root, depth) {
       for (const cell of row.cells) {
         const tag = cell.localName === 'th' ? 'th' : 'td';
         const content = wordBlocks(cell, 0);
-        cells.push('<'+tag+' style="border:1px solid #8391a4;padding:3pt 6pt;vertical-align:top">'+
+        cells.push('<'+tag+' style="border:'+cellBorder+';padding:3pt 6pt;vertical-align:top">'+
           (content.html || '&nbsp;')+'</'+tag+'>');
         values.push(content.text);
       }
