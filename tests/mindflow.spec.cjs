@@ -1571,6 +1571,72 @@ test('spreadsheet cells paste inline, stay editable, and copy back as HTML and T
   expect(await cell(3,2).evaluate(el=>el.isContentEditable)).toBe(true);
 });
 
+test('alignment buttons align text inside table cells and survive saving, header changes and copying', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const { app } = window;
+    app.mindmap.updateNode(app.mindmap.root.id, { text: 'Trước<br><table class="mf-table" style="width: 300px;"><tbody>' +
+      '<tr><td>một hai</td><td></td><td>ba</td></tr><tr><td>bốn</td><td>năm</td><td>sáu</td></tr></tbody></table><br>Sau' });
+    app.startEditing(app.mindmap.root.id);
+  });
+  const field = page.locator('#right-editor-content');
+  const press = async alignment => {
+    if (hasTouch) await revealEditorFormatting(page);
+    await activate(page.locator(`#right-fmt-align-${alignment}`), hasTouch);
+  };
+  const aligned = (root = field) => root.locator('table :is(th,td)').evaluateAll(cells => cells.map(cell => getComputedStyle(cell).textAlign));
+
+  await selectEditorText(field, 'hai');
+  for (const alignment of ['center', 'right', 'left', 'center']) {
+    await press(alignment);
+    expect(await aligned()).toEqual([alignment, 'left', 'left', 'left', 'left', 'left']);
+    expect(await page.evaluate(() => getSelection().toString())).toBe('hai');
+  }
+  // The table and the text around it stay where they were.
+  await expect(field.locator('div')).toHaveCount(0);
+
+  // A selection across cells is a rectangle, and an empty cell needs only the caret.
+  await field.evaluate(editor => {
+    const { rows } = editor.querySelector('table');
+    getSelection().setBaseAndExtent(rows[0].cells[1], 0, rows[1].cells[2].firstChild, 2);
+  });
+  await press('right');
+  const expected = ['center', 'right', 'right', 'left', 'right', 'right'];
+  expect(await aligned()).toEqual(expected);
+  await page.evaluate(() => window.app.undoRightEditor());
+  expect(await aligned()).toEqual(['center', 'left', 'left', 'left', 'left', 'left']);
+  await page.evaluate(() => window.app.redoRightEditor());
+  await field.evaluate(editor => getSelection().collapse(editor.querySelector('table').rows[0].cells[1], 0));
+  await press('center');
+  expected[1] = 'center';
+  expect(await aligned()).toEqual(expected);
+
+  await page.locator('#table-actions').selectOption('header');
+  await expect(field.locator('th')).toHaveCount(3);
+  expect(await aligned()).toEqual(expected);
+
+  const copied = target => target.evaluate(element => {
+    const clipboardData = new DataTransfer();
+    element.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }));
+    const doc = new DOMParser().parseFromString(clipboardData.getData('text/html'), 'text/html');
+    return [...doc.querySelectorAll('th,td')].map(cell => cell.style.textAlign || 'left');
+  });
+  await field.evaluate(editor => getSelection().collapse(editor.querySelector('td'), 0));
+  expect(await copied(field)).toEqual(expected);
+
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect.poll(() => aligned(page.locator('.root-node .node-text'))).toEqual(expected);
+  await page.evaluate(() => { document.activeElement?.blur(); getSelection().removeAllRanges(); });
+  expect(await copied(page.locator('body'))).toEqual(expected);
+
+  // Text and table selected together.
+  await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
+  expect(await aligned()).toEqual(expected);
+  await field.evaluate(editor => { editor.focus(); getSelection().selectAllChildren(editor); });
+  await press('right');
+  expect(await aligned()).toEqual(Array(6).fill('right'));
+  await expect(field.locator('div', { hasText: 'Trước' })).toHaveCSS('text-align', 'right');
+});
+
 const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 async function pasteInto(page, selector, data) {
