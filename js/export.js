@@ -1,4 +1,4 @@
-import { createMapSVG, renderMapToCanvas } from './map_snapshot.js';
+import { createMapSVG, renderMapToCanvas, renderMapWithLinks } from './map_snapshot.js';
 import { canvasPDF, encodeCanvas } from './pdf.js';
 export { renderMapToCanvas };
 
@@ -10,9 +10,9 @@ export class Exporter {
       this._downloadFile(new XMLSerializer().serializeToString(svg), filename, 'image/svg+xml');
       return;
     }
-    const canvas = await renderMapToCanvas(options);
+    const { canvas, links } = await renderMapWithLinks(options);
     try {
-      const blob = format === 'pdf' ? await canvasPDF(canvas) : await encodeCanvas(canvas, 'image/png');
+      const blob = format === 'pdf' ? await canvasPDF(canvas, links) : await encodeCanvas(canvas, 'image/png');
       this._downloadBlob(blob, filename);
     } finally {
       canvas.width = canvas.height = 0;

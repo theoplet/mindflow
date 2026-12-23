@@ -1074,6 +1074,72 @@ async function downloadMap(page, hasTouch, format) {
   return require('node:stream/consumers').buffer(await download.createReadStream());
 }
 
+test('links in nodes stay clickable at the same place in an exported PDF', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const { app } = window;
+    const { mindmap } = app;
+    const link = (url, color, text) => `<a href="${url}"><span style="background-color:${color}">${text}</span></a>`;
+    mindmap.updateNode(mindmap.root.id, { customWidth: 220, icon: '',
+      text: 'Xem ' + link('https://example.com/a_(b)?q=1', '#ff00ff', 'một liên kết đủ dài để xuống nhiều dòng trong node') });
+    mindmap.addChild(mindmap.root.id, '<table><tbody><tr><td>' + link('https://example.org/cell', '#00ffff', 'ô bảng') +
+      '</td><td>không</td></tr></tbody></table>');
+    mindmap.addChild(mindmap.root.id, '<a href="javascript:alert(1)">xấu</a>');
+    app.renderMap();
+  });
+  await expect(page.locator('.mindmap-node a')).toHaveCount(2);
+  await activate(page.locator('#btn-zoom-out'), hasTouch);
+
+  const pdf = (await downloadMap(page, hasTouch, 'pdf')).toString('latin1');
+  const [, pageWidth, pageHeight] = pdf.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/).map(Number);
+  const areas = {};
+  let lines = 0;
+  for (const [, rect, url] of pdf.matchAll(/\/Subtype \/Link \/Rect \[([^\]]+)\].*?\/URI \((.*?)\) >>/g)) {
+    const [left, bottom, right, top] = rect.split(' ').map(Number);
+    const box = areas[url] ??= { left, right, top, bottom };
+    box.left = Math.min(box.left, left);
+    box.right = Math.max(box.right, right);
+    box.top = Math.max(box.top, top);
+    box.bottom = Math.min(box.bottom, bottom);
+    if (url.includes('example.com')) lines++;
+  }
+  expect(Object.keys(areas).sort()).toEqual(['https://example.com/a_\\(b\\)?q=1', 'https://example.org/cell']);
+  expect(lines).toBeGreaterThan(1);
+
+  // The picture in the PDF is the PNG export. The coloured text must sit under its link.
+  const png = await downloadMap(page, hasTouch, 'png');
+  const painted = await page.evaluate(async base64 => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + base64;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const boxes = {};
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = data.subarray(i, i + 3);
+      const key = r > 250 && g < 5 && b > 250 ? 'magenta' : r < 5 && g > 250 && b > 250 ? 'cyan' : null;
+      if (!key) continue;
+      const x = (i / 4) % canvas.width / canvas.width, y = Math.floor(i / 4 / canvas.width) / canvas.height;
+      const box = boxes[key] ??= { left: x, right: x, top: y, bottom: y };
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x);
+      box.top = Math.min(box.top, y);
+      box.bottom = Math.max(box.bottom, y);
+    }
+    return boxes;
+  }, png.toString('base64'));
+  for (const [color, area] of [['magenta', areas['https://example.com/a_\\(b\\)?q=1']], ['cyan', areas['https://example.org/cell']]]) {
+    expect(painted[color], color).toBeDefined();
+    expect(Math.abs(painted[color].left * pageWidth - area.left), color).toBeLessThan(3);
+    expect(Math.abs(painted[color].right * pageWidth - area.right), color).toBeLessThan(3);
+    expect(Math.abs((1 - painted[color].top) * pageHeight - area.top), color).toBeLessThan(3);
+    expect(Math.abs((1 - painted[color].bottom) * pageHeight - area.bottom), color).toBeLessThan(3);
+  }
+});
+
 test('PNG, SVG and PDF preserve a resized node with math and mixed images at reduced zoom', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;

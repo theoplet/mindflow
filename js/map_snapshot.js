@@ -1,4 +1,5 @@
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+import { webURL } from './rich_content.js';
 
 // Keep the real HTML line boxes (including KaTeX and inline images) in the SVG.
 // PNG, PDF, Drive previews and the downloaded SVG all use this same snapshot.
@@ -158,6 +159,29 @@ function copyCard(node, width, height) {
   return copy;
 }
 
+// A link's visible boxes in map coordinates, one per wrapped line. Measuring
+// against the node's own box cancels the canvas pan and zoom.
+function cardLinks({node, x, y}) {
+  const card = node.getBoundingClientRect();
+  const scale = card.width / node.offsetWidth;
+  const links = [];
+  if (!(scale > 0)) return links;
+  for (const link of node.querySelectorAll('a[href]')) {
+    const url = webURL(link.getAttribute('href'));
+    if (!url || link.closest('.node-notes-popover')) continue;
+    // An inline link's own boxes are only as tall as its text, so add its pictures.
+    const rects = [link, ...link.querySelectorAll('img')].flatMap(el => [...el.getClientRects()]);
+    for (const rect of rects) {
+      const left = Math.max(rect.left, card.left), right = Math.min(rect.right, card.right);
+      const top = Math.max(rect.top, card.top), bottom = Math.min(rect.bottom, card.bottom);
+      if (right <= left || bottom <= top) continue;
+      links.push({ url, x: x + (left - card.left) / scale, y: y + (top - card.top) / scale,
+        width: (right - left) / scale, height: (bottom - top) / scale });
+    }
+  }
+  return links;
+}
+
 function addBackground(svg, color, photo, bounds) {
   const rect = svgElement('rect', { ...bounds, fill: color });
   svg.prepend(rect);
@@ -191,6 +215,7 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
     return { node, x:parseFloat(node.style.left), y:parseFloat(node.style.top),
       width:parseFloat(style.width), height:parseFloat(style.height) };
   });
+  const links = cards.flatMap(cardLinks);
   const boxes = [...cards];
   const svg = svgEl ? svgEl.cloneNode(true) : svgElement('svg', {});
   if (svgEl?.querySelector('.connector-path, .free-connector-path, .connector-label-group')) boxes.push(svgEl.getBBox());
@@ -236,11 +261,12 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   const css = svgElement('style', {});
   css.textContent = await snapshotCSS(!!svg.querySelector('.katex'));
   svg.prepend(css);
-  return {svg, bounds};
+  return {svg, bounds, links};
 }
 
-export async function renderMapToCanvas(options) {
-  const {svg, bounds} = await createMapSVG(options);
+// Links are returned as fractions of the picture, so they fit any output size.
+export async function renderMapWithLinks(options) {
+  const {svg, bounds, links} = await createMapSVG(options);
   const {width, height} = pixelSize(bounds, options.scale, options.maxDimension);
   svg.setAttribute('width', width);
   svg.setAttribute('height', height);
@@ -255,5 +281,11 @@ export async function renderMapToCanvas(options) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas allocation failed');
   ctx.drawImage(image, 0, 0);
-  return canvas;
+  return { canvas, links: links.map(link => ({ url: link.url,
+    x: (link.x - bounds.x) / bounds.width, y: (link.y - bounds.y) / bounds.height,
+    width: link.width / bounds.width, height: link.height / bounds.height })) };
+}
+
+export async function renderMapToCanvas(options) {
+  return (await renderMapWithLinks(options)).canvas;
 }
