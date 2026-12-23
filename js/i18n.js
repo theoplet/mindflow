@@ -23,7 +23,7 @@ export class I18n {
         'cite.line': 'Show linking line',
         'cite.copy': 'Copy content',
         'cite.cancel': 'Cancel',
-        'cite.missing': '❌Ref_gone!!',
+        'cite.missing': '[❌Ref_gone!]',
         'cite.loop': 'A citation cannot refer back to its own node.',
         'cite.copied': 'Content copied',
         'cite.fallback': 'Select the content and press Ctrl+C',
