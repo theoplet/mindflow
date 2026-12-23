@@ -59,6 +59,15 @@ export function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
+export function escapeNodeText(text) {
+  // Node text may already contain entities from the editor's HTML serialization.
+  return text
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[\da-f]+);)/gi, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r\n?|\n/g, '<br>');
+}
+
 /**
  * Deep clone an object
  * @param {Object} obj 
@@ -325,3 +334,24 @@ export function createBezierEasing(x1, y1, x2, y2) {
   };
 }
 
+/**
+ * Run an action from touchend instead of the synthesized click. Chromium drops the
+ * click of the first tap after a quick drag on a touch-action: none element.
+ */
+export function bindTouchTap(button, action, enabled = () => true) {
+  let start = null;
+  button.addEventListener('touchstart', event => {
+    start = enabled() && event.touches.length === 1 ? event.touches[0] : null;
+  }, { passive: true });
+  button.addEventListener('touchcancel', () => { start = null; });
+  button.addEventListener('touchend', event => {
+    const tap = start;
+    start = null;
+    const touch = event.changedTouches[0];
+    if (!tap || !enabled() || button.disabled || event.touches.length || !event.cancelable || touch?.identifier !== tap.identifier) return;
+    const { clientX, clientY } = touch;
+    if (Math.hypot(clientX - tap.clientX, clientY - tap.clientY) > 10 || !button.contains(document.elementFromPoint(clientX, clientY))) return;
+    event.preventDefault();
+    action();
+  }, { passive: false });
+}

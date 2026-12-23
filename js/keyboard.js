@@ -18,7 +18,9 @@ export class Keyboard {
   }
 
   handleKeyDown(e) {
-    if (!this.enabled) return;
+    if (!this.enabled || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.target.closest('dialog')) return;
+    if (e.key === 'Enter' && e.target.closest('button, a[href], [role="button"]')) return;
+    if (e.target.closest('#action-bubble, #drawing-tools, #btn-drawing, #toolbar-toggle') && ['Tab', 'Enter', ' '].includes(e.key)) return;
 
     const isFormInput = e.target && (
       (e.target.tagName === 'INPUT' && e.target.type !== 'range') ||
@@ -45,6 +47,11 @@ export class Keyboard {
     }
 
     const combo = this._getComboString(e);
+    // Let the browser fire paste with real Word/HTML/image data. A cut
+    // remains an internal move. Native selection can copy a citation.
+    if (combo === 'ctrl+c') return; // Write both formats in the native copy event.
+    if (['ctrl+x','backspace','delete'].includes(combo) && !window.getSelection().isCollapsed) return;
+    if (combo === 'ctrl+v' && !this.pendingCut?.()) return;
 
     // In editing mode, only allow certain keys
     if (this.isEditing) {
@@ -96,7 +103,7 @@ export class Keyboard {
    */
   registerDefaults(callbacks) {
     if (callbacks.addChild) this.register('tab', callbacks.addChild, 'Add child node');
-    // Enter key shortcut removed as requested - users can add branch via right-click menu or Tab
+    if (callbacks.addSibling) this.register('enter', callbacks.addSibling, 'Add sibling node');
     if (callbacks.deleteNode) {
       this.register('delete', callbacks.deleteNode, 'Delete selected node');
       this.register('backspace', callbacks.deleteNode, 'Delete selected node');
@@ -123,7 +130,7 @@ export class Keyboard {
     if (callbacks.zoomOut) this.register('ctrl+-', callbacks.zoomOut, 'Zoom out');
     if (callbacks.fitToView) this.register('ctrl+0', callbacks.fitToView, 'Fit to view');
     if (callbacks.selectAll) this.register('ctrl+a', callbacks.selectAll, 'Select all nodes');
-    if (callbacks.copyNode) this.register('ctrl+c', callbacks.copyNode, 'Copy node branch');
+    if (callbacks.cutNode) this.register('ctrl+x', callbacks.cutNode, 'Cut node branch');
     if (callbacks.pasteNode) this.register('ctrl+v', callbacks.pasteNode, 'Paste node branch');
     if (callbacks.showShortcuts) this.register('?', callbacks.showShortcuts, 'Show keyboard shortcuts');
     

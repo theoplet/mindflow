@@ -1,3 +1,8 @@
+import { getVisibleChildren } from './mindmap.js';
+
+export const BASIC_NODE_MIN_WIDTH = 120;
+export const BASIC_NODE_MIN_HEIGHT = 52;
+
 export class Layout {
   constructor(options = {}) {
     this.horizontalGap = options.horizontalGap || 80;
@@ -18,17 +23,15 @@ export class Layout {
 
       // 1. Measure nodes
       const measure = (node, depth = 0) => {
-        const size = this.estimateNodeSize(node, depth === 0);
+        const size = this.estimateNodeSize(node, depth === 0 && node.basicStyle !== true);
         nodeMap.set(node.id, { x: 0, y: 0, width: size.width, height: size.height, depth, node: node });
         
-        if (!node.collapsed && node.children) {
-          node.children.forEach(child => measure(child, depth + 1));
-        }
+        getVisibleChildren(node).forEach(child => measure(child, depth + 1));
       };
       measure(rootNode);
 
       // 2. Separate root's children
-      const visibleChildren = rootNode.collapsed ? [] : (rootNode.children || []);
+      const visibleChildren = getVisibleChildren(rootNode);
       const { left, right } = this.balanceChildren(visibleChildren, nodeMap);
 
       const rootData = nodeMap.get(rootNode.id);
@@ -81,9 +84,7 @@ export class Layout {
         data.x += currentDeltaX;
         data.y += currentDeltaY;
 
-        if (!node.collapsed && node.children) {
-          node.children.forEach(child => applyCustomPositions(child, data, currentDeltaX, currentDeltaY));
-        }
+        getVisibleChildren(node).forEach(child => applyCustomPositions(child, data, currentDeltaX, currentDeltaY));
       };
       applyCustomPositions(rootNode);
 
@@ -106,9 +107,6 @@ export class Layout {
   }
 
   estimateNodeSize(node, isRoot = false) {
-    if (node.customWidth && node.customHeight) {
-      return { width: node.customWidth, height: node.customHeight };
-    }
     if (node.measuredWidth && node.measuredHeight) {
       return { width: node.measuredWidth, height: node.measuredHeight };
     }
@@ -133,6 +131,10 @@ export class Layout {
     const inlineImgMatches = cleanForLength.match(/<img\b[^>]*>/gi) || [];
     const inlineImgCount = inlineImgMatches.length;
 
+    // A table has a width of its own. Adding every cell to a single
+    // line of text makes narrow spreadsheets occupy the full 1600 px.
+    cleanForLength = cleanForLength.replace(/<table\b[\s\S]*?<\/table>/gi, ' ');
+
     // 3. Strip ALL HTML tags completely (especially <img src="data:image/..."> containing huge Base64 data URLs)
     // so base64 characters NEVER blow up textLen into hundreds of thousands of characters!
     const plainText = cleanForLength.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -155,13 +157,17 @@ export class Layout {
       targetMaxWidth = Math.max(targetMaxWidth, 580);
     }
 
-    let width = Math.max(isRoot ? 185 : 110, Math.min(1600, naturalTextWidth + paddingX * 2 + 10));
+    let width = Math.max(isRoot ? 185 : BASIC_NODE_MIN_WIDTH, Math.min(1600, naturalTextWidth + paddingX * 2 + 10));
     if (hasMath) {
       width = Math.max(380, width);
     }
     if (node.icon) width += 28;
     if (inlineImgCount > 0) {
       width = Math.max(width, Math.min(targetMaxWidth, 220));
+    }
+
+    for (const table of textStr.matchAll(/<table\b[^>]*?width:\s*(\d+)px/gi)) {
+      width = Math.max(width, Math.min(1600, Number(table[1]) + paddingX * 2 + 4));
     }
 
     const totalLines = Math.max(1, rawLines.length);
@@ -172,7 +178,7 @@ export class Layout {
     } else if (hasMath) {
       height = Math.max(height, 80);
     } else {
-      height = Math.max(height, isRoot ? 64 : 48);
+      height = Math.max(height, isRoot ? 64 : BASIC_NODE_MIN_HEIGHT);
     }
 
     // Add safe bounded height for inline images
@@ -189,7 +195,7 @@ export class Layout {
     }
 
     if (node.customWidth) width = node.customWidth;
-    if (node.customHeight) height = node.customHeight;
+    if (node.customHeight) height = Math.max(height, node.customHeight);
 
     // Absolute safety bounds against infinite runaway dimensions
     if (!node.customWidth) width = Math.min(width, 1600);
@@ -203,15 +209,16 @@ export class Layout {
     data.x = direction === 'right' ? startX : startX - data.width;
     data.y = startY - data.height / 2;
 
-    if (!node.collapsed && node.children && node.children.length > 0) {
-      const childrenHeight = node.children.reduce((sum, child) => sum + this.getSubtreeHeight(child, nodeMap) + this.verticalGap, -this.verticalGap);
+    const children = getVisibleChildren(node);
+    if (children.length > 0) {
+      const childrenHeight = children.reduce((sum, child) => sum + this.getSubtreeHeight(child, nodeMap) + this.verticalGap, -this.verticalGap);
       let currentY = startY - childrenHeight / 2;
       
       const childStartX = direction === 'right' 
         ? data.x + data.width + this.horizontalGap 
         : data.x - this.horizontalGap;
 
-      node.children.forEach(child => {
+      children.forEach(child => {
         const height = this.getSubtreeHeight(child, nodeMap);
         this.layoutSubtree(child, direction, childStartX, currentY + height / 2, nodeMap);
         currentY += height + this.verticalGap;
@@ -223,12 +230,13 @@ export class Layout {
     const data = nodeMap.get(node.id);
     if (!data) return 0;
     
-    if (node.collapsed || !node.children || node.children.length === 0) {
+    const children = getVisibleChildren(node);
+    if (children.length === 0) {
       return data.height;
     }
     
-    const childrenHeight = node.children.reduce((sum, child) => sum + this.getSubtreeHeight(child, nodeMap), 0);
-    const gapsHeight = (node.children.length - 1) * this.verticalGap;
+    const childrenHeight = children.reduce((sum, child) => sum + this.getSubtreeHeight(child, nodeMap), 0);
+    const gapsHeight = (children.length - 1) * this.verticalGap;
     
     return Math.max(data.height, childrenHeight + gapsHeight);
   }

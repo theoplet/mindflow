@@ -2,28 +2,25 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="MindFlow — A beautiful, keyboard-first mind mapping web application. Create, organize, and visualize your ideas with ease.">
   <meta name="theme-color" content="#0F0F23">
   <link rel="icon" href="data:,">
   <title>MindFlow — Visual Thinking, Simplified</title>
 
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/inter.css">
 
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 
   <!-- KaTeX CSS for Math Formula Rendering -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="vendor/katex.min.css">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/index.css?v=85.0">
-  <link rel="stylesheet" href="css/canvas.css?v=85.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=85.0">
-  <link rel="stylesheet" href="css/animations.css?v=85.0">
+  <link rel="stylesheet" href="css/index.css?v=92.0">
+  <link rel="stylesheet" href="css/canvas.css?v=92.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=93.0">
+  <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
     /* Additional inline styles */
@@ -81,45 +78,6 @@
       box-shadow: var(--shadow-md);
     }
     
-    /* Status bar */
-    #status-bar {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 28px;
-      background: var(--color-surface);
-      border-top: 1px solid var(--color-border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 16px;
-      font-size: var(--text-xs);
-      color: var(--color-text-muted);
-      z-index: var(--z-toolbar);
-      user-select: none;
-    }
-    #status-bar .status-group {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-    #status-bar .status-item {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .save-indicator {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #22C55E;
-      display: inline-block;
-    }
-    .save-indicator.unsaved {
-      background: #EAB308;
-    }
-
     /* Map name editable */
     #map-name {
       background: transparent;
@@ -226,6 +184,8 @@
       background: var(--color-surface-hover);
     }
     .map-list-item .map-info {
+      min-width: 0;
+      overflow-wrap: anywhere;
       flex: 1;
     }
     .map-list-item .map-name {
@@ -249,42 +209,37 @@
     }
     
     /* Export option cards */
+    #export-modal .modal-content { max-height: 90dvh; overflow-y: auto; }
     .export-options {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 10px;
       margin: 16px 0;
     }
     .export-option {
-      padding: 16px;
-      border: 1.5px solid var(--color-border);
+      padding: 14px 6px;
+      border: 1px solid var(--color-border);
       border-radius: var(--radius-lg);
+      background: var(--color-bg);
       cursor: pointer;
-      transition: all var(--transition-fast);
       text-align: center;
     }
-    .export-option:hover {
+    .export-option:hover, .export-option:focus-visible {
       border-color: var(--color-primary);
       background: var(--color-surface-hover);
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-md);
     }
-    .export-option.selected {
-      border-color: var(--color-primary);
-      background: rgba(108, 92, 231, 0.1);
+    .export-option:disabled { opacity: .6; cursor: progress; }
+    .export-option svg {
+      display: block; width: 24px; height: 24px; margin: 0 auto 7px;
+      fill: none; stroke: var(--color-primary); stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round;
     }
-    .export-option-icon {
-      font-size: 28px;
-      margin-bottom: 8px;
-    }
-    .export-option-name {
-      font-weight: 600;
-      font-size: var(--text-sm);
-    }
+    [data-theme="dark"] .export-option svg { stroke: #b6a6ff; }
+    .export-option[data-format="pdf"] svg { stroke: #ef5668; }
+    .export-option-name { font-size: 14px; font-weight: 650; }
     .export-option-desc {
-      font-size: var(--text-xs);
-      color: var(--color-text-muted);
-      margin-top: 4px;
+      display: block; font-size: 12px; line-height: 1.35;
+      color: var(--color-text-secondary); margin-top: 4px;
     }
 
     /* Language toggle indicator */
@@ -299,7 +254,12 @@
 <body>
 
   <!-- ==================== TOOLBAR ==================== -->
-  <div id="toolbar" class="toolbar">
+  <div id="toolbar-dock">
+    <button id="toolbar-toggle" type="button" class="toolbar-btn" aria-expanded="true"
+            aria-controls="toolbar" aria-label="Collapse toolbar" title="Collapse toolbar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>
+    </button>
+    <div id="toolbar" class="toolbar">
     <div class="logo">
       <span class="logo-icon">🧠</span>
       <span>MindFlow</span>
@@ -307,7 +267,7 @@
     <div class="toolbar-separator"></div>
 
     <!-- Map name -->
-    <input type="text" id="map-name" value="Untitled Map" spellcheck="false" data-i18n-placeholder="map.untitled">
+    <input type="text" id="map-name" aria-label="Map name" value="Untitled Map" spellcheck="false" data-i18n-placeholder="map.untitled">
 
     <div class="toolbar-separator"></div>
 
@@ -331,14 +291,11 @@
       <button id="btn-add-central-topic" class="toolbar-btn" data-tooltip="+ Central Topic" data-i18n-title="toolbar.addCentralTopic" style="color: #A855F7;">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
       </button>
-      <button id="btn-add-child" class="toolbar-btn" data-tooltip="Add Child (Tab)" data-i18n-title="toolbar.addChild" style="color: var(--color-primary);">
-        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <button id="btn-bubble-settings" type="button" class="toolbar-btn" data-i18n-title="quick.customize" data-i18n-aria-label="quick.customize">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 9h3m3 0h4M7 15h6m3 0h1"/><circle cx="11" cy="9" r="1.6"/><circle cx="15" cy="15" r="1.6"/></svg>
       </button>
       <button id="btn-add-sibling" class="toolbar-btn" data-tooltip="Add Sibling" data-i18n-title="toolbar.addSibling">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-      </button>
-      <button id="btn-delete-node" class="toolbar-btn" data-tooltip="Delete Node (Del)" data-i18n-title="toolbar.deleteNode" style="color: #EF4444;">
-        <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       </button>
       <button id="btn-math-editor" class="toolbar-btn" data-tooltip="Math Formula ($\sum$)" style="color: #EC4899; font-weight: 700; font-size: 15px;">
         ∑
@@ -358,15 +315,15 @@
       <button id="btn-select-all-lines" class="toolbar-btn" data-tooltip="Select All Lines" data-i18n-title="toolbar.selectAllLines" style="color: #06B6D4;">
         <svg viewBox="0 0 24 24"><path d="M4 12h16M4 6h16M4 18h16" stroke-dasharray="3 3"/></svg>
       </button>
+      <button id="btn-drawing" type="button" class="toolbar-btn" aria-pressed="false" aria-controls="drawing-tools" data-i18n-title="drawing.toggle" data-i18n-aria-label="drawing.toggle" title="Freehand drawing">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 7-7a2.1 2.1 0 0 0-3-3l-7 7-1 4 4-1zm2-8 3 3M3 18c2-2 4-2 5 0s3 3 5 1 4-2 7 0"/></svg>
+      </button>
     </div>
 
     <div class="toolbar-separator"></div>
 
-    <!-- Undo / Redo -->
+    <!-- Redo -->
     <div class="toolbar-group">
-      <button id="btn-undo" class="toolbar-btn" data-tooltip="Undo (Ctrl+Z)" data-i18n-title="toolbar.undo">
-        <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-      </button>
       <button id="btn-redo" class="toolbar-btn" data-tooltip="Redo (Ctrl+Y)" data-i18n-title="toolbar.redo">
         <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
       </button>
@@ -401,6 +358,9 @@
       <button id="btn-auto-layout" class="toolbar-btn active-toggle" data-tooltip="Smart Auto-Layout (Toggle)" data-i18n-title="toolbar.autoLayout">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
       </button>
+      <button id="btn-find" type="button" class="toolbar-btn" data-i18n-title="find.title" data-i18n-aria-label="find.title" aria-expanded="false" aria-controls="map-find">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      </button>
       <button id="btn-fit-view" class="toolbar-btn" data-tooltip="Fit to View (Ctrl+0)" data-i18n-title="toolbar.fitView">
         <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
       </button>
@@ -416,6 +376,14 @@
       <button id="btn-theme" class="toolbar-btn" data-tooltip="Toggle Theme" data-i18n-title="toolbar.theme">
         <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
+      <select id="canvas-palette" aria-label="Nền sơ đồ" title="Nền sơ đồ">
+        <option value="neutral" data-i18n="background.neutral">Nền trung tính</option>
+        <option value="paper" data-i18n="background.paper">Nền giấy ấm</option>
+        <option value="sage" data-i18n="background.sage">Nền xanh xám</option>
+        <option value="slate" data-i18n="background.slate" data-dark-only>Xanh đá phiến</option>
+        <option value="dusk" data-i18n="background.dusk" data-dark-only>Tím khói</option>
+        <option value="image" data-i18n="background.menu">Ảnh nền…</option>
+      </select>
       <button id="btn-lang" class="toolbar-btn" data-tooltip="Language">
         <span class="lang-indicator" id="lang-label">EN</span>
       </button>
@@ -423,88 +391,140 @@
         <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="6" y2="8"/><line x1="10" y1="8" x2="10" y2="8"/><line x1="14" y1="8" x2="14" y2="8"/><line x1="18" y1="8" x2="18" y2="8"/><line x1="6" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="18" y2="12"/><line x1="8" y1="16" x2="16" y2="16"/></svg>
       </button>
     </div>
+    </div>
   </div>
 
   <!-- ==================== CANVAS ==================== -->
   <div id="mindmap-canvas">
+    <img id="canvas-background-image" class="canvas-background-image" alt="" draggable="false" hidden>
     <div id="canvas-transform">
       <svg id="svg-connectors" xmlns="http://www.w3.org/2000/svg">
         <defs></defs>
       </svg>
+      <svg id="svg-drawings" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <div id="nodes-container"></div>
     </div>
+    <div id="drawing-surface" aria-hidden="true" hidden></div>
+  </div>
+
+  <div id="drawing-tools" role="group" aria-label="Drawing tools" data-i18n-aria-label="drawing.tools" hidden>
+    <div class="drawing-brush-controls">
+      <button type="button" class="toolbar-btn" data-drawing-tool="pan" aria-pressed="false" data-i18n-title="drawing.pan" data-i18n-aria-label="drawing.pan" title="Pan drawing area">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v7c0 4-2 7-6 7h-1c-2 0-4-1-5-3l-4-5a1.6 1.6 0 0 1 2.4-2z"/></svg>
+      </button>
+      <button type="button" class="toolbar-btn" data-drawing-tool="pen" aria-pressed="true" data-i18n-title="drawing.pen" data-i18n-aria-label="drawing.pen" title="Pen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 11-11 3 3L7 20l-4 1 1-4zm11-11 2-2a2.1 2.1 0 0 1 3 3l-2 2"/></svg>
+      </button>
+      <button type="button" class="toolbar-btn" data-drawing-tool="highlighter" aria-pressed="false" data-i18n-title="drawing.highlighter" data-i18n-aria-label="drawing.highlighter" title="Highlighter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 12 8-8 3 3-8 8m-3-3 3 3-3 3H6v-4l4-2zM5 18l-2 2h11"/></svg>
+      </button>
+      <button type="button" class="toolbar-btn" data-drawing-tool="eraser" aria-pressed="false" data-i18n-title="drawing.eraser" data-i18n-aria-label="drawing.eraser" title="Eraser">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 19-4-4a2 2 0 0 1 0-3l7-7a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-5 5H8zm0-9 8 8m-2 1h7"/></svg>
+      </button>
+      <span class="toolbar-separator" aria-hidden="true"></span>
+      <input id="drawing-color" type="color" value="#4f7ffd" aria-label="Stroke color" title="Stroke color" data-i18n-title="drawing.color" data-i18n-aria-label="drawing.color">
+      <select id="drawing-width" aria-label="Stroke width" title="Stroke width" data-i18n-title="drawing.width" data-i18n-aria-label="drawing.width">
+        <option value="2">2 px</option>
+        <option value="4" selected>4 px</option>
+        <option value="8">8 px</option>
+        <option value="14">14 px</option>
+        <option value="22">22 px</option>
+        <option value="32">32 px</option>
+      </select>
+    </div>
+    <button id="btn-close-drawing" type="button" class="toolbar-btn" data-i18n-title="drawing.exit" data-i18n-aria-label="drawing.exit" title="Exit drawing mode (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
   </div>
 
 
 
   <!-- ==================== ZOOM CONTROLS ==================== -->
-  <div id="zoom-controls">
-    <button id="btn-zoom-out" class="toolbar-btn" data-tooltip="Zoom Out">
+  <div id="zoom-controls" role="group" aria-label="Zoom">
+    <button id="btn-zoom-out" aria-label="Zoom Out" class="toolbar-btn" data-tooltip="Zoom Out">
       <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
     </button>
     <span id="zoom-level" style="font-size: var(--text-xs); min-width: 40px; text-align: center; color: var(--color-text-secondary);">100%</span>
-    <button id="btn-zoom-in" class="toolbar-btn" data-tooltip="Zoom In">
+    <button id="btn-zoom-in" aria-label="Zoom In" class="toolbar-btn" data-tooltip="Zoom In">
       <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+    <button id="btn-fit-zoom" class="toolbar-btn" data-tooltip="Fit to View" aria-label="Fit to View">
+      <svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
     </button>
   </div>
 
   <!-- ==================== PROPERTIES PANEL ==================== -->
-  <div id="properties-panel" class="properties-panel">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-      <h3 style="margin: 0; font-size: var(--text-base); font-weight: 600;" data-i18n="props.title">Properties</h3>
-      <button id="btn-close-props" class="toolbar-btn" style="width: 28px; height: 28px;">
+  <aside id="properties-panel" class="properties-panel" aria-labelledby="properties-title" inert>
+    <div class="properties-header">
+      <h3 id="properties-title" data-i18n="props.title">Properties</h3>
+      <button type="button" id="btn-close-props" class="toolbar-btn" data-i18n-title="general.close" title="Close">
         <svg viewBox="0 0 24 24" style="width: 14px; height: 14px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
 
-    <!-- Color picker -->
-    <div class="prop-group">
-      <label data-i18n="props.color">Color</label>
-      <div class="color-picker" id="color-picker">
-        <div class="color-swatch" data-color="" style="background: #1E1E3F; border: 1.5px solid #6C5CE7;" title="Màu ban đầu (Default #1E1E3F)"></div>
-        <div class="color-swatch" data-color="#000000" style="background: #000000; border: 1.5px solid rgba(255, 255, 255, 0.25);" title="Black"></div>
-        <div class="color-swatch" data-color="#6C5CE7" style="background: #6C5CE7;" title="Purple"></div>
-        <div class="color-swatch" data-color="#3B82F6" style="background: #3B82F6;" title="Blue"></div>
-        <div class="color-swatch" data-color="#14B8A6" style="background: #14B8A6;" title="Teal"></div>
-        <div class="color-swatch" data-color="#22C55E" style="background: #22C55E;" title="Green"></div>
-        <div class="color-swatch" data-color="#EAB308" style="background: #EAB308;" title="Yellow"></div>
-        <div class="color-swatch" data-color="#F97316" style="background: #F97316;" title="Orange"></div>
-        <div class="color-swatch" data-color="#EF4444" style="background: #EF4444;" title="Red"></div>
-        <div class="color-swatch" data-color="#EC4899" style="background: #EC4899;" title="Pink"></div>
+    <div class="properties-body">
+      <!-- Color picker -->
+      <div class="prop-group">
+        <h4 id="props-color-title" data-i18n="props.color">Color</h4>
+        <div class="color-picker" id="color-picker" role="group" aria-labelledby="props-color-title">
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="" style="background: #1E1E3F; border: 1.5px solid #6C5CE7;" title="Màu ban đầu (Default #1E1E3F)"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#FFFFFF" style="background: #fff;" data-i18n-title="props.white" data-i18n-aria-label="props.white" title="White" aria-label="White"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#000000" style="background: #000000; border: 1.5px solid rgba(255, 255, 255, 0.25);" title="Black"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#6C5CE7" style="--custom-node-color: #6C5CE7;" title="Purple"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#3B82F6" style="--custom-node-color: #3B82F6;" title="Blue"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#14B8A6" style="--custom-node-color: #14B8A6;" title="Teal"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#22C55E" style="--custom-node-color: #22C55E;" title="Green"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EAB308" style="--custom-node-color: #EAB308;" title="Yellow"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#F97316" style="--custom-node-color: #F97316;" title="Orange"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EF4444" style="--custom-node-color: #EF4444;" title="Red"></button>
+          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EC4899" style="--custom-node-color: #EC4899;" title="Pink"></button>
+        </div>
+      </div>
+
+      <!-- Icon picker -->
+      <div class="prop-group">
+        <h4 id="props-icon-title" data-i18n="props.icon">Icon</h4>
+        <div class="icon-picker" id="icon-picker" role="group" aria-labelledby="props-icon-title">
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="" data-i18n-title="props.removeIcon" title="Remove icon"><span aria-hidden="true">✖</span></button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="💡">💡</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🎯">🎯</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🔥">🔥</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="⭐">⭐</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="❤️">❤️</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🚀">🚀</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="✅">✅</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="⚡">⚡</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="📌">📌</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🔑">🔑</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="📝">📝</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="💎">💎</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🎨">🎨</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🧠">🧠</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="📊">📊</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🔒">🔒</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🌍">🌍</button>
+        </div>
+      </div>
+
+      <div class="properties-actions">
+        <button type="button" id="props-add-image" class="btn btn-secondary">
+          <span aria-hidden="true">🖼️</span><span data-i18n="props.image">Add image</span>
+        </button>
+        <button type="button" id="props-add-math" class="btn btn-secondary">
+          <span aria-hidden="true">∑</span><span data-i18n="props.math">Insert formula</span>
+        </button>
+        <button type="button" id="props-collapse" class="btn btn-secondary" disabled>
+          <span aria-hidden="true">📁</span><span id="props-collapse-text" data-i18n="context.collapse">Collapse Branch</span>
+        </button>
+      </div>
+
+      <!-- Notes -->
+      <div class="prop-group">
+        <label for="node-notes" data-i18n="props.notes">Notes</label>
+        <textarea id="node-notes" class="ai-prompt-area" data-i18n-placeholder="props.notesPlaceholder" placeholder="Add notes..."></textarea>
       </div>
     </div>
-
-    <!-- Icon picker -->
-    <div class="prop-group">
-      <label data-i18n="props.icon">Icon</label>
-      <div class="icon-picker" id="icon-picker">
-        <div class="icon-option" data-icon="">✖</div>
-        <div class="icon-option" data-icon="💡">💡</div>
-        <div class="icon-option" data-icon="🎯">🎯</div>
-        <div class="icon-option" data-icon="🔥">🔥</div>
-        <div class="icon-option" data-icon="⭐">⭐</div>
-        <div class="icon-option" data-icon="❤️">❤️</div>
-        <div class="icon-option" data-icon="🚀">🚀</div>
-        <div class="icon-option" data-icon="✅">✅</div>
-        <div class="icon-option" data-icon="⚡">⚡</div>
-        <div class="icon-option" data-icon="📌">📌</div>
-        <div class="icon-option" data-icon="🔑">🔑</div>
-        <div class="icon-option" data-icon="📝">📝</div>
-        <div class="icon-option" data-icon="💎">💎</div>
-        <div class="icon-option" data-icon="🎨">🎨</div>
-        <div class="icon-option" data-icon="🧠">🧠</div>
-        <div class="icon-option" data-icon="📊">📊</div>
-        <div class="icon-option" data-icon="🔒">🔒</div>
-        <div class="icon-option" data-icon="🌍">🌍</div>
-      </div>
-    </div>
-
-    <!-- Notes -->
-    <div class="prop-group">
-      <label data-i18n="props.notes">Notes</label>
-      <textarea id="node-notes" class="ai-prompt-area" style="min-height: 60px;" data-i18n-placeholder="props.notesPlaceholder" placeholder="Add notes..."></textarea>
-    </div>
-  </div>
+  </aside>
 
   <!-- ==================== CONTEXT MENU ==================== -->
   <div id="context-menu" class="toolbar-dropdown" style="position: fixed; z-index: 1000;">
@@ -512,17 +532,15 @@
     <div class="dropdown-item" data-action="addSibling"><span>➕</span><span data-i18n="context.addSibling">Add Sibling Node</span><span class="shortcut">Enter</span></div>
     <div class="dropdown-item" data-action="connect"><span>🔗</span><span>Nối Node (Connect)</span></div>
     <div class="dropdown-item" data-action="freeline"><span>↗️</span><span>Vẽ Line tự do (Free Line)</span></div>
+    <div class="dropdown-item" data-action="note"><span>📝</span><span data-i18n="rich.notes">Add or edit note</span></div>
     <div class="dropdown-item" data-action="edit"><span>✏️</span><span data-i18n="context.edit">Edit Text</span><span class="shortcut">Space</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
-    <div class="dropdown-item" data-action="color"><span>🎨</span><span data-i18n="context.color">Change Color</span></div>
-    <div class="dropdown-item" data-action="icon"><span>😀</span><span data-i18n="context.icon">Set Icon</span></div>
-    <div class="dropdown-item" data-action="image"><span>🖼️</span><span>Chèn Hình Ảnh (Add Image)</span></div>
-    <div class="dropdown-item" data-action="notes"><span>📝</span><span>Add/Edit Notes</span></div>
-    <div class="dropdown-item" data-action="math"><span>∑</span><span>Chèn Công Thức Math</span></div>
-    <div class="dropdown-item" data-action="collapse"><span>📁</span><span id="ctx-collapse-text" data-i18n="context.collapse">Collapse Branch</span><span class="shortcut">/</span></div>
+    <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="copy"><span>📋</span><span data-i18n="context.copy">Copy Branch</span><span class="shortcut">Ctrl+C</span></div>
+    <div class="dropdown-item" data-action="cut"><span>✂️</span><span data-i18n="context.cut">Cut Branch</span><span class="shortcut">Ctrl+X</span></div>
     <div class="dropdown-item" data-action="paste"><span>📄</span><span data-i18n="context.paste">Paste Branch</span><span class="shortcut">Ctrl+V</span></div>
+    <div class="dropdown-item" data-action="paste-outline"><span aria-hidden="true">≡</span><span data-i18n="outline.read">Paste from Word</span></div>
     <div class="dropdown-item" data-action="resetPosition"><span>📍</span><span data-i18n="toolbar.autoLayout">Auto-Layout Node</span></div>
     <div class="dropdown-item" data-action="autofitNode"><span>📐</span><span data-i18n="context.autofit">Auto-Fit Kích Thước Node</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
@@ -530,6 +548,30 @@
   </div>
 
   <!-- ==================== RIGHT-SIDE NODE EDITOR PANEL ==================== -->
+  <div id="map-find" role="search" class="map-tool-popover" hidden>
+    <input type="search" id="find-query" autocomplete="off" data-i18n-placeholder="find.query" data-i18n-aria-label="find.query">
+    <output id="find-count" aria-live="polite">0 / 0</output>
+    <button type="button" id="find-prev" data-i18n-aria-label="find.prev" data-i18n-title="find.prev">↑</button>
+    <button type="button" id="find-next" data-i18n-aria-label="find.next" data-i18n-title="find.next">↓</button>
+    <button type="button" id="find-close" data-i18n-aria-label="find.close" data-i18n-title="find.close">×</button>
+  </div>
+  <div id="cite-picker" class="map-tool-popover" hidden>
+    <strong data-i18n="cite.pick">Select a source node</strong>
+    <button type="button" id="cite-cancel" data-i18n="cite.cancel">Cancel</button>
+  </div>
+  <div id="cite-tools" class="map-tool-popover" hidden>
+    <div class="cite-colors"><strong data-i18n="cite.tint">Highlight</strong>
+      <button type="button" id="cite-close" data-i18n-aria-label="find.close">×</button>
+    </div>
+    <div id="cite-colors" class="cite-colors"></div>
+    <button id="cite-none" type="button" aria-pressed="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 18.4 12.8-12.8"/></svg>
+      <span data-i18n="cite.none">No highlight</span>
+    </button>
+    <label><input type="checkbox" id="cite-line"><span data-i18n="cite.line">Show linking line</span></label>
+    <button id="cite-move" type="button" data-i18n="editor.moveImage" hidden>Move</button>
+    <button id="cite-copy" type="button" data-i18n="cite.copy">Copy content</button>
+  </div>
   <div id="right-editor-panel" class="right-editor-drawer">
     <!-- Horizontal Drag Resize Handle on left border -->
     <div id="right-editor-resize-handle" class="right-editor-resize-handle" title="Kéo sang trái để mở rộng chiều ngang"></div>
@@ -539,7 +581,8 @@
         <span style="font-weight: 700; font-size: 15px; color: #F8FAFC;">Chỉnh Sửa Node</span>
       </div>
       <div class="right-editor-header-actions" style="display: flex; align-items: center; gap: 6px;">
-        <button id="btn-toggle-width-right-editor" class="toolbar-btn" title="Mở rộng / Thu gọn chiều ngang">
+        <button id="right-typing-tools" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="right-formatting-toolbar">Định dạng</button>
+        <button id="btn-toggle-width-right-editor" class="toolbar-btn" title="Mở rộng / thu gọn bảng">
           <svg viewBox="0 0 24 24" style="width: 18px; height: 18px;"><polyline points="7 8 3 12 7 16"></polyline><polyline points="17 8 21 12 17 16"></polyline><line x1="3" y1="12" x2="21" y2="12"></line></svg>
         </button>
         <button id="btn-close-right-editor" class="toolbar-btn modal-close-btn" title="Đóng">
@@ -550,7 +593,8 @@
 
     <div class="right-editor-body">
       <!-- Full MS Word Style Formatting Toolbar -->
-      <div class="right-formatting-toolbar">
+      <div id="right-formatting-toolbar" class="right-formatting-toolbar">
+        <div class="format-scroll">
         <div class="fmt-row">
           <select id="right-fmt-font-family" class="fmt-select" title="Font Family">
             <option value="Inter">Inter</option>
@@ -580,7 +624,7 @@
         </div>
 
         <div class="fmt-row">
-          <button id="right-fmt-bold" class="fmt-btn" title="In đậm (Bold)"><b>B</b></button>
+          <button id="right-fmt-bold" class="fmt-btn" title="In đậm (Bold)" aria-pressed="false"><b>B</b></button>
           <button id="right-fmt-italic" class="fmt-btn" title="In nghiêng (Italic)"><i>I</i></button>
           <button id="right-fmt-underline" class="fmt-btn" title="Gạch chân (Underline)"><u>U</u></button>
           <button id="right-fmt-strike" class="fmt-btn" title="Gạch ngang (Strikethrough)"><s>S</s></button>
@@ -604,44 +648,91 @@
           <button id="right-fmt-align-right" class="fmt-btn" title="Căn phải">➡️</button>
         </div>
 
-        <div class="fmt-row" style="margin-top: 4px;">
-          <button id="right-fmt-math-btn" class="fmt-btn fmt-btn-action" title="Chèn công thức toán LaTeX (Math Equation)">
-            <span style="color: #EC4899; font-weight: 700;">∑</span>
-            <span>Chèn Công Thức Math</span>
+        </div>
+        <div class="fmt-row rich-insert insert-main">
+          <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-math-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6V4H5l8 8-8 8h14v-2"/></svg><span data-i18n="insert.math-btn">Formula</span>
           </button>
-          <button id="right-fmt-image-btn" class="fmt-btn fmt-btn-action" title="Chèn / Dán hình ảnh (Upload or Paste Image)">
-            <span style="color: #3B82F6;">📷</span>
-            <span>Chèn / Dán Ảnh</span>
+          <button id="right-fmt-drawing-btn" type="button" class="fmt-btn fmt-btn-action" data-i18n-title="drawing.inNode" title="Draw in node">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 11-11 3 3L7 20l-4 1 1-4zm11-11 2-2a2.1 2.1 0 0 1 3 3l-2 2"/></svg>
+            <span data-i18n="insert.draw">Draw in node</span>
           </button>
-          <input type="file" id="right-image-input" accept="image/*" style="display: none;" multiple>
+          <button id="right-fmt-note" type="button" class="fmt-btn fmt-btn-action">
+            <svg viewBox="0 0 24 24"><path d="M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h4"/></svg>
+            <span data-i18n="node.notes">Notes</span></button>
+          <button id="right-fmt-more" type="button" class="fmt-btn" data-i18n-aria-label="insert.more" data-i18n-title="insert.more" aria-expanded="false" aria-controls="right-more-tools">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" style="stroke-width:4"/></svg>
+          </button>
+        </div>
+        <div class="rich-insert" id="right-more-tools" hidden>
+          <button id="right-fmt-table" type="button" class="fmt-btn fmt-btn-action">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>
+            <span data-i18n="rich.table">Table</span></button>
+          <button id="right-fmt-link" type="button" class="fmt-btn fmt-btn-action" title="Ctrl+K">
+            <svg viewBox="0 0 24 24"><path d="M9 15l6-6m-5 0 4-4a4 4 0 0 1 6 6l-4 4M14 15l-4 4a4 4 0 0 1-6-6l4-4"/></svg>
+            <span data-i18n="rich.link">Link</span></button>
+          <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-image-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg><span data-i18n="insert.image-btn">Image</span>
+          </button>
+          <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-cite">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6H4v7h4q0 4-4 5M20 6h-6v7h4q0 4-4 5"/></svg><span data-i18n="insert.cite">Cite</span>
+          </button>
+          <input type="file" id="right-image-input" accept="image/*" hidden multiple>
         </div>
 
         <!-- Color Swatch Palettes -->
         <div id="right-color-palette" class="color-palette-dropdown hidden">
-          <div class="palette-swatch" data-color="inherit" style="background: #F8FAFC;" title="Default"></div>
-          <div class="palette-swatch" data-color="#EF4444" style="background: #EF4444;" title="Red"></div>
-          <div class="palette-swatch" data-color="#F97316" style="background: #F97316;" title="Orange"></div>
-          <div class="palette-swatch" data-color="#EAB308" style="background: #EAB308;" title="Yellow"></div>
-          <div class="palette-swatch" data-color="#10B981" style="background: #10B981;" title="Green"></div>
-          <div class="palette-swatch" data-color="#3B82F6" style="background: #3B82F6;" title="Blue"></div>
-          <div class="palette-swatch" data-color="#8B5CF6" style="background: #8B5CF6;" title="Purple"></div>
-          <div class="palette-swatch" data-color="#EC4899" style="background: #EC4899;" title="Pink"></div>
+          <button type="button" class="palette-swatch" data-color="inherit" style="background: #F8FAFC;" title="Default"></button>
+          <button type="button" class="palette-swatch" data-color="#EF4444" style="background: #EF4444;" title="Red"></button>
+          <button type="button" class="palette-swatch" data-color="#F97316" style="background: #F97316;" title="Orange"></button>
+          <button type="button" class="palette-swatch" data-color="#EAB308" style="background: #EAB308;" title="Yellow"></button>
+          <button type="button" class="palette-swatch" data-color="#10B981" style="background: #10B981;" title="Green"></button>
+          <button type="button" class="palette-swatch" data-color="#3B82F6" style="background: #3B82F6;" title="Blue"></button>
+          <button type="button" class="palette-swatch" data-color="#8B5CF6" style="background: #8B5CF6;" title="Purple"></button>
+          <button type="button" class="palette-swatch" data-color="#EC4899" style="background: #EC4899;" title="Pink"></button>
         </div>
 
         <div id="right-highlight-palette" class="color-palette-dropdown hidden">
-          <div class="palette-swatch" data-highlight="none" style="background: transparent; border: 1px dashed #94A3B8;" title="None"></div>
-          <div class="palette-swatch" data-highlight="#FEF08A" style="background: #FEF08A;" title="Yellow"></div>
-          <div class="palette-swatch" data-highlight="#BBF7D0" style="background: #BBF7D0;" title="Green"></div>
-          <div class="palette-swatch" data-highlight="#FBCFE8" style="background: #FBCFE8;" title="Pink"></div>
-          <div class="palette-swatch" data-highlight="#BAE6FD" style="background: #BAE6FD;" title="Blue"></div>
-          <div class="palette-swatch" data-highlight="#FED7AA" style="background: #FED7AA;" title="Orange"></div>
+          <button type="button" class="palette-swatch" data-highlight="none" style="background: transparent; border: 1px dashed #94A3B8; color: var(--color-text);" data-i18n-title="editor.noHighlight" title="None"><span aria-hidden="true">∅</span></button>
+          <button type="button" class="palette-swatch" data-highlight="#FEF08A" style="background: #FEF08A;" title="Yellow"></button>
+          <button type="button" class="palette-swatch" data-highlight="#BBF7D0" style="background: #BBF7D0;" title="Green"></button>
+          <button type="button" class="palette-swatch" data-highlight="#FBCFE8" style="background: #FBCFE8;" title="Pink"></button>
+          <button type="button" class="palette-swatch" data-highlight="#BAE6FD" style="background: #BAE6FD;" title="Blue"></button>
+          <button type="button" class="palette-swatch" data-highlight="#FED7AA" style="background: #FED7AA;" title="Orange"></button>
         </div>
       </div>
 
       <!-- Rich Editor Content Editable Area -->
       <div id="right-editor-area-wrapper" class="right-editor-area-wrapper">
-        <label class="editor-label">Văn bản & Nội dung Node (Hỗ trợ Paste ảnh Ctrl+V):</label>
-        <div id="right-editor-content" class="right-editor-content" contenteditable="true" placeholder="Nhập chữ, dán ảnh (Ctrl+V) hoặc chèn công thức toán..."></div>
+        <label class="editor-label" id="node-content-label" data-i18n="table.content">Nội dung node · Dán ảnh hoặc bảng Excel bằng Ctrl+V</label>
+        <div id="right-attachment-preview" class="node-images-container" hidden></div>
+        <div id="image-controls" hidden>
+          <label for="image-width" data-i18n="editor.imageWidth">Rộng (px)</label>
+          <div class="image-width-stepper">
+            <button id="image-width-smaller" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthSmaller" data-i18n-aria-label="editor.imageWidthSmaller" title="Decrease image width by 10 px" aria-label="Decrease image width by 10 px">−10</button>
+            <input id="image-width" type="number" min="24" max="1600" step="any">
+            <button id="image-width-larger" type="button" class="btn btn-secondary" data-i18n-title="editor.imageWidthLarger" data-i18n-aria-label="editor.imageWidthLarger" title="Increase image width by 10 px" aria-label="Increase image width by 10 px">+10</button>
+          </div>
+          <div id="table-tools" hidden>
+            <button id="copy-table" type="button" class="btn btn-secondary" data-i18n-title="table.copy">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2M8 13h13M14 13v8"/></svg>
+              <span data-i18n="table.copy">Copy table</span>
+            </button>
+            <button id="table-add-row" class="btn btn-secondary" type="button" data-i18n="table.addRow">+ Row</button>
+            <button id="table-add-column" class="btn btn-secondary" type="button" data-i18n="table.addCol">+ Column</button>
+            <select id="table-actions" class="input" data-i18n-aria-label="table.options">
+              <option value="" data-i18n="table.options">Options</option>
+              <option value="header" data-i18n="table.header">Toggle header row</option>
+              <option value="deleteRow" data-i18n="table.deleteRow">Delete row</option>
+              <option value="deleteCol" data-i18n="table.deleteCol">Delete column</option>
+              <option value="delete" data-i18n="table.delete">Delete table</option>
+            </select>
+          </div>
+          <button id="edit-inline-drawing" type="button" class="btn btn-secondary" data-i18n="drawing.editNode" hidden>Edit drawing</button>
+          <button id="move-editor-image" type="button" class="btn btn-secondary" aria-pressed="false" data-i18n="editor.moveImage">Move</button>
+          <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
+        </div>
+        <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" data-i18n-placeholder="table.placeholder" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh hoặc bảng từ Excel…"></div>
       </div>
 
       <!-- Attached Images Gallery (Legacy / Hidden for Inline Editing) -->
@@ -655,15 +746,111 @@
     </div>
 
     <div class="right-editor-footer">
-      <button id="btn-apply-right-editor" class="btn btn-primary btn-lg" style="flex: 1; background: linear-gradient(135deg, #8B5CF6, #EC4899); font-weight: 700;" title="Lưu nội dung vào node (giữ nguyên kích thước đã chỉnh nếu có)">
+      <button id="btn-apply-right-editor" class="btn btn-primary" style="flex: 1; background: linear-gradient(135deg, #8B5CF6, #EC4899); font-weight: 700;" title="Lưu nội dung vào node (giữ nguyên kích thước đã chỉnh nếu có)">
         💾 <span data-i18n="editor.saveNode">Lưu vào Node</span>
       </button>
-      <button id="btn-autofit-right-editor" class="btn btn-secondary btn-lg" style="padding: 10px 14px; background: rgba(139, 92, 246, 0.18); border: 1px solid #8B5CF6; color: #C4B5FD; font-weight: 600;" title="Tự động căn chỉnh kích thước node vừa khít với nội dung">
+      <button id="btn-autofit-right-editor" class="btn btn-secondary" style="background: rgba(139, 92, 246, 0.18); border: 1px solid #8B5CF6; color: #C4B5FD; font-weight: 600;" title="Tự động căn chỉnh kích thước node vừa khít với nội dung">
         📐 <span data-i18n="editor.autofit">Auto-Fit</span>
       </button>
-      <button id="btn-cancel-right-editor" class="btn btn-secondary" style="padding: 10px 16px;">
+      <button id="btn-cancel-right-editor" class="btn btn-secondary">
         Hủy
       </button>
+    </div>
+  </div>
+
+  <dialog id="note-dialog" class="mf-dialog" aria-labelledby="note-heading">
+    <h2 id="note-heading" data-i18n="node.notes"></h2>
+    <textarea id="note-text" class="input" rows="6" data-i18n-placeholder="props.notesPlaceholder" data-i18n-aria-label="node.notes"></textarea>
+    <footer><button class="btn btn-secondary" data-cancel data-i18n="general.cancel"></button><button class="btn btn-primary" data-apply data-i18n="general.save"></button></footer>
+  </dialog>
+  <dialog id="link-dialog" class="mf-dialog" aria-labelledby="link-heading">
+    <h2 id="link-heading" data-i18n="rich.link"></h2>
+    <label><span data-i18n="rich.label"></span><input id="link-label" class="input"></label>
+    <label>URL<input id="link-url" class="input" type="url" required placeholder="https://" autocomplete="off"></label>
+    <footer><button class="btn btn-ghost" id="unlink" data-i18n="rich.unlink"></button><button class="btn btn-secondary" data-cancel data-i18n="general.cancel"></button><button class="btn btn-primary" data-apply data-i18n="general.save"></button></footer>
+  </dialog>
+  <div id="node-drawing-modal" class="modal-overlay">
+    <div class="modal-content node-drawing-modal-content" role="dialog" aria-modal="true" aria-labelledby="node-drawing-title" tabindex="-1">
+      <div class="modal-header">
+        <h2 id="node-drawing-title" data-i18n="drawing.inNode">Draw in node</h2>
+        <button id="btn-close-node-drawing" type="button" class="toolbar-btn" data-i18n-aria-label="general.close" data-i18n-title="general.close" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="node-drawing-tools" role="group" aria-label="Drawing tools" data-i18n-aria-label="drawing.tools" hidden>
+        <div class="node-drawing-navigation">
+          <button type="button" class="toolbar-btn" data-drawing-action="zoom-out" data-i18n-aria-label="drawing.zoomOut" data-i18n-title="drawing.zoomOut">−</button>
+          <button type="button" class="toolbar-btn" data-drawing-action="zoom-in" data-i18n-aria-label="drawing.zoomIn" data-i18n-title="drawing.zoomIn">+</button>
+          <button type="button" class="toolbar-btn" data-drawing-action="fit" data-i18n-aria-label="drawing.fit" data-i18n-title="drawing.fit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
+          </button>
+        </div>
+        <div class="node-drawing-history">
+          <button type="button" class="toolbar-btn" data-drawing-action="undo" data-i18n-aria-label="toolbar.undo" data-i18n-title="toolbar.undo" aria-label="Undo" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          </button>
+          <button type="button" class="toolbar-btn" data-drawing-action="redo" data-i18n-aria-label="toolbar.redo" data-i18n-title="toolbar.redo" aria-label="Redo" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.13-9.36L23 10"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="node-drawing-board">
+        <svg id="svg-node-drawing" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+        <div id="node-drawing-surface" aria-hidden="true" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-node-drawing" type="button" class="btn btn-secondary" data-i18n="general.cancel">Cancel</button>
+        <button id="btn-apply-node-drawing" type="button" class="btn btn-primary" data-i18n="drawing.applyNode">Use drawing</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor-text-menu" role="menu" aria-label="Định dạng văn bản" hidden>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="note" data-i18n="rich.notes">Add or edit note</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="link" data-i18n="rich.link">Link</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="copy" data-i18n="editor.copyText">Sao chép</button>
+    <div class="editor-menu-divider" role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="bold" data-i18n="editor.bold">In đậm</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="italic" data-i18n="editor.italic">In nghiêng</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="underline" data-i18n="editor.underline">Gạch chân</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="noHighlight" data-i18n="editor.noHighlight">Bỏ tô sáng</button>
+    <div class="editor-menu-divider" role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="left" data-i18n="editor.alignLeft">Căn trái</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="center" data-i18n="editor.alignCenter">Căn giữa</button>
+    <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="right" data-i18n="editor.alignRight">Căn phải</button>
+  </div>
+
+  <div id="canvas-background-modal" class="modal-overlay">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="canvas-background-title">
+      <div class="modal-header">
+        <h2 id="canvas-background-title" data-i18n="background.title">Ảnh nền sơ đồ</h2>
+      </div>
+      <div class="background-preview">
+        <img id="background-preview-image" class="canvas-background-image" alt="" draggable="false" hidden>
+        <span class="background-preview-node" data-i18n="node.defaultText">Chủ đề mới</span>
+      </div>
+      <div class="background-actions">
+        <input type="file" id="background-image-input" accept="image/*" hidden>
+        <button type="button" id="background-choose" class="btn btn-secondary" data-i18n="background.choose">Chọn ảnh…</button>
+        <button type="button" id="background-remove" class="btn btn-ghost" data-i18n="background.remove" hidden>Xóa ảnh nền</button>
+      </div>
+      <div id="background-status" role="status"></div>
+      <div class="background-settings">
+        <label class="background-setting" for="background-blur">
+          <span data-i18n="background.blur">Làm mờ</span>
+          <output id="background-blur-value" for="background-blur">8 px</output>
+          <input id="background-blur" type="range" min="0" max="24" value="8" disabled>
+        </label>
+        <label class="background-setting" for="background-opacity">
+          <span data-i18n="background.opacity">Độ đậm của ảnh</span>
+          <output id="background-opacity-value" for="background-opacity">35%</output>
+          <input id="background-opacity" type="range" min="0" max="100" value="35" disabled>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close-btn" data-i18n="export.cancel">Hủy</button>
+        <button type="button" id="background-apply" class="btn btn-primary" data-i18n="background.apply" disabled>Áp dụng</button>
+      </div>
     </div>
   </div>
 
@@ -677,31 +864,36 @@
         </button>
       </div>
       <div class="export-options">
-        <div class="export-option" data-format="mindflow" style="background: rgba(108, 92, 231, 0.15); border: 1px solid #6C5CE7;">
-          <div class="export-option-icon">⚡</div>
-          <div class="export-option-name">MINDFLOW</div>
-          <div class="export-option-desc">File Nén Gzip Siêu Nhẹ (.mindflow)</div>
-        </div>
-        <div class="export-option" data-format="png">
-          <div class="export-option-icon">🖼️</div>
-          <div class="export-option-name">PNG</div>
-          <div class="export-option-desc" data-i18n="export.png">PNG Image</div>
-        </div>
-        <div class="export-option" data-format="svg">
-          <div class="export-option-icon">📐</div>
-          <div class="export-option-name">SVG</div>
-          <div class="export-option-desc" data-i18n="export.svg">SVG Vector</div>
-        </div>
-        <div class="export-option" data-format="json">
-          <div class="export-option-icon">📦</div>
-          <div class="export-option-name">JSON</div>
-          <div class="export-option-desc" data-i18n="export.json">JSON Data</div>
-        </div>
-        <div class="export-option" data-format="markdown">
-          <div class="export-option-icon">📝</div>
-          <div class="export-option-name">Markdown</div>
-          <div class="export-option-desc" data-i18n="export.markdown">Markdown</div>
-        </div>
+        <button type="button" class="export-option" data-format="mindflow">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4z M8 5v5h8V5 M8 19v-5h8v5"/></svg>
+          <span class="export-option-name">MindFlow</span>
+          <span class="export-option-desc" data-i18n="export.compressed">Editable, compressed map</span>
+        </button>
+        <button type="button" class="export-option" data-format="pdf">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7z M14 2v5h5 M8 12h8 M8 16h6"/></svg>
+          <span class="export-option-name">PDF</span>
+          <span class="export-option-desc" data-i18n="export.pdf">Full map on one page</span>
+        </button>
+        <button type="button" class="export-option" data-format="png">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M3 17l5-5 4 4 4-6 5 6 M9 8h.01"/></svg>
+          <span class="export-option-name">PNG</span>
+          <span class="export-option-desc" data-i18n="export.png">High-resolution image</span>
+        </button>
+        <button type="button" class="export-option" data-format="svg">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8-5 9H8z M12 3v10 M10 13h4v3h-4z"/></svg>
+          <span class="export-option-name">SVG</span>
+          <span class="export-option-desc" data-i18n="export.svg">SVG vector</span>
+        </button>
+        <button type="button" class="export-option" data-format="json">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3C3 3 9 12 3 12c6 0 0 9 6 9 M15 3c6 0 0 9 6 9-6 0 0 9-6 9"/></svg>
+          <span class="export-option-name">JSON</span>
+          <span class="export-option-desc" data-i18n="export.json">JSON Data</span>
+        </button>
+        <button type="button" class="export-option" data-format="markdown">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18V6l5 6 5-6v12 M19 7v10 M16 14l3 3 3-3"/></svg>
+          <span class="export-option-name">Markdown</span>
+          <span class="export-option-desc" data-i18n="export.markdown">Markdown</span>
+        </button>
       </div>
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;">
         <button class="btn btn-secondary modal-close-btn" data-i18n="export.cancel">Cancel</button>
@@ -751,75 +943,120 @@
 
   <!-- ==================== GOOGLE DRIVE MODAL ==================== -->
   <div id="gdrive-modal" class="modal-overlay">
-    <div class="modal-content">
+    <div class="modal-content gdrive-dialog" role="dialog" aria-modal="true" aria-labelledby="gdrive-title">
       <div class="modal-header">
-        <h2 data-i18n="gdrive.title">Google Drive Integration</h2>
-        <button class="toolbar-btn modal-close-btn">
+        <h2 id="gdrive-title" data-i18n="gdrive.title">Google Drive Integration</h2>
+        <button type="button" class="toolbar-btn modal-close-btn" data-i18n-title="general.close" title="Close">
           <svg viewBox="0 0 24 24" style="width: 18px; height: 18px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
 
       <!-- Account Status Badge -->
-      <div id="gdrive-account-status" style="margin-bottom: 16px; padding: 12px; border-radius: var(--radius-md); background: var(--color-bg); display: flex; align-items: center; justify-content: space-between;">
+      <div id="gdrive-account-status" aria-live="polite" style="gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; margin-bottom: 16px; padding: 12px; border-radius: var(--radius-md); background: var(--color-bg); display: flex; align-items: center; justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 24px;">📁</span>
           <div>
-            <div id="gdrive-user-name" style="font-weight: 600; font-size: var(--text-sm);" data-i18n="gdrive.notConnected">Not connected to Google Drive</div>
+            <div id="gdrive-user-name" style="font-weight: 600; font-size: var(--text-sm);">Not connected to Google Drive</div>
             <div id="gdrive-user-email" style="font-size: var(--text-xs); color: var(--color-text-muted);">Configure Client ID or Access Token</div>
           </div>
         </div>
-        <button id="btn-gdrive-auth" class="btn btn-primary" data-i18n="gdrive.connect">Connect</button>
+        <button id="btn-gdrive-auth" class="btn btn-primary">Connect</button>
       </div>
 
+      <p id="gdrive-error" role="alert" hidden style="margin: 0 0 12px; font-size: var(--text-sm); overflow-wrap: anywhere;"></p>
       <!-- User Guide Collapsible -->
-      <details style="margin-bottom: 16px; padding: 10px 12px; background: rgba(108, 92, 231, 0.08); border: 1px solid rgba(108, 92, 231, 0.2); border-radius: var(--radius-md); font-size: var(--text-xs); color: var(--color-text-secondary);">
-        <summary style="font-weight: 600; cursor: pointer; color: var(--color-primary);">📖 Hướng dẫn lấy Client ID hoặc Access Token (Bấm để xem)</summary>
-        <div style="margin-top: 10px; line-height: 1.6;">
-          <strong style="color: var(--color-text);">Cách 1: Lấy OAuth Client ID (Khuyên dùng - Đăng nhập 1-click):</strong>
-          <ol style="margin-left: 18px; margin-top: 4px; margin-bottom: 8px;">
-            <li>Truy cập <a href="https://console.cloud.google.com/" target="_blank" style="color: var(--color-primary); text-decoration: underline;">Google Cloud Console</a>.</li>
-            <li>Tạo một <strong>Project mới</strong> $\rightarrow$ Vào <strong>APIs & Services</strong> $\rightarrow$ <strong>Library</strong> $\rightarrow$ Bật <code>Google Drive API</code>.</li>
-            <li>Vào <strong>Credentials</strong> $\rightarrow$ Bấm <strong>Create Credentials</strong> $\rightarrow$ Chọn <strong>OAuth client ID</strong>.</li>
-            <li>Chọn Application type: <strong>Web application</strong>.</li>
-            <li>Tại <strong>Authorized JavaScript origins</strong>, thêm: <code>http://localhost:3000</code>.</li>
-            <li>Sao chép mã <strong>Client ID</strong> thu được dán vào ô "OAuth Client ID" bên dưới và bấm <strong>Save</strong>.</li>
-          </ol>
-          <strong style="color: var(--color-text);">Cách 2: Lấy Access Token Nhanh (Dùng ngay trong 1 phút):</strong>
-          <ol style="margin-left: 18px; margin-top: 4px;">
-            <li>Truy cập <a href="https://developers.google.com/oauthplayground/" target="_blank" style="color: var(--color-primary); text-decoration: underline;">Google OAuth 2.0 Playground</a>.</li>
-            <li>Ở danh sách bên trái, chọn <strong>Drive API v3</strong> $\rightarrow$ Đánh dấu chọn <code>https://www.googleapis.com/auth/drive.file</code>.</li>
-            <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
-            <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
-            <li>Sao chép mã <strong>Access Token</strong> dán vào ô "Access Token (Direct)" bên dưới và bấm <strong>Use</strong>.</li>
-          </ol>
+      <details class="gdrive-guide" lang="vi">
+        <summary>Hướng dẫn kết nối Google Drive</summary>
+        <div class="gdrive-guide-body">
+          <section aria-labelledby="gdrive-client-guide-title">
+            <h3 id="gdrive-client-guide-title">Cách 1 · OAuth Client ID <span>(khuyên dùng)</span></h3>
+            <ol>
+              <li>Mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> và chọn hoặc tạo một dự án.</li>
+              <li>Trong <strong>APIs &amp; Services → Library</strong>, tìm và bật <strong>Google Drive API</strong>.</li>
+              <li>Trong Google Auth Platform, cấu hình <strong>Branding</strong> và <strong>Audience</strong>. Nếu ứng dụng External đang ở chế độ Testing, thêm tài khoản sẽ dùng Drive vào <strong>Test users</strong>.</li>
+              <li>Mở trang <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients</a> trong Google Auth Platform. Chọn <strong>Create client</strong> rồi chọn loại <strong>Web application</strong>.</li>
+              <li>Thêm địa chỉ Mindflow đang mở vào <strong>Authorized JavaScript origins</strong>.
+                Dùng đúng địa chỉ hiển thị dưới ô Client ID, bao gồm cả cổng khi chạy local.
+                Khi dùng localhost, thêm cả http://localhost và địa chỉ có cổng.
+              </li>
+              <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong>.</li>
+              <li>Bấm <strong data-i18n="gdrive.connect">Kết nối</strong>, chọn đúng tài khoản Google và cho phép Mindflow tạo, mở và lưu tệp trên Drive. Cho phép trình duyệt mở cửa sổ đăng nhập.</li>
+              <li>Bấm <strong data-i18n="gdrive.save">Lưu lên Drive</strong>. Các lần lưu sau cập nhật cùng tệp. Khi phiên hết hạn, chọn <strong data-i18n="gdrive.reconnect">Kết nối lại</strong> và xác nhận đúng tài khoản.</li>
+            </ol>
+          </section>
+          <section aria-labelledby="gdrive-token-guide-title">
+            <h3 id="gdrive-token-guide-title">Cách 2 · Access Token</h3>
+            <ol>
+              <li>Mở <a href="https://developers.google.com/oauthplayground/#:~:text=Manager%20API%20v2-,Drive%20API%20v3,-Drive%20Activity%20API" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
+              <li>Trong <strong>Drive API v3</strong>, chọn hoặc nhập phạm vi quyền sau.
+                <code class="gdrive-code-block">https://www.googleapis.com/auth/drive.file</code>
+              </li>
+              <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
+              <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
+              <li>Dán <strong>Access Token</strong> vào ô tương ứng bên dưới rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
+            </ol>
+          </section>
+          <section aria-labelledby="gdrive-verify-guide-title">
+            <h3 id="gdrive-verify-guide-title">Kiểm tra lần lưu sau có cập nhật đúng tệp</h3>
+            <ol>
+              <li>Đặt tên riêng cho sơ đồ thử, thêm một node ghi <strong>Lần 1</strong>, lưu node rồi bấm <strong data-i18n="gdrive.save">Lưu lên Google Drive</strong>.</li>
+              <li>Trong Drive, tìm tệp <code>.mindflow</code> vừa tạo và sao chép đường liên kết của tệp.</li>
+              <li>Quay lại cùng sơ đồ trong Mindflow. Đổi chữ thành <strong>Lần 2</strong>, lưu node rồi lưu lên Drive lần nữa.</li>
+              <li>Mở lại liên kết đã sao chép và kiểm tra thời gian sửa đổi. Trong Mindflow, làm mới danh sách tệp Drive và mở lại tệp. Bạn sẽ thấy <strong>Lần 2</strong> trong node.</li>
+            </ol>
+          </section>
         </div>
       </details>
 
       <!-- Settings / Tokens -->
-      <div class="prop-group">
-        <label data-i18n="gdrive.clientId">OAuth Client ID</label>
-        <div style="display: flex; gap: 8px;">
-          <input type="text" id="gdrive-client-id" class="input" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
+      <div class="gdrive-field">
+        <label for="gdrive-client-id" data-i18n="gdrive.clientId">OAuth Client ID</label>
+        <div class="gdrive-field-row">
+          <input type="text" id="gdrive-client-id" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-client-help gdrive-setup-origin" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
           <button id="btn-save-gdrive-client-id" class="btn btn-secondary" data-i18n="gdrive.saveClientId">Save</button>
         </div>
+        <p id="gdrive-client-help" data-i18n="gdrive.clientHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
+        <div data-i18n="gdrive.origin" style="font-size: var(--text-xs);"></div>
+        <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
       </div>
 
-      <div class="prop-group">
-        <label>Access Token (Direct)</label>
-        <div style="display: flex; gap: 8px;">
-          <input type="password" id="gdrive-access-token" class="input" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Or paste Access Token directly...">
+      <div class="gdrive-field">
+        <label for="gdrive-access-token">Access Token</label>
+        <div class="gdrive-field-row">
+          <input type="password" id="gdrive-access-token" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-token-help" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Or paste Access Token directly...">
           <button id="btn-save-gdrive-token" class="btn btn-secondary" data-i18n="gdrive.saveToken">Use</button>
         </div>
+        <p id="gdrive-token-help" data-i18n="gdrive.tokenHint" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
       </div>
 
       <!-- Actions -->
       <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 16px; border-top: 1px solid var(--color-border); padding-top: 16px;">
         <button id="btn-gdrive-save-current" class="btn btn-primary" style="justify-content: center;" data-i18n="gdrive.save">☁️ Save Current Map to Drive (.mindflow)</button>
-        <button id="btn-gdrive-open-file" class="btn btn-secondary" style="justify-content: center;" data-i18n="gdrive.open">Open File from Drive</button>
+        <div class="gdrive-open-row">
+          <button id="btn-gdrive-open-file" class="btn btn-secondary" data-i18n="gdrive.open">Open from Drive</button>
+          <button id="btn-gdrive-reload-files" type="button" class="btn btn-secondary gdrive-reload" data-i18n-title="gdrive.reload" title="Refresh Drive files">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 11a8 8 0 1 0-2 6.5M20 5v6h-6"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- File list container -->
-      <div id="gdrive-file-list" class="map-list" style="margin-top: 12px; display: none;"></div>
+      <div id="gdrive-file-list" class="map-list" style="margin-top: 12px; display: none;" aria-live="polite"></div>
+
+      <div class="gdrive-field gdrive-auto-save">
+        <label for="gdrive-auto-save-interval" data-i18n="gdrive.autoSave">Drive auto-save</label>
+        <select id="gdrive-auto-save-interval" class="input" aria-describedby="gdrive-auto-save-hint">
+          <option value="0" data-i18n="gdrive.autoSaveOff">Off</option>
+          <option value="1" data-i18n="gdrive.autoSave1">1 minute</option>
+          <option value="5" data-i18n="gdrive.autoSave5">5 minutes</option>
+          <option value="10" data-i18n="gdrive.autoSave10">10 minutes</option>
+          <option value="15" data-i18n="gdrive.autoSave15">15 minutes</option>
+          <option value="30" data-i18n="gdrive.autoSave30">30 minutes</option>
+        </select>
+        <p id="gdrive-auto-save-hint" data-i18n="gdrive.autoSaveHint">Applies to maps already saved to or opened from Drive.</p>
+      </div>
 
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
         <button class="btn btn-secondary modal-close-btn" data-i18n="general.close">Close</button>
@@ -838,6 +1075,7 @@
       </div>
       <table class="shortcuts-table">
         <tr><td class="section-header" colspan="2" data-i18n="shortcuts.editing">Editing</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td data-i18n="toolbar.addSibling">Add sibling node</td></tr>
         <tr><td><kbd>Tab</kbd></td><td>Add child node</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Insert newline in text</td></tr>
         <tr><td><kbd>Space</kbd> / <kbd>F2</kbd></td><td>Edit node text</td></tr>
@@ -845,6 +1083,7 @@
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Redo</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / Paste branch & Images</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>X</kbd></td><td data-i18n="context.cut">Cut Branch</td></tr>
         <tr><td class="section-header" colspan="2" data-i18n="shortcuts.navigation">Navigation & Touch</td></tr>
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Navigate nodes</td></tr>
         <tr><td><kbd>Pinch</kbd> (2-Finger)</td><td>Pinch to Zoom (Touch)</td></tr>
@@ -866,15 +1105,62 @@
     </div>
   </div>
 
-  <!-- ==================== STATUS BAR ==================== -->
-  <div id="status-bar">
-    <div class="status-group">
-      <div class="status-item">
-        <span class="save-indicator" id="save-indicator"></span>
-        <span id="save-status" data-i18n="status.autoSaved">Auto-saved</span>
+  <!-- ==================== QUICK ACTIONS ==================== -->
+  <dialog class="mf-dialog" id="bubble-dialog" aria-labelledby="bubble-heading">
+    <h2 id="bubble-heading" data-i18n="quick.customize">Customize bubble</h2>
+    <p data-i18n="quick.help"></p>
+    <div class="quick-add"><select class="input" id="bubble-choices" data-i18n-aria-label="quick.choose"></select>
+      <button type="button" id="bubble-add" class="btn btn-secondary" data-i18n="quick.add"></button></div>
+    <div id="bubble-order"></div>
+    <footer><button class="btn btn-ghost" id="bubble-reset" data-i18n="quick.reset"></button>
+      <button class="btn btn-secondary" data-cancel data-i18n="general.cancel">Cancel</button>
+      <button class="btn btn-primary" data-apply data-i18n="general.save">Save</button></footer>
+  </dialog>
+  <div id="action-bubble">
+    <div class="bubble-area">
+      <button id="btn-action-bubble" type="button" aria-controls="canvas-clipboard" aria-expanded="false"
+        data-i18n-aria-label="bubble.name" data-i18n-title="bubble.hint" aria-label="Quick actions">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <g class="bubble-grid"><rect x="3" y="3" width="7" height="7" rx="2.25"/><rect x="3" y="14" width="7" height="7" rx="2.25"/><rect x="14" y="14" width="7" height="7" rx="2.25"/><path d="M17.5 3v7M14 6.5h7" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></g>
+          <path class="bubble-close" d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div id="canvas-clipboard" role="group" data-i18n-aria-label="bubble.name" hidden>
+        <button id="btn-copy-branch" type="button" class="toolbar-btn" data-i18n-title="context.copy" title="Copy Branch" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+          <span data-i18n="clipboard.copy">Copy</span>
+        </button>
+        <button id="btn-cut-branch" type="button" class="toolbar-btn" data-i18n-title="context.cut" title="Cut Branch" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l12 12M8 16l12-12"/></svg>
+          <span data-i18n="clipboard.cut">Cut</span>
+        </button>
+        <button id="btn-add-child" type="button" class="toolbar-btn" data-i18n-title="toolbar.addChild">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="2"/><path d="M6.5 9v6a2 2 0 0 0 2 2H12m5-4v8m-4-4h8"/></svg>
+          <span data-i18n="bubble.child">Add child</span>
+        </button>
+        <button id="btn-paste-branch" type="button" class="toolbar-btn" data-i18n-title="context.paste" title="Paste Branch" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M8 12h8m-8 4h6"/></svg>
+          <span data-i18n="clipboard.paste">Paste</span>
+        </button>
+        <button id="btn-undo" type="button" class="toolbar-btn" data-i18n-title="toolbar.undo">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span data-i18n="toolbar.undo">Undo</span>
+        </button>
+        <button id="btn-delete-node" type="button" class="toolbar-btn" data-i18n-title="toolbar.deleteNode">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span data-i18n="bubble.delete">Delete</span>
+        </button>
       </div>
     </div>
-    <div class="status-group">
+  </div>
+
+  <!-- ==================== STATUS BAR ==================== -->
+  <div id="status-bar">
+    <div class="status-item status-save">
+      <span class="save-indicator" id="save-indicator"></span>
+      <span id="save-status" data-i18n="status.autoSaved">Auto-saved</span>
+    </div>
+    <div class="status-stats">
       <div class="status-item">
         <span id="node-count">0</span>&nbsp;<span data-i18n="status.nodes">nodes</span>
       </div>
@@ -961,13 +1247,13 @@
   <!-- ==================== FLOATING LINE CONTEXT BOX ==================== -->
   <div id="line-context-box" class="line-context-box hidden">
     <div class="context-box-header">
-      <span>Connector Line Settings</span>
-      <button id="line-box-close" class="line-box-close">&times;</button>
+      <span>Đường nối</span>
+      <button id="line-box-close" class="line-box-close" aria-label="Đóng bảng đường nối">&times;</button>
     </div>
     <div class="context-box-body">
       <!-- Line Width / Thickness -->
       <div class="context-row">
-        <label>Độ to (Thickness):</label>
+        <label>Độ dày</label>
         <div class="btn-group-toggle">
           <button class="line-val-btn" data-width="1">1px</button>
           <button class="line-val-btn active" data-width="2">2px</button>
@@ -978,7 +1264,7 @@
       </div>
       <!-- Line Opacity -->
       <div class="context-row">
-        <label>Độ đậm (Opacity):</label>
+        <label>Độ đậm</label>
         <div class="btn-group-toggle">
           <button class="line-val-btn" data-opacity="0.3">30%</button>
           <button class="line-val-btn" data-opacity="0.6">60%</button>
@@ -987,7 +1273,7 @@
       </div>
       <!-- Line Dash Style -->
       <div class="context-row">
-        <label>Kiểu nét (Style):</label>
+        <label>Kiểu nét</label>
         <div class="btn-group-toggle">
           <button class="line-val-btn active" data-dash="solid">Nét liền</button>
           <button class="line-val-btn" data-dash="dashed">Nét đứt</button>
@@ -996,37 +1282,51 @@
       </div>
       <!-- Line Color -->
       <div class="context-row">
-        <label>Màu sắc (Color):</label>
+        <label>Màu đường nối</label>
         <div class="line-color-swatches">
-          <div class="line-swatch" data-line-color="inherit" style="background:var(--color-primary);" title="Node Color"></div>
-          <div class="line-swatch" data-line-color="#A855F7" style="background:#A855F7;" title="Purple"></div>
-          <div class="line-swatch" data-line-color="#06B6D4" style="background:#06B6D4;" title="Cyan"></div>
-          <div class="line-swatch" data-line-color="#10B981" style="background:#10B981;" title="Green"></div>
-          <div class="line-swatch" data-line-color="#F59E0B" style="background:#F59E0B;" title="Yellow"></div>
-          <div class="line-swatch" data-line-color="#EF4444" style="background:#EF4444;" title="Red"></div>
-          <div class="line-swatch" data-line-color="#94A3B8" style="background:#94A3B8;" title="Slate"></div>
-          <div class="line-swatch" data-line-color="#FFFFFF" style="background:#FFFFFF; border:1px solid #64748B;" title="White"></div>
+          <button type="button" class="line-swatch" data-line-color="inherit" style="background:var(--color-primary);" title="Node Color"></button>
+          <button type="button" class="line-swatch" data-line-color="#A855F7" style="background:#A855F7;" title="Purple"></button>
+          <button type="button" class="line-swatch" data-line-color="#06B6D4" style="background:#06B6D4;" title="Cyan"></button>
+          <button type="button" class="line-swatch" data-line-color="#10B981" style="background:#10B981;" title="Green"></button>
+          <button type="button" class="line-swatch" data-line-color="#F59E0B" style="background:#F59E0B;" title="Yellow"></button>
+          <button type="button" class="line-swatch" data-line-color="#EF4444" style="background:#EF4444;" title="Red"></button>
+          <button type="button" class="line-swatch" data-line-color="#94A3B8" style="background:#94A3B8;" title="Slate"></button>
+          <button type="button" class="line-swatch" data-line-color="#FFFFFF" style="background:#FFFFFF; border:1px solid #64748B;" title="White"></button>
         </div>
       </div>
       <!-- Line Text / Label -->
       <div class="context-row">
-        <label>Nhãn chữ cho Line (Line Text):</label>
-        <input type="text" id="line-text-input" class="input" placeholder="Nhập chữ/nhãn cho đường nối..." spellcheck="false" style="margin-top: 4px;">
+        <label for="line-text-input">Nhãn đường nối</label>
+        <input type="text" id="line-text-input" class="input" placeholder="Nhập nhãn…" spellcheck="false" style="margin-top: 4px;">
       </div>
       <!-- Arrow Direction -->
       <div class="context-row">
-        <label>Mũi tên (Arrow):</label>
+        <label>Hướng mũi tên</label>
         <div class="btn-group-toggle">
           <button class="line-arrow-val-btn active" data-arrow="none">Không</button>
-          <button class="line-arrow-val-btn" data-arrow="end">Xuôi (➔)</button>
-          <button class="line-arrow-val-btn" data-arrow="start">Ngược (⬅)</button>
-          <button class="line-arrow-val-btn" data-arrow="both">2 Đầu (↔)</button>
+          <button class="line-arrow-val-btn" data-arrow="end">Xuôi</button>
+          <button class="line-arrow-val-btn" data-arrow="start">Ngược</button>
+          <button class="line-arrow-val-btn" data-arrow="both">Hai đầu</button>
         </div>
       </div>
+      <fieldset class="context-row arrow-size-controls">
+        <legend>Kích thước mũi tên</legend>
+        <div class="arrow-size-fields">
+          <div>
+            <label for="line-arrow-length">Dài (px)</label>
+            <input id="line-arrow-length" class="input" type="number" data-arrow-dimension="arrowLength" step="1">
+          </div>
+          <div>
+            <label for="line-arrow-width">Rộng (px)</label>
+            <input id="line-arrow-width" class="input" type="number" data-arrow-dimension="arrowWidth" step="1">
+          </div>
+        </div>
+        <button id="btn-apply-arrow-size-all" type="button" class="btn btn-secondary">Áp dụng cho tất cả</button>
+      </fieldset>
       <!-- Actions: Delete / Detach Line -->
       <div class="context-row" style="margin-top: 16px; border-top: 1px solid var(--color-border); padding-top: 12px;">
-        <button id="btn-delete-line" class="btn btn-danger" style="width: 100%; background: #EF4444; color: #fff; border: none; padding: 7px 12px; border-radius: var(--radius-md); font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
-          ✂️ Xóa Line (Tách Node)
+        <button id="btn-delete-line" class="btn btn-danger">
+          Xóa đường nối
         </button>
       </div>
     </div>
@@ -1040,7 +1340,7 @@
           <span style="color: #EC4899; font-weight: 800;">∑</span>
           <span>Đánh & Định dạng Công thức Toán (Math Editor)</span>
         </h2>
-        <button class="toolbar-btn modal-close-btn" id="btn-close-math-modal">
+        <button class="toolbar-btn modal-close-btn" id="btn-close-math-modal" title="Đóng trình soạn công thức">
           <svg viewBox="0 0 24 24" style="width: 18px; height: 18px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -1085,6 +1385,7 @@
             <button class="math-sym-btn" data-latex="\in" title="Thuộc">$\in$</button>
             <button class="math-sym-btn" data-latex="\forall" title="Với mọi">$\forall$</button>
             <button class="math-sym-btn" data-latex="\exists" title="Tồn tại">$\exists$</button>
+            <button class="math-sym-btn" data-latex="\quad" title="Chèn khoảng cách giữa các biểu thức">Khoảng cách</button>
           </div>
 
           <!-- Greek Letters -->
@@ -1120,6 +1421,7 @@
           <div class="math-symbol-grid" id="math-grid-advanced" style="display: none;">
             <button class="math-sym-btn" data-latex="\begin{matrix} a & b \\ c & d \end{matrix}" title="Ma trận 2x2">Ma trận 2x2</button>
             <button class="math-sym-btn" data-latex="\begin{cases} x + y = 1 \\ x - y = 0 \end{cases}" title="Hệ phương trình">Hệ phương trình</button>
+            <button class="math-sym-btn" data-latex="\begin{aligned} x &amp;= 1 \\ y &amp;= 2 \end{aligned}" title="Căn các dấu bằng theo nhiều dòng">Nhiều dòng</button>
             <button class="math-sym-btn" data-latex="\vec{v}" title="Vector">$\vec{v}$</button>
             <button class="math-sym-btn" data-latex="\overline{AB}" title="Đoạn thẳng">$\overline{AB}$</button>
           </div>
@@ -1127,14 +1429,14 @@
 
         <!-- Input Area & Live Preview -->
         <div style="display: flex; flex-direction: column; gap: 8px;">
-          <label style="font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary);">Mã LaTeX Công thức (Nhập hoặc bấm ký hiệu ở trên):</label>
-          <textarea id="math-input-latex" class="ai-prompt-area" rows="3" placeholder="Nhập công thức (VD: \frac{-b \pm \sqrt{b^2-4ac}}{2a})..." style="font-family: monospace; font-size: 14px;"></textarea>
+          <label for="math-input-latex" style="font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary);">Mã LaTeX Công thức (Nhập hoặc bấm ký hiệu ở trên):</label>
+          <textarea id="math-input-latex" class="ai-prompt-area" rows="3" spellcheck="false" placeholder="Nhập công thức (VD: \frac{-b \pm \sqrt{b^2-4ac}}{2a})..." style="font-family: monospace; font-size: 14px;"></textarea>
         </div>
 
         <!-- Live Preview -->
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <label style="font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary);">Xem trước trực tiếp (Live Preview):</label>
-          <div id="math-live-preview" style="min-height: 50px; padding: 12px; background: rgba(30, 41, 59, 0.8); border: 1px dashed var(--color-border); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 18px; color: #F8FAFC;">
+          <div id="math-live-preview" aria-live="polite">
             <span style="color: var(--color-text-muted); font-size: 13px;">(Công thức sẽ hiển thị tại đây)</span>
           </div>
         </div>
@@ -1157,10 +1459,10 @@
   <div id="toast-container"></div>
 
   <!-- KaTeX JavaScript Engine -->
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=85.0"></script>
+  <script type="module" src="js/app.js?v=95.0"></script>
 </body>
 </html>
 

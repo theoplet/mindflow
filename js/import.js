@@ -54,7 +54,7 @@ export class Importer {
       if (!node || typeof node !== 'object') return null;
 
       // Normalize text / title / label
-      let text = node.text || node.title || node.name || node.label || node.topic || 'Topic';
+      let text = node.text === '' ? '' : node.text || node.title || node.name || node.label || node.topic || 'Topic';
       if (typeof text === 'string') {
         text = this._stripKaTeXHTML(text);
       }
@@ -120,22 +120,19 @@ export class Importer {
    * Regenerate unique IDs across all nodes in the map.
    * @param {Object} node 
    */
-  _regenerateIds(node) {
-    if (!node) return;
-
-    if (Array.isArray(node)) {
-      node.forEach(root => this._regenerateIds(root));
-      return;
-    }
-
-    if (Array.isArray(node.roots)) {
-      node.roots.forEach(root => this._regenerateIds(root));
-      return;
-    }
-
-    node.id = this._generateId();
-    if (node.children && Array.isArray(node.children)) {
-      node.children.forEach(child => this._regenerateIds(child));
+  _regenerateIds(tree) {
+    const nodeIds = new Map();
+    const visit = node => {
+      const original = node.id;
+      node.id = this._generateId();
+      if (original != null && !nodeIds.has(original)) nodeIds.set(original, node.id);
+      node.children.forEach(visit);
+    };
+    tree.roots.forEach(visit);
+    if (Array.isArray(tree.connections)) {
+      tree.connections = tree.connections
+        .filter(link => link && nodeIds.has(link.fromId) && nodeIds.has(link.toId))
+        .map(link => ({ ...link, fromId: nodeIds.get(link.fromId), toId: nodeIds.get(link.toId) }));
     }
   }
 
@@ -171,7 +168,7 @@ export class Importer {
             treeData = { roots: parsed };
           } else if (parsed.root) {
             treeData = parsed.root;
-          } else if (parsed.id || parsed.text || parsed.title || parsed.children || parsed.topics) {
+          } else if (parsed.id || parsed.text || parsed.text === '' || parsed.title || parsed.children || parsed.topics) {
             treeData = parsed;
           } else {
             throw new Error('Định dạng JSON không hợp lệ: Không tìm thấy cấu trúc các nút sơ đồ.');
@@ -223,7 +220,7 @@ export class Importer {
         treeData = { roots: parsed };
       } else if (parsed.root) {
         treeData = parsed.root;
-      } else if (parsed.id || parsed.text || parsed.title || parsed.children || parsed.topics) {
+      } else if (parsed.id || parsed.text || parsed.text === '' || parsed.title || parsed.children || parsed.topics) {
         treeData = parsed;
       } else {
         throw new Error('Invalid JSON format: missing mindmap tree structure.');
