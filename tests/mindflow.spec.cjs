@@ -2076,3 +2076,48 @@ test('Word branch copy keeps tables, cell math, citations and collapsed subtrees
   expect(result.plain).toContain('\n\t\t\\sqrt{R^2+X^2} Xem Dòng điện I_{dc}');
   if (result.fallback !== null) expect(result.fallback).toBe(true);
 });
+
+test('the node menu starts with the colors and applies the picked one', async ({ page, hasTouch, browserName }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.app?.renderer?.connectorElements.size);
+  const id = await page.evaluate(() => window.app.mindmap.root.id);
+  const node = page.locator(`.mindmap-node[data-node-id="${id}"]`);
+  const menu = page.locator('#context-menu');
+  const openMenu = async () => {
+    if (hasTouch && browserName === 'chromium') {
+      const box = await node.boundingBox();
+      const touch = await page.context().newCDPSession(page);
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await expect(menu).toHaveClass(/\bopen\b/);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // The click that follows a touch comes late, so give it time to do harm.
+      await page.waitForTimeout(400);
+      expect(await page.evaluate(() => window.app.connectingSourceNodeId ?? null)).toBeNull();
+    } else if (hasTouch) await node.dispatchEvent('contextmenu', { clientX: 100, clientY: 100 });
+    else await node.click({ button: 'right' });
+    await expect(menu).toHaveClass(/\bopen\b/);
+  };
+
+  await openMenu();
+  const swatches = menu.locator('.color-swatch');
+  await expect(swatches).toHaveCount(24);
+  await expect(menu.locator(':scope > *').first()).toHaveClass('context-colors');
+  await expect(swatches.first()).toHaveAttribute('aria-pressed', 'true');
+  for (const swatch of await swatches.all()) await expect(swatch).toHaveAttribute('aria-label', /\S/);
+  expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  const brown = menu.locator('[data-color="#92400E"]');
+  const preview = await brown.evaluate(el => getComputedStyle(el).backgroundColor);
+  await activate(brown, hasTouch);
+  await expect(menu).not.toHaveClass(/\bopen\b/);
+  await expect(node).toHaveCSS('background-color', preview);
+
+  await openMenu();
+  await expect(brown).toHaveAttribute('aria-pressed', 'true');
+  await activate(swatches.first(), hasTouch);
+  await expect(node).not.toHaveAttribute('data-node-color');
+
+  await page.evaluate(() => window.app.undo());
+  await expect(node).toHaveAttribute('data-node-color', '#92400e');
+});
