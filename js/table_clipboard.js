@@ -125,10 +125,12 @@ export function readGrid(clipboard, inCell = false) {
   const text = clipboard.getData('text/plain') || '';
   const grid = htmlGrid(html);
   if (grid) return grid;
-  // Leave ordinary multiline prose alone. Excel ends even single-column
-  // selections with a CRLF. Within an existing grid, pasted lines are rows.
-  if (text.includes('\t') || (inCell && /[\r\n]/.test(text)) ||
-      (text.endsWith('\n') && text.slice(0,-1).includes('\n'))) {
+  // Leave ordinary multiline prose alone, also when it ends with a line break
+  // or has a tab somewhere. Every spreadsheet row with two or more cells has a
+  // tab, and spreadsheets offer a single column as HTML. Within an existing
+  // grid, pasted lines are rows.
+  const rows = text.replace(/"(?:[^"]|"")*"/g, '').split(/[\r\n]+/).filter(Boolean);
+  if ((rows.length && rows.every(row => row.includes('\t'))) || (inCell && /[\t\r\n]/.test(text))) {
     return {values:parseTSV(text),header:false};
   }
   return null;

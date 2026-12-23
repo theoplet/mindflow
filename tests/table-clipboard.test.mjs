@@ -21,12 +21,14 @@ test('spreadsheet HTML is escaped and preserves multiline cells and numeric IDs'
   assert.doesNotMatch(html,/<img/);
 });
 
-test('clipboard detection leaves prose and web links alone, accepts columns and rows', () => {
+test('clipboard detection leaves prose and web links alone, accepts rows of cells', () => {
   const read = (data,inside=false) => readGrid({getData: t=>t==='text/plain'?data:''},inside)?.values;
   assert.equal(read('Đoạn 1\nĐoạn 2'),undefined);
   assert.equal(read('https://example.org',true),undefined);
-  assert.deepEqual(read('a\nb\n'),[['a'],['b']]);
-  assert.deepEqual(read('a\r\nb\r\n'),[['a'],['b']]);
+  assert.equal(read('a\nb\n'),undefined);
+  assert.equal(read('Đoạn 1\r\n\r\nĐoạn 2\r\n'),undefined);
+  assert.equal(read('Tên:\tHùng\r\nMột đoạn văn thường\r\n'),undefined);
+  assert.deepEqual(read('a\tb\r\n"c\nd"\te\r\n'),[['a','b'],['c\nd','e']]);
   assert.deepEqual(read('a\nb',true),[['a'],['b']]);
   assert.deepEqual(read('a\tb\t'),[['a','b','']]);
 });

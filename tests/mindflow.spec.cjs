@@ -1334,6 +1334,119 @@ test('spreadsheet cells paste inline, stay editable, and copy back as HTML and T
   expect(await cell(3,2).evaluate(el=>el.isContentEditable)).toBe(true);
 });
 
+const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+async function pasteInto(page, selector, data) {
+  await page.locator(selector).evaluate((target, data) => {
+    const clipboardData = new DataTransfer();
+    for (const [type, value] of Object.entries(data)) clipboardData.setData(type, value);
+    if (target.isContentEditable) target.focus();
+    target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+  }, data);
+}
+
+async function openEmptyEditor(page) {
+  await page.evaluate(() => {
+    const app = window.app;
+    app.mindmap.updateNode(app.mindmap.root.id, { text: '' });
+    app.startEditing(app.mindmap.root.id);
+  });
+  return page.locator('#right-editor-content');
+}
+
+test('pasting a Google Docs selection keeps paragraphs as text, real tables as tables, and stores pictures', async ({ page }) => {
+  await page.route('https://lh7-rt.googleusercontent.com/**', route => route.fulfill({
+    contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(pngBase64, 'base64')
+  }));
+  const field = await openEmptyEditor(page);
+  const p = text => `<p dir="ltr" style="line-height:1.38"><span style="white-space:pre-wrap;">${text}</span></p>`;
+  await pasteInto(page, '#right-editor-content', {
+    'text/plain': 'sdfds\n\n\ndfs kk\nsddsf [23]. dsfdsf\n\nXDFVXDFV\n',
+    'text/html': '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">' + p('sdfds') + '<br><br>' +
+      p('dfs kk') + p('sddsf [23]. <span style="font-weight:700">dsfdsf</span>') + '<br>' +
+      p('<span><img src="https://lh7-rt.googleusercontent.com/docsz/a?key=b" width="92" height="92" onerror="window.bad=1"></span>XDFVXDFV') +
+      '<div dir="ltr" align="left"><table><tbody><tr><td>' + p('A1') + '</td><td>' + p('B1') + p('B1b') + '</td></tr><tr><td>' + p('A2') +
+      '</td><td></td></tr></tbody></table></div>' +
+      p('<img src="https://www.google.com/chart?cht=tx&chl=x_%7Bn%7Dx%5E%7B2%7D">') + '</b><script>window.bad=1</script>'
+  });
+  const image = field.locator('img');
+  await expect(image).toHaveCount(1);
+  await expect(image).toHaveAttribute('src', /^data:image\//);
+  await expect(image).toHaveCSS('width', '92px');
+  await expect(field.locator('table')).toHaveCount(1);
+  await expect(field.locator('td')).toHaveText(['A1', 'B1B1b', 'A2', '']);
+  await expect(field.locator('b')).toHaveText('dsfdsf');
+  const lines = await field.evaluate(el => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('table').forEach(table => table.replaceWith('[table]'));
+    copy.querySelectorAll('img').forEach(img => img.replaceWith('[image]'));
+    copy.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+    return copy.textContent.split('\n');
+  });
+  expect(lines).toEqual(['sdfds', '', '', 'dfs kk', 'sddsf [23]. dsfdsf', '', '[image]XDFVXDFV', '[table]', '\\(x_{n}x^{2}\\)']);
+  await page.evaluate(() => window.app.undoRightEditor());
+  await expect(field.locator('table,img')).toHaveCount(0);
+  await page.evaluate(() => window.app.redoRightEditor());
+  await page.locator('#btn-apply-right-editor').click();
+  const node = page.locator('.root-node .node-text');
+  await expect(node.locator('table')).toHaveCount(1);
+  await expect(node.locator('img')).toHaveCount(1);
+  await expect(node.locator('.katex-rendered')).toHaveCount(1);
+  expect(await page.evaluate(() => window.bad)).toBeUndefined();
+});
+
+test('pasting a Word selection reads pictures from RTF and equations from Office math', async ({ page }) => {
+  const field = await openEmptyEditor(page);
+  const hex = Buffer.from(pngBase64, 'base64').toString('hex');
+  await pasteInto(page, '#right-editor-content', {
+    'text/plain': 'Một\r\n\r\nHai\r\n\r\n',
+    'text/html': '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><style>p{color:red}</style></head><body><!--StartFragment-->' +
+      '<p class=MsoNormal>Một\r\nđoạn<o:p></o:p></p><p class=MsoNormal><o:p>&nbsp;</o:p></p>' +
+      '<p class=MsoNormal><!--[if gte vml 1]><v:shape id="p1"/><![endif]--><![if !vml]><img width=120 height=60 src="file:///C:/Temp/clip_image002.png" v:shapes="p1"><![endif]></p>' +
+      '<p class=MsoNormal><!--[if gte msEquation 12]><m:oMath><m:sSub><m:sSubPr><m:ctrlPr></m:ctrlPr></m:sSubPr><m:e><i><m:r>x</m:r></i></m:e><m:sub><m:r>n</m:r></m:sub></m:sSub><m:f><m:num><m:r>1</m:r></m:num><m:den><m:r>2</m:r></m:den></m:f></m:oMath><![endif]--><![if !msEquation]><img width=20 height=20 src="file:///C:/Temp/clip_image004.png"><![endif]></p>' +
+      '<!--EndFragment--></body></html>',
+    'text/rtf': `{\\rtf1{\\*\\shppict{\\pict{\\*\\picprop{\\sp{\\sn a}{\\sv 1}}}\\picw10\\pngblip\\bliptag-12{\\*\\blipuid 00ff}\r\n${hex}}}{\\nonshppict{\\pict\\wmetafile8 0102}}}`
+  });
+  await expect(field.locator('img')).toHaveCount(1);
+  await expect(field.locator('img')).toHaveAttribute('src', /^data:image\//);
+  await expect(field.locator('img')).toHaveCSS('width', '120px');
+  await expect(field.locator('table')).toHaveCount(0);
+  expect(await field.evaluate(el => el.textContent)).toBe('Một đoạn\\({x}_{n}\\frac{1}{2}\\)');
+});
+
+test('an unreadable picture leaves a visible note and prose with a final line break is not a table', async ({ page }) => {
+  await page.route('https://pictures.example/**', route => route.abort());
+  const field = await openEmptyEditor(page);
+  await pasteInto(page, '#right-editor-content', {
+    'text/plain': 'Trước\n',
+    'text/html': '<p>Trước</p><p><img alt="Sơ đồ" src="https://pictures.example/a.png"></p>'
+  });
+  await expect(field).toContainText('[Sơ đồ]');
+  await expect(page.locator('.toast-error')).toBeVisible();
+  const prevented = await field.evaluate(editor => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'Một\r\nHai\r\n');
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData });
+    editor.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(prevented).toBe(false);
+  await expect(field.locator('table')).toHaveCount(0);
+});
+
+test('a document with a picture pasted on the canvas opens in the selected node', async ({ page }) => {
+  await page.evaluate(() => window.app.mindmap.selectNode(window.app.mindmap.root.children[0].id));
+  const before = await page.locator('.mindmap-node').count();
+  await pasteInto(page, 'body', {
+    'text/plain': 'Đoạn\n',
+    'text/html': `<p>Đoạn</p><p><img width="50" src="data:image/png;base64,${pngBase64}"></p>`
+  });
+  const field = page.locator('#right-editor-content');
+  await expect(field.locator('img')).toHaveCount(1);
+  await expect(field).toContainText('Đoạn');
+  await expect(page.locator('.mindmap-node')).toHaveCount(before);
+});
+
 test('Word outline clipboard and Find include collapsed descendants without changing visibility', async ({page}) => {
   const output = await page.evaluate(() => {
     const map = window.app.mindmap;
