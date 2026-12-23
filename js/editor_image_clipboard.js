@@ -1,3 +1,4 @@
+import { portableTables } from './table_clipboard.js';
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
 
 const imageMarker = 'data-mindflow-clipboard-image';
@@ -38,19 +39,22 @@ export function storedImageSource(image) {
   return src && inlineImage.test(src) ? src : image.getAttribute('src');
 }
 
-/** HTML of a selection with pictures for the clipboard, or null without any. */
+/** HTML of a selection with pictures or tables, or null without either. */
 export function selectionClipboardHTML(range) {
-  return range.cloneContents().querySelector('img') ? selectionHTML(range) : null;
+  const html = selectionHTML(range);
+  return /<(?:img|table)\b/.test(html) ? html : null;
 }
 
 /** HTML of a selection which readDocument recognizes as MindFlow's own. */
 export function selectionHTML(range) {
   const box = document.createElement('div');
-  // Part of a bold or colored run is copied with that style.
-  let content = range.cloneContents();
   const common = range.commonAncestorContainer;
   let outer = common.nodeType === 1 ? common : common.parentElement;
-  for (; outer?.matches('b,strong,i,em,u,s,strike,sub,sup,mark,font,span,a'); outer = outer.parentElement) {
+  const table = !outer.closest('th,td') && outer.closest('table');
+  // Cells cannot stand without their table.
+  let content = table ? table.cloneNode(true) : range.cloneContents();
+  // Part of a bold or colored run is copied with that style.
+  for (; !table && outer?.matches('b,strong,i,em,u,s,strike,sub,sup,mark,font,span,a'); outer = outer.parentElement) {
     const wrapper = outer.cloneNode(false);
     wrapper.append(content);
     content = wrapper;
@@ -59,7 +63,9 @@ export function selectionHTML(range) {
   box.querySelectorAll('[data-cite],.cite-value').forEach(el => el.replaceWith(...el.childNodes));
   box.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
   box.querySelectorAll('[data-editor-image-selected]').forEach(el => el.removeAttribute('data-editor-image-selected'));
+  box.querySelectorAll('[data-editor-cell]').forEach(el => el.removeAttribute('data-editor-cell'));
   portableImages(box);
+  portableTables(box);
   box.setAttribute(selectionMarker, '');
   box.style.whiteSpace = 'pre-wrap';
   return box.outerHTML;
