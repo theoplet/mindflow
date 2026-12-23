@@ -44,3 +44,16 @@ test('one-page PDF has valid xref offsets and exact image data across multiple r
   for (let i=0; i<rgb.length; i+=3) assert.deepEqual([...rgb.subarray(i,i+3)],[Math.floor(i/9),42,222]);
   assert.throws(() => imagePDF(0,2,new Blob(['a']),'DCTDecode'));
 });
+test('PDF links are clickable areas over the picture, with escaped addresses and valid offsets', async () => {
+  const pdf = imagePDF(400, 200, new Blob(['a']), 'DCTDecode', [
+    {url:'https://example.com/a_(b)?q=1#x', x:0.25, y:0.1, width:0.5, height:0.2},
+    {url:'https://vi.wikipedia.org/wiki/Điện', x:0, y:0.5, width:1, height:0.5}
+  ]);
+  const text = Buffer.from(await pdf.arrayBuffer()).toString('latin1');
+  assert.match(text, /\/Annots \[6 0 R 7 0 R\]/);
+  assert.match(text, /\/Rect \[75\.000 105\.000 225\.000 135\.000\]/); // PDF counts up from the bottom
+  assert.ok(text.includes(String.raw`/URI (https://example.com/a_\(b\)?q=1#x)`));
+  assert.ok(text.includes('/URI (https://vi.wikipedia.org/wiki/%C4%90i%E1%BB%87n)'));
+  const table = text.slice(Number(text.match(/startxref\n(\d+)/)[1])).split('\n');
+  for (let i=1; i<=7; i++) assert.ok(text.startsWith(i+' 0 obj', Number(table[i+2].slice(0,10))));
+});
