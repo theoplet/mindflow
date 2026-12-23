@@ -4,6 +4,7 @@
 import { checkSize } from './table_clipboard.js';
 import { webURL } from './rich_content.js';
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+import { restoreFormulas } from './formula_clipboard.js';
 import { selectionMarker, storedImageSource } from './editor_image_clipboard.js';
 
 const skipped = 'script,style,template,iframe,object,noscript,title,meta,link,svg,head';
@@ -186,6 +187,7 @@ function styledText(text, style) {
  */
 export function readDocument(html, rtf = '') {
   const doc = parse(html);
+  restoreFormulas(doc);
   doc.querySelectorAll(skipped).forEach(el => el.remove());
   const equations = new Set();
   const walker = document.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT);

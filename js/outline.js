@@ -1,4 +1,6 @@
 import { cellBorder } from './table_clipboard.js';
+import { formulaHTML, formulaPicture, loadFormulaFonts, restoreFormulas } from './formula_clipboard.js';
+import { listPrefix } from './list_lines.js';
 import { escapeNodeText, generateId, showToast } from './utils.js';
 
 const BULLET = /^(?:[\u2022\u25cf\u25cb\u25aa\u25e6\uf0b7\uf0a7\u00b7*-]|\(?\d+(?:\.\d+)*[.)]|[a-zA-Z][.)])\s+/;
@@ -37,6 +39,8 @@ export function parseOutline(plain,html='') {
   const template = document.createElement('template');
   template.innerHTML = html;
   const doc = template.content;
+  restoreFormulas(doc);
+  const own = !!doc.querySelector('[data-mf-branch]');
   doc.querySelectorAll('script,style,iframe,object,template,[style*="mso-list:Ignore" i],[style*="mso-list: Ignore" i]').forEach(el=>el.remove());
   const lines = [];
   for (const el of doc.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,div')) {
@@ -51,7 +55,8 @@ export function parseOutline(plain,html='') {
       if(parent.matches('ul,ol,blockquote')) lists++;
     }
     const heading = el.localName.match(/^h([1-6])$/);
-    const margin = points(el.style.marginLeft || el.style.marginInlineStart || el.style.paddingLeft || el.style.textIndent);
+    const hanging = own ? parseFloat(el.style.textIndent) || 0 : 0;
+    const margin = hanging + points(el.style.marginLeft || el.style.marginInlineStart || el.style.paddingLeft || el.style.textIndent);
     const base = level ? Number(level[1])*36 : heading ? (Number(heading[1])-1)*36 : lists ? lists*36 : margin;
     for (const line of normalizeLines(copy.textContent).split('\n')) {
       if (!line.trim()) continue;
@@ -86,16 +91,48 @@ export function insertOutline(map, target, rows) {
   map.emit('structureChanged',{root:map.root,roots:map.roots});
 }
 
+const pageWidth = 468; // Between the margins of a Letter page, in points.
+let textRuler;
+
+function textWidth(text) {
+  textRuler ??= document.createElement('canvas').getContext('2d');
+  textRuler.font = '11px Arial'; // As many points in 11 pt text.
+  return Math.round(textRuler.measureText(text.replace(/\s/g,'\u00a0')).width * 10) / 10;
+}
+
+// Lists are typed text. Each item becomes a paragraph of its own, because only
+// a paragraph can indent its wrapped lines to the text after the bullet.
+function paragraphs(line, indent, align) {
+  const alignment = align ? ';text-align:'+align : '';
+  const result = [];
+  let plain = [];
+  const finish = () => {
+    if (plain.length) result.push('<p style="margin:0 0 0 '+indent+'pt'+alignment+'">'+(plain.join('<br>') || '&nbsp;')+'</p>');
+    plain = [];
+  };
+  for (const part of line.split('<br>')) {
+    const text = part.replaceAll('&nbsp;',' ');
+    const prefix = listPrefix.exec(text)?.[0];
+    if (!prefix) { plain.push(part); continue; }
+    finish();
+    const marker = prefix.trimStart(), hanging = textWidth(marker);
+    const left = Math.round((indent + textWidth(prefix.slice(0,-marker.length)) + hanging) * 10) / 10;
+    result.push('<p style="margin:0 0 0 '+left+'pt;text-indent:-'+hanging+'pt'+alignment+'">'+text.trimStart()+'</p>');
+  }
+  finish();
+  return result;
+}
+
 // Build Word paragraphs and tables from the rendered node, never from live
 // canvas elements. A collapsed descendant need not have a DOM element.
-function wordBlocks(root, depth) {
-  const indent = 36 * depth + 'pt';
+function wordBlocks(root, depth, cellAlign = '') {
+  const indent = 36 * depth;
   const blocks = [], plain = [];
   let line = '';
   function flush() {
     // An adjacent display equation or table already supplies a line break.
     line = line.trim().replace(/^<br>|<br>$/g,'');
-    if (line) blocks.push('<p style="margin:0 0 0 '+indent+'">'+line+'</p>');
+    if (line) blocks.push(...paragraphs(line, indent, cellAlign));
     line = '';
     plain.push(' ');
   }
@@ -108,13 +145,20 @@ function wordBlocks(root, depth) {
   function table(el) {
     flush(); // A table cannot be nested inside a paragraph in clipboard HTML.
     const rows = [];
+    // Google Docs squeezes a table without a width, and moves the text of every
+    // cell by the table's margin, out of a narrow cell. So only Word gets that.
+    const columns = Math.max(1, ...[...el.rows].map(row => row.cells.length));
+    const available = pageWidth - indent;
+    const width = cellAlign ? 0 : Math.round(Math.min(available, parseFloat(el.style.width) * .75 || available));
     for (const row of el.rows) {
       const cells = [], values = [];
       for (const cell of row.cells) {
         const tag = cell.localName === 'th' ? 'th' : 'td';
-        const content = wordBlocks(cell, 0);
+        const align = cell.style.textAlign || (tag === 'th' ? 'center' : 'left');
+        const content = wordBlocks(cell, 0, align);
         cells.push('<'+tag+' style="border:'+cellBorder+';padding:3pt 6pt;vertical-align:top'+
-          (cell.style.textAlign ? ';text-align:'+cell.style.textAlign : '')+'">'+
+          (width ? ';width:'+width / columns+'pt' : '')+
+          ';text-align:'+align+'">'+
           (content.html || '&nbsp;')+'</'+tag+'>');
         values.push(content.text);
       }
@@ -122,14 +166,18 @@ function wordBlocks(root, depth) {
       plain.push(values.join(' | '));
       rows.push('<tr>'+cells.join('')+'</tr>');
     }
-    blocks.push('<table border="1" cellspacing="0" style="border-collapse:collapse;margin-left:'+indent+
-      '"><tbody>'+rows.join('')+'</tbody></table>');
+    const name = 'mf-indent-'+depth;
+    if (indent) blocks.push('<!--[if gte mso 9]><style>table.'+name+'{margin-left:'+indent+'pt}</style><![endif]-->');
+    blocks.push('<table class="'+name+'" border="1" cellspacing="0"'+(width ? ' width="'+Math.round(width / .75)+'"' : '')+
+      ' style="border-collapse:collapse'+(width ? ';width:'+width+'pt' : '')+'">'+
+      (width ? '<colgroup>'+('<col width="'+Math.round(width / .75 / columns)+'">').repeat(columns)+'</colgroup>' : '')+
+      '<tbody>'+rows.join('')+'</tbody></table>');
     plain.push(' ');
   }
 
   function formula(el) {
     // KaTeX produces both presentation HTML and MathML for the same equation.
-    // Only send the MathML to Word. Keep TeX for plain-text destinations.
+    // Send the MathML to Word and a picture to others. Keep TeX for plain text.
     const math = el.querySelector('.katex-mathml math');
     const source = el.querySelector('annotation[encoding="application/x-tex"]')?.textContent || el.textContent;
     if (!math || math.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') return text(source);
@@ -138,7 +186,7 @@ function wordBlocks(root, depth) {
     math.querySelectorAll('annotation,annotation-xml').forEach(el=>el.remove());
     const semantics = math.querySelector('semantics');
     if (semantics) semantics.replaceWith(...semantics.childNodes);
-    line += new XMLSerializer().serializeToString(math);
+    line += formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(el), source, display);
     plain.push(source);
     if (display) flush();
   }
@@ -191,6 +239,7 @@ async function writeSystemClipboard(data) {
 }
 
 export function initOutline(app) {
+  loadFormulaFonts();
   let last;
   const t = key=>app.i18n.t('outline.'+key);
   const write = (event,data)=>{
