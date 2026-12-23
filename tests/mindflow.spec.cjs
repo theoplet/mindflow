@@ -222,6 +222,35 @@ test('a detached basic node keeps its appearance and can be colored white', asyn
   await expect(node).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });
 
+test('line contact dots stay centered on the ends of their lines for every node border', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.app?.renderer?.connectorElements.size);
+  const [colored, plain] = await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const [a, b] = mindmap.root.children;
+    mindmap.updateNode(a.id, { color: '#ef4444' });
+    mindmap.addChild(b.id, 'Child');
+    window.app.renderMap();
+    return [a.id, b.id];
+  });
+  const offsets = () => page.evaluate(() => {
+    const { connectorElements, svg } = window.app.renderer;
+    const matrix = svg.getScreenCTM();
+    return [...connectorElements].filter(([key]) => /-(start|end)$/.test(key)).map(([key, dot]) => {
+      const path = connectorElements.get(key.replace(/-(start|end)$/, ''));
+      const end = path.getPointAtLength(key.endsWith('-start') ? 0 : path.getTotalLength()).matrixTransform(matrix);
+      const box = dot.getBoundingClientRect();
+      return Math.hypot(box.x + box.width / 2 - end.x, box.y + box.height / 2 - end.y) / matrix.a;
+    });
+  });
+  // Rendering waits for the next frame, so wait for the new node styles.
+  await expect.poll(() => page.evaluate(ids => ids.map(id =>
+    parseFloat(getComputedStyle(window.app.renderer.nodeElements.get(id)).borderLeftWidth) > 0), [colored, plain]))
+    .toEqual([false, true]);
+  await expect.poll(async () => (await offsets()).length).toBe(8);
+  await expect.poll(async () => Math.max(...await offsets())).toBeLessThan(0.1);
+});
+
 test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;
