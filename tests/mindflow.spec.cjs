@@ -1424,6 +1424,76 @@ test('pasting a Google Docs selection keeps paragraphs as text, real tables as t
   expect(await page.evaluate(() => window.bad)).toBeUndefined();
 });
 
+// The same structure as a real Google Docs copy, with invented text: the HTML
+// has an empty span for the picture and plain letters for the equations.
+function googleDocsClipboard(imageURL = null) {
+  const span = text => `<span style="font-weight:400;white-space:pre;white-space:pre-wrap;">${text}</span>`;
+  const p = (text, css = '') => `<p dir="ltr" style="line-height:1.38;${css}">${text}</p>`;
+  const equation = '\x1a\x19x\x1dn\x1b\x19x\x1d2\x1b\x1e';
+  const spacers = 'Alpha * one\n\n*Beta\n' + equation + '\n\x10\x12\x1cA1\n\x1cB1\n\x11Gamma ' + equation + ' end\n\x1a\x19\x19a\x1db\x1b\x1dc\x1b\x1e';
+  const at = [...spacers].flatMap((ch, i) => ch === '\x19' ? [i] : []);
+  const codes = ['\\subscript', '\\superscript', '\\subscript', '\\superscript', '\\rootof', '\\frac'];
+  const names = Array(spacers.length).fill(null);
+  at.forEach((position, i) => { names[position] = { eqfs_c: codes[i] }; });
+  const picture = spacers.indexOf('*Beta');
+  const inline = Array(picture + 1).fill(null);
+  inline[picture] = ['kix.pic'];
+  const wrap = data => JSON.stringify({ dih: 1, data: JSON.stringify(data), dct: 'kix' });
+  const letters = [...'xnx2'].map(span).join('');
+  return {
+    'text/plain': 'Alpha * one\r\n\r\nBeta\r\nxnx2\r\nA1\r\nB1\r\nGamma xnx2 end\r\nabc\r\n',
+    'text/html': '<html>\r\n<body>\r\n<!--StartFragment--><meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">' +
+      p(span('Alpha * one')) + '<br />' + p(span('') + span('Beta')) + p(letters, 'text-align: center;') +
+      '<div dir="ltr" align="left"><table><colgroup><col width="88" /></colgroup><tbody><tr><td>' + p(span('A1')) + '</td><td>' + p(span('B1')) + '</td></tr></tbody></table></div>' +
+      p(span('Gamma ') + letters + span(' end')) + p([...'abc'].map(span).join('')) + '</b><br class="Apple-interchange-newline"><!--EndFragment-->\r\n</body>\r\n</html>',
+    'application/x-vnd.google-docs-document-slice-clip+wrapped': wrap({ resolved: {
+      dsl_spacers: spacers,
+      dsl_styleslices: [{ stsl_type: 'equation_function', stsl_styles: names }],
+      dsl_entitypositionmap: { inline },
+      dsl_entitymap: { 'kix.pic': { ee_eo: { eo_type: 0, i_wth: 60, i_ht: 60, i_cid: 'box', i_src: '' } } }
+    } }),
+    'application/x-vnd.google-docs-image-clip+wrapped': wrap({ image_urls: { box: imageURL } })
+  };
+}
+
+const editorLines = field => field.evaluate(el => {
+  const copy = el.cloneNode(true);
+  copy.querySelectorAll('table').forEach(table => table.replaceWith('[table]'));
+  copy.querySelectorAll('img').forEach(img => img.replaceWith('<image>'));
+  copy.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  return copy.textContent.split('\n');
+});
+
+test('Google Docs equations come from its own clipboard data and an absent picture is reported', async ({ page }) => {
+  const field = await openEmptyEditor(page);
+  await pasteInto(page, '#right-editor-content', googleDocsClipboard());
+  await expect(field.locator('table')).toHaveCount(1);
+  const label = '[' + await page.evaluate(() => window.app.i18n.t('paste.image')) + ']';
+  expect(await editorLines(field)).toEqual(['Alpha * one', '', label + 'Beta', '\\[{x}_{n}{x}^{2}\\]', '[table]',
+    'Gamma \\({x}_{n}{x}^{2}\\) end', '\\(\\sqrt[\\frac{a}{b}]{c}\\)']);
+  await expect(page.locator('.toast-error')).toBeVisible();
+  await page.locator('#btn-apply-right-editor').click();
+  await expect(page.locator('.root-node .katex-rendered')).toHaveCount(3);
+  await expect(page.locator('.root-node .katex-error')).toHaveCount(0);
+});
+
+test('a Google Docs picture named only in its own clipboard data is stored, and unmatched data changes nothing', async ({ page }) => {
+  await page.route('https://lh7-rt.googleusercontent.com/**', route => route.fulfill({
+    contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(pngBase64, 'base64')
+  }));
+  const field = await openEmptyEditor(page);
+  await pasteInto(page, '#right-editor-content', googleDocsClipboard('https://lh7-rt.googleusercontent.com/docsz/a'));
+  await expect(field.locator('img')).toHaveAttribute('src', /^data:image\//);
+  await expect(field.locator('img')).toHaveCSS('width', '80px');
+  expect((await editorLines(field))[2]).toBe('<image>Beta');
+  const same = await page.evaluate(async data => {
+    const { clipboardHTML } = await import('/js/google_docs_clipboard.js');
+    data['text/html'] = data['text/html'].replace('Alpha', 'Other');
+    return clipboardHTML({ getData: type => data[type] || '' }) === data['text/html'];
+  }, googleDocsClipboard());
+  expect(same).toBe(true);
+});
+
 test('pasting a Word selection reads pictures from RTF and equations from Office math', async ({ page }) => {
   const field = await openEmptyEditor(page);
   const hex = Buffer.from(pngBase64, 'base64').toString('hex');
