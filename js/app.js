@@ -1281,10 +1281,6 @@ export class App {
       }
     });
 
-    $('#btn-add-image')?.addEventListener('click', () => {
-      this.triggerImageUpload();
-    });
-
     // Draw Free Line button
     $('#btn-draw-free-line')?.addEventListener('click', () => {
       this.drawing.setActive(false);
@@ -1325,10 +1321,6 @@ export class App {
 
     // AI
     $('#btn-ai').addEventListener('click', () => this.showModal('ai-modal'));
-    $('#btn-math-editor')?.addEventListener('click', () => {
-      this.drawing.setActive(false);
-      this.mathEditor.open();
-    });
 
     // Auto-layout toggle/ Import / GDrive
     $('#btn-export').addEventListener('click', () => this.showModal('export-modal'));
