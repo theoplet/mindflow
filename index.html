@@ -19,7 +19,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=93.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=103.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=104.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -1003,31 +1003,52 @@
         <details class="gdrive-guide" lang="vi">
           <summary><span>Hướng dẫn cách 2 · OAuth Client ID <small>(dùng lâu dài)</small></span></summary>
           <div class="gdrive-guide-body">
+            <p>Chỉ thiết lập một lần. Hãy dùng <strong>cùng một tài khoản Google</strong> và <strong>cùng một dự án</strong> trong mọi bước.</p>
             <ol>
-              <li>Mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> và chọn hoặc tạo một dự án.</li>
-              <li>Trong <strong>APIs &amp; Services → Library</strong>, tìm và bật <strong>Google Drive API</strong>.</li>
-              <li>Trong Google Auth Platform, cấu hình <strong>Branding</strong> và <strong>Audience</strong>. Nếu ứng dụng External đang ở chế độ Testing, thêm tài khoản sẽ dùng Drive vào <strong>Test users</strong>.</li>
-              <li>Mở trang <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients</a> trong Google Auth Platform. Chọn <strong>Create client</strong> rồi chọn loại <strong>Web application</strong>.</li>
-              <li>Thêm địa chỉ Mindflow đang mở vào <strong>Authorized JavaScript origins</strong>.
-                Dùng đúng địa chỉ hiển thị dưới ô Client ID, bao gồm cả cổng khi chạy local.
-                Khi dùng localhost, thêm cả http://localhost và địa chỉ có cổng.
+              <li>Mở <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener noreferrer">trang tạo ứng dụng cá nhân (Personal mode)</a>. Xem ảnh đại diện ở góc trên bên phải: phải đúng là tài khoản Google sẽ dùng để lưu sơ đồ. Nếu đang là tài khoản trường hoặc công ty, bấm vào ảnh để đổi tài khoản trước khi làm tiếp.</li>
+              <li>Ở <strong>Personal mode project</strong>, tạo dự án mới hoặc giữ dự án Google gợi ý. Nếu được hỏi về tổ chức, chọn <strong>No organization</strong>. Dự án cũ đã đặt là External hoặc Internal không chuyển sang cá nhân được.</li>
+              <li>Ở <strong>Application type</strong>, chọn <strong>Web application</strong>. Đừng chọn Desktop app.</li>
+              <li>Ở <strong>Authorized JavaScript origins</strong>, bấm <strong>Add URI</strong> và dán từng địa chỉ dưới đây, mỗi địa chỉ một dòng. Không thêm dấu / ở cuối.
+                <div id="gdrive-setup-origin"></div>
+                Để trống <strong>Authorized redirect URIs</strong>. Nếu chưa thấy ô này, cứ làm xong bước 5, rồi mở <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">trang Clients</a>, bấm vào tên client, thêm địa chỉ và bấm <strong>Save</strong>.
               </li>
-              <li>Dán <strong>Client ID</strong> vào ô <strong>OAuth Client ID</strong> bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong>.</li>
-              <li>Bấm <strong data-i18n="gdrive.connect">Kết nối</strong>, chọn đúng tài khoản Google và cho phép Mindflow tạo, mở và lưu tệp trên Drive. Cho phép trình duyệt mở cửa sổ đăng nhập.</li>
-              <li>Bấm <strong data-i18n="gdrive.save">Lưu lên Drive</strong>. Các lần lưu sau cập nhật cùng tệp. Khi phiên hết hạn, chọn <strong data-i18n="gdrive.reconnect">Kết nối lại</strong> và xác nhận đúng tài khoản.</li>
+              <li>Bỏ chọn <strong>Use this client for an AI-powered agent</strong> nếu có, đồng ý điều khoản rồi bấm <strong>Continue</strong>. Sao chép <strong>Client ID</strong>, là mã kết thúc bằng <code>.apps.googleusercontent.com</code>. Không cần Client Secret.</li>
+              <li>Mở <a class="gdrive-api-link" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">trang Google Drive API</a>. Kiểm tra tên dự án ở đầu trang đúng là dự án vừa tạo, rồi bấm <strong>Enable</strong>.</li>
+              <li>Dán Client ID vào ô bên dưới rồi bấm <strong data-i18n="gdrive.saveClientId">Lưu Client ID</strong>.</li>
+              <li>Kéo lên đầu hộp thoại, bấm <strong data-i18n="gdrive.connect">Kết nối</strong> và chọn đúng tài khoản đó. Nếu Google hiện các ô quyền Drive, đánh dấu tất cả rồi bấm <strong>Continue</strong>.</li>
             </ol>
+            <p>Google có thể cần từ 5 phút đến vài giờ để nhận địa chỉ mới thêm. Mỗi lần kết nối dùng được khoảng một giờ. Khi hết hạn, bấm <strong data-i18n="gdrive.reconnect">Kết nối lại</strong>, không phải tạo hay dán mã mới.</p>
+            <h4>Nếu đã có dự án kiểu External</h4>
+            <p>Mở <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">trang Audience</a> của dự án đó. Ở <strong>Test users</strong>, bấm <strong>Add users</strong>, nhập email Google của bạn rồi bấm <strong>Save</strong>. Sau đó làm tiếp bước 4 trên <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">trang Clients</a> và bước 6 đến 8. Với kiểu này, Google hỏi lại quyền sau mỗi 7 ngày.</p>
           </div>
         </details>
         <div class="gdrive-field">
           <label for="gdrive-client-id" data-i18n="gdrive.clientId">OAuth Client ID</label>
           <div class="gdrive-field-row">
-            <input type="text" id="gdrive-client-id" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-client-help gdrive-setup-origin" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
+            <input type="text" id="gdrive-client-id" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-client-help" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
             <button id="btn-save-gdrive-client-id" class="btn btn-secondary" data-i18n="gdrive.saveClientId">Save</button>
           </div>
           <p id="gdrive-client-help" data-i18n="gdrive.clientHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
-          <div data-i18n="gdrive.origin" style="font-size: var(--text-xs);"></div>
-          <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
         </div>
+        <details id="gdrive-error-guide" class="gdrive-guide" lang="vi">
+          <summary>Google báo lỗi khi kết nối bằng cách 2</summary>
+          <div class="gdrive-guide-body">
+            <dl>
+              <dt>Error 400: origin_mismatch</dt>
+              <dd>Địa chỉ ở bước 4 thiếu hoặc sai. Thêm đủ các địa chỉ, bấm Save, đợi ít nhất 5 phút rồi thử lại.</dd>
+              <dt>Error 403: access_denied</dt>
+              <dd>Email của bạn chưa có trong Test users của dự án External. Thêm email ở trang Audience, hoặc tạo dự án cá nhân từ bước 1.</dd>
+              <dt>client_user_mismatch</dt>
+              <dd>Bạn đang chọn tài khoản khác với tài khoản đã tạo ứng dụng cá nhân. Chọn lại đúng tài khoản.</dd>
+              <dt>Error 403: org_internal (ứng dụng chỉ dùng được trong tổ chức sở hữu)</dt>
+              <dd>Client ID thuộc dự án kiểu Internal của một trường hoặc công ty, còn bạn đang chọn tài khoản ngoài tổ chức đó. Đổi sang tài khoản sẽ dùng, tạo dự án cá nhân mới từ bước 1, rồi dán Client ID mới thay mã cũ.</dd>
+              <dt>invalid_client hoặc deleted_client</dt>
+              <dd>Client ID sai, đã bị xóa, hoặc không phải loại Web application. Sao chép lại từ trang Clients.</dd>
+              <dt>Cửa sổ Google không mở</dt>
+              <dd>Cho phép cửa sổ bật lên (pop-up) cho trang này trên thanh địa chỉ của trình duyệt.</dd>
+            </dl>
+          </div>
+        </details>
       </div>
 
       <details class="gdrive-guide" lang="vi">
@@ -1466,7 +1487,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=106.0"></script>
+  <script type="module" src="js/app.js?v=126.0"></script>
 </body>
 </html>
 
