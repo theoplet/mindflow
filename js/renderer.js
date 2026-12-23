@@ -298,7 +298,7 @@ export class Renderer {
     element.appendChild(header);
     this.renderNodeDrawing(element, node.drawing);
 
-    this.updateCollapseControls(node, element, isRoot);
+    this.updateCollapseControls(node, element, isRoot, layoutInfo.hiddenChildren);
 
     // Resize Handle
     const resizeHandle = document.createElement('div');
@@ -601,7 +601,7 @@ export class Renderer {
     }
 
     this.renderNodeDrawing(element, node.drawing);
-    this.updateCollapseControls(node, element, isRoot);
+    this.updateCollapseControls(node, element, isRoot, layoutInfo.hiddenChildren);
 
     // Update colors
     const wasSelected = element.classList.contains('selected');
@@ -737,7 +737,7 @@ export class Renderer {
     return copy.innerHTML;
   }
 
-  updateCollapseControls(node, element, isRoot) {
+  updateCollapseControls(node, element, isRoot, hiddenChildren) {
     let toggle = element.querySelector('.collapse-toggle');
     let badge = element.querySelector('.child-count');
     
@@ -792,11 +792,10 @@ export class Renderer {
       hideButton.setAttribute('aria-label', hideButton.title);
     }
 
-    this.updateHiddenChildren(node, element);
+    this.updateHiddenChildren(element, hiddenChildren);
   }
 
-  updateHiddenChildren(node, element) {
-    const children = node.children?.filter(child => child.hidden) || [];
+  updateHiddenChildren(element, children = []) {
     let details = element.querySelector('.hidden-node-control');
     if (children.length === 0) {
       details?.remove();

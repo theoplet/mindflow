@@ -88,6 +88,8 @@ export class Layout {
       };
       applyCustomPositions(rootNode);
 
+      nodeMap.forEach(data => { data.hiddenChildren = this.orderHiddenChildren(data); });
+
       // Merge into allNodesMap
       nodeMap.forEach((val, key) => allNodesMap.set(key, val));
     });
@@ -224,6 +226,41 @@ export class Layout {
         currentY += height + this.verticalGap;
       });
     }
+  }
+
+  // Hidden children from top to bottom, as they would appear if every child were shown.
+  orderHiddenChildren({ node: parent, y: parentY, height: parentHeight, depth }) {
+    const children = parent.children || [];
+    const hidden = children.filter(child => child.hidden);
+    if (hidden.length < 2) return hidden;
+
+    const sizes = new Map();
+    const measure = node => {
+      sizes.set(node.id, this.estimateNodeSize(node));
+      getVisibleChildren(node).forEach(measure);
+    };
+    children.forEach(measure);
+
+    // Vertical centers relative to the parent, following the same rules as computeLayout.
+    const centers = new Map();
+    const { left, right } = depth === 0 ? this.balanceChildren(children) : { left: [], right: children };
+    for (const column of [left, right]) {
+      const heights = column.map(child => this.getSubtreeHeight(child, sizes));
+      const total = heights.reduce((sum, height) => sum + height + this.verticalGap, -this.verticalGap);
+      let slotY = (parentHeight - total) / 2;
+      column.forEach((child, index) => {
+        const halfHeight = sizes.get(child.id).height / 2;
+        let center = slotY + heights[index] / 2;
+        if (child.relativeX !== undefined && child.relativeY !== undefined) {
+          center = child.relativeY + halfHeight;
+        } else if (child.customX !== undefined && child.customY !== undefined) {
+          center = child.customY - parentY + halfHeight;
+        }
+        centers.set(child.id, center);
+        slotY += heights[index] + this.verticalGap;
+      });
+    }
+    return hidden.sort((a, b) => centers.get(a.id) - centers.get(b.id));
   }
 
   getSubtreeHeight(node, nodeMap) {

@@ -377,8 +377,11 @@ export class MindMap {
       }
     }
 
-    delete node.measuredWidth;
-    delete node.measuredHeight;
+    // Hiding keeps the last measured size, which orders the node among its hidden siblings.
+    if (Object.keys(props).some(key => key !== 'hidden')) {
+      delete node.measuredWidth;
+      delete node.measuredHeight;
+    }
     
     this.emit('nodeUpdated', { nodeId, node });
     if (structureChanged) {
