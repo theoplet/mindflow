@@ -46,6 +46,20 @@ export function asTSV(values) {
   return values.map(row => row.map(field).join('\t')).join('\r\n') + '\r\n';
 }
 
+// Other apps do not have MindFlow's style sheet. Google Docs ignores the border
+// attribute, so every cell names its border itself.
+export const cellBorder = '1px solid #000000';
+
+export function portableTables(root) {
+  for (const table of root.querySelectorAll('table')) {
+    table.setAttribute('border', '1');
+    table.style.borderCollapse = 'collapse';
+    // A page of a document is about this wide. Wider tables lose their edge.
+    if (parseFloat(table.style.width) > 600) table.style.width = '100%';
+    for (const cell of table.querySelectorAll('th,td')) cell.style.border = cellBorder;
+  }
+}
+
 function htmlEscape(s) {
   return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 }
@@ -56,13 +70,13 @@ export function asTableHTML(values, header = false, alignments = []) {
     return '<tr>' + row.map((value, c) => {
       // Preserve leading zeros, long identifiers and literal formula-like text in Excel.
       const literal = /^(?:0\d|\d{16}|[=+@]|-[^\d.])/.test(value);
-      const style = 'white-space:pre-wrap;' + (literal ? 'mso-number-format:\\@;' : '') +
+      const style = 'border:' + cellBorder + ';white-space:pre-wrap;' + (literal ? 'mso-number-format:\\@;' : '') +
         (alignments[r]?.[c] ? 'text-align:' + alignments[r][c] + ';' : '');
       const text = htmlEscape(value).replace(/\r\n?|\n/g, '<br style="mso-data-placement:same-cell">');
       return '<' + tag + ' style="' + style + '">' + text + '</' + tag + '>';
     }).join('') + '</tr>';
   }).join('');
-  return '<table border="1"><tbody>' + body + '</tbody></table>';
+  return '<table border="1" style="border-collapse:collapse"><tbody>' + body + '</tbody></table>';
 }
 
 // Also works with nodes in an inert template, where innerText has no layout.

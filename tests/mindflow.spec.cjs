@@ -1853,6 +1853,38 @@ test('pictures copied from the editor reach other apps as PNG and return to Mind
   await expect(field.locator('img[src^="data:image/webp"]')).toHaveCount(2);
 });
 
+test('tables copied from a node name a black border on every cell', async ({ page }) => {
+  const field = await openEmptyEditor(page);
+  await field.evaluate(editor => {
+    editor.innerHTML = 'Trước<br><table class="mf-table" style="width: 1000px;"><tbody><tr><td>DF</td><td></td></tr><tr><td>1</td><td><b>2</b></td></tr></tbody></table><br>Sau';
+    editor.focus();
+  });
+  const copy = pick => field.evaluate((editor, pick) => {
+    const range = document.createRange();
+    const table = editor.querySelector('table');
+    if (pick === 'all') range.selectNodeContents(editor);
+    else if (pick === 'body') range.selectNodeContents(table.tBodies[0]);
+    else { range.setStart(table.rows[0].cells[0], 0); range.setEnd(table.rows[1].cells[1], 1); }
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    const clipboardData = new DataTransfer();
+    const target = pick === 'body' ? table : editor;
+    target.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }));
+    const box = document.createElement('template');
+    box.innerHTML = clipboardData.getData('text/html');
+    return { cells: [...box.content.querySelectorAll('table td')].map(cell => cell.style.border), text: box.content.textContent,
+      html: clipboardData.getData('text/html') };
+  }, pick);
+  const border = '1px solid rgb(0, 0, 0)';
+  for (const pick of ['all', 'cells', 'body']) expect((await copy(pick)).cells).toEqual([border, border, border, border]);
+  const all = await copy('all');
+  expect(all.text).toBe('TrướcDF12Sau');
+  await pasteInto(page, '#right-editor-content', { 'text/html': all.html, 'text/plain': 'x' });
+  await expect(field.locator('table')).toHaveCount(1);
+  await expect(field.locator('table [style*="border"]')).toHaveCount(0);
+  await expect(field.locator('table b')).toHaveText('2');
+});
+
 test('pasting a Word selection reads pictures from RTF and equations from Office math', async ({ page }) => {
   const field = await openEmptyEditor(page);
   const hex = Buffer.from(pngBase64, 'base64').toString('hex');
