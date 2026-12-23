@@ -1,5 +1,5 @@
 const paragraphElements = 'address, blockquote, div, h1, h2, h3, h4, h5, h6, li, ol, p, pre, ul';
-const mediaElements = 'img, table.mf-table, .inline-image-frame, .katex-rendered, [contenteditable="false"]';
+export const mediaElements = 'img, table.mf-table, .inline-image-frame, .katex-rendered, [contenteditable="false"]';
 
 function replaceLiteralBreaks(editor) {
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
@@ -18,7 +18,7 @@ function replaceLiteralBreaks(editor) {
   }
 }
 
-function collectLines(editor) {
+export function collectLines(editor) {
   const lines = [];
   const collect = scope => {
     const ownLines = [];

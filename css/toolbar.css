@@ -586,6 +586,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
+  margin-bottom: 16px;
 }
 
 .gdrive-open-row .btn { justify-content: center; min-height: 40px; }

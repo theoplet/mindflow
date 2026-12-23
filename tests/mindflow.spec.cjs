@@ -723,7 +723,7 @@ test('the formula dialog keeps command boundaries and inserts multiline TeX at t
   expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT $${source.replaceAll('\n', ' ')}$RIGHT`);
 });
 
-test('adding math from the toolbar preserves a formatted node label', async ({ page, hasTouch }) => {
+test('adding math from the properties panel preserves a formatted node label', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     window.katex = {
       render: (source, preview) => { preview.textContent = source; },
@@ -732,8 +732,9 @@ test('adding math from the toolbar preserves a formatted node label', async ({ p
     const map = window.mindflowApp.mindmap;
     map.updateNode(map.root.id, { text: '<b>Existing label</b>' });
     map.selectNode(map.root.id);
+    window.mindflowApp.showPropertiesPanel();
   });
-  await activate(page.locator('#btn-math-editor'), hasTouch);
+  await activate(page.locator('#props-add-math'), hasTouch);
   const input = page.locator('#math-input-latex');
   await expect(input).toHaveValue('');
   await input.fill('a=b');
@@ -1570,6 +1571,72 @@ test('spreadsheet cells paste inline, stay editable, and copy back as HTML and T
   expect(await cell(3,2).evaluate(el=>el.isContentEditable)).toBe(true);
 });
 
+test('alignment buttons align text inside table cells and survive saving, header changes and copying', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    const { app } = window;
+    app.mindmap.updateNode(app.mindmap.root.id, { text: 'Trước<br><table class="mf-table" style="width: 300px;"><tbody>' +
+      '<tr><td>một hai</td><td></td><td>ba</td></tr><tr><td>bốn</td><td>năm</td><td>sáu</td></tr></tbody></table><br>Sau' });
+    app.startEditing(app.mindmap.root.id);
+  });
+  const field = page.locator('#right-editor-content');
+  const press = async alignment => {
+    if (hasTouch) await revealEditorFormatting(page);
+    await activate(page.locator(`#right-fmt-align-${alignment}`), hasTouch);
+  };
+  const aligned = (root = field) => root.locator('table :is(th,td)').evaluateAll(cells => cells.map(cell => getComputedStyle(cell).textAlign));
+
+  await selectEditorText(field, 'hai');
+  for (const alignment of ['center', 'right', 'left', 'center']) {
+    await press(alignment);
+    expect(await aligned()).toEqual([alignment, 'left', 'left', 'left', 'left', 'left']);
+    expect(await page.evaluate(() => getSelection().toString())).toBe('hai');
+  }
+  // The table and the text around it stay where they were.
+  await expect(field.locator('div')).toHaveCount(0);
+
+  // A selection across cells is a rectangle, and an empty cell needs only the caret.
+  await field.evaluate(editor => {
+    const { rows } = editor.querySelector('table');
+    getSelection().setBaseAndExtent(rows[0].cells[1], 0, rows[1].cells[2].firstChild, 2);
+  });
+  await press('right');
+  const expected = ['center', 'right', 'right', 'left', 'right', 'right'];
+  expect(await aligned()).toEqual(expected);
+  await page.evaluate(() => window.app.undoRightEditor());
+  expect(await aligned()).toEqual(['center', 'left', 'left', 'left', 'left', 'left']);
+  await page.evaluate(() => window.app.redoRightEditor());
+  await field.evaluate(editor => getSelection().collapse(editor.querySelector('table').rows[0].cells[1], 0));
+  await press('center');
+  expected[1] = 'center';
+  expect(await aligned()).toEqual(expected);
+
+  await page.locator('#table-actions').selectOption('header');
+  await expect(field.locator('th')).toHaveCount(3);
+  expect(await aligned()).toEqual(expected);
+
+  const copied = target => target.evaluate(element => {
+    const clipboardData = new DataTransfer();
+    element.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }));
+    const doc = new DOMParser().parseFromString(clipboardData.getData('text/html'), 'text/html');
+    return [...doc.querySelectorAll('th,td')].map(cell => cell.style.textAlign || 'left');
+  });
+  await field.evaluate(editor => getSelection().collapse(editor.querySelector('td'), 0));
+  expect(await copied(field)).toEqual(expected);
+
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await expect.poll(() => aligned(page.locator('.root-node .node-text'))).toEqual(expected);
+  await page.evaluate(() => { document.activeElement?.blur(); getSelection().removeAllRanges(); });
+  expect(await copied(page.locator('body'))).toEqual(expected);
+
+  // Text and table selected together.
+  await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
+  expect(await aligned()).toEqual(expected);
+  await field.evaluate(editor => { editor.focus(); getSelection().selectAllChildren(editor); });
+  await press('right');
+  expect(await aligned()).toEqual(Array(6).fill('right'));
+  await expect(field.locator('div', { hasText: 'Trước' })).toHaveCSS('text-align', 'right');
+});
+
 const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 async function pasteInto(page, selector, data) {
@@ -2113,6 +2180,24 @@ test('hold a touch selection to move formatted text, and cancel without deleting
   }
 });
 
+test('the toolbar keeps the requested button order, and images can still be added from the node editor', async ({page, hasTouch})=>{
+  const ids = await page.locator('#toolbar .toolbar-btn').evaluateAll(buttons => buttons.map(button => button.id));
+  expect(ids.slice(0, 11)).toEqual(['btn-new-map', 'btn-open-map', 'btn-save-map', 'btn-gdrive',
+    'btn-add-sibling', 'btn-draw-free-line', 'btn-find', 'btn-export', 'btn-import',
+    'btn-add-central-topic', 'btn-bubble-settings']);
+  await expect(page.locator('#btn-math-editor, #btn-add-image')).toHaveCount(0);
+  await activate(page.locator('#btn-find'), hasTouch);
+  await expect(page.locator('#map-find')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openRootEditor(page, hasTouch);
+  await activate(page.locator('#right-fmt-more'), hasTouch);
+  const chooser = page.waitForEvent('filechooser');
+  await activate(page.locator('#right-fmt-image-btn'), hasTouch);
+  await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+  await expect(page.locator('#right-editor-content img')).toHaveCount(1);
+});
+
 test('the top toolbar slides left, stays accessible after scrolling, and remembers its state', async ({page, hasTouch})=>{
   const bar = page.locator('#toolbar');
   const toggle = page.locator('#toolbar-toggle');
@@ -2252,6 +2337,9 @@ test('each Drive connection guide is followed by its own input', async ({ page, 
   await activate(page.locator('#btn-gdrive'), hasTouch);
 
   const methods = page.locator('.gdrive-method');
+  const openBox = await page.locator('#btn-gdrive-open-file').boundingBox();
+  const firstBox = await methods.first().boundingBox();
+  expect(openBox.y + openBox.height).toBeLessThanOrEqual(firstBox.y);
   await expect(methods).toHaveCount(2);
   for (const [index, title, input] of [
     [0, 'cách 1 · Access Token', '#gdrive-access-token'],
@@ -2267,4 +2355,67 @@ test('each Drive connection guide is followed by its own input', async ({ page, 
     const inputBox = await method.locator(input).boundingBox();
     expect(inputBox.y).toBeGreaterThanOrEqual(guideBox.y + guideBox.height);
   }
+});
+
+test('wrapped text of a list item lines up with the text after its marker', async ({ page }) => {
+  const long = 'dsfdsff dsf ds dsd fdsf df dsf sdf dsfdsf dsf sdfsdfds '.repeat(4).trim();
+  const stored = [
+    'Đoạn thường ' + long,
+    '• ' + long,
+    '    • <b>' + long + '</b>',
+    '12. ' + long,
+    '<b>• ' + long,
+    '• đậm</b> ' + long,
+    '• công thức $x^2$ ' + long,
+    '',
+    '• ngắn<table class="mf-table"><tbody><tr><td>Ô</td></tr></tbody></table>',
+    '<div>• trong khối ' + long + '</div>cuối',
+  ].join('<br>');
+  const id = await page.evaluate(text => {
+    const { mindmap } = window.app;
+    mindmap.updateNode(mindmap.root.id, { text });
+    return mindmap.root.id;
+  }, stored);
+  const text = page.locator(`[data-node-id="${id}"] .node-text`);
+  await expect(text.locator('.list-line')).toHaveCount(8);
+
+  // The left edge of each visual row after the first equals that of the first word.
+  const offsets = () => text.evaluate(element => [...element.querySelectorAll('.list-line')].map(line => {
+    const scale = element.getBoundingClientRect().width / element.offsetWidth;
+    const marker = line.querySelector('.list-marker').getBoundingClientRect();
+    const rows = new Map();
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement.closest('.list-marker, .katex-rendered')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        const row = Math.round((rect.top + rect.height / 2 - marker.top) / scale / 12);
+        if (rect.width) rows.set(row, Math.min(rows.get(row) ?? Infinity, rect.left));
+      }
+    }
+    return { rows: rows.size, off: Math.max(...[...rows.values()].map(left => Math.abs(left - marker.right) / scale)) };
+  }));
+  const check = async () => {
+    const lines = await offsets();
+    expect(lines.filter(line => line.rows > 1)).toHaveLength(7);
+    for (const line of lines) expect(line.off).toBeLessThan(1);
+  };
+  await check();
+  // The indent follows the font size, and the stored text stays as it was written.
+  await page.evaluate(nodeId => window.app.mindmap.updateNode(nodeId, { fontSize: 28 }), id);
+  await expect(text).toHaveCSS('font-size', '28px');
+  await check();
+  expect(await page.evaluate(() => window.app.mindmap.root.text)).toBe(stored);
+  const plain = html => html.replace(/<[^>]*>/g, '');
+  const read = await text.evaluate(element => {
+    const { renderer } = window.app;
+    const copy = element.cloneNode(true);
+    copy.querySelectorAll('.katex-rendered').forEach(formula => formula.replaceWith('$x^2$'));
+    return renderer.getNodeTextHTML(copy);
+  });
+  expect(read).not.toContain('list-');
+  expect(plain(read)).toBe(plain(stored));
+  // A line that is not a list keeps its place.
+  await expect(text.locator('.list-line', { hasText: 'Đoạn thường' })).toHaveCount(0);
 });

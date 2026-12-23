@@ -1,9 +1,9 @@
-import { initOutline } from './outline.js?v=102.0';
+import { initOutline } from './outline.js?v=104.0';
 import { initFind } from './map_find.js';
 import { initCitedBy } from './cited_by.js';
 import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
-import { initInlineTables, prepareTables } from './inline_table.js';
+import { alignCells, initInlineTables, prepareTables } from './inline_table.js';
 import { clipboardKind, hasDocumentMedia, loadDocumentImages, readDocument } from './document_paste.js';
 import { clipboardHTML } from './google_docs_clipboard.js';
 import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js';
@@ -1281,10 +1281,6 @@ export class App {
       }
     });
 
-    $('#btn-add-image')?.addEventListener('click', () => {
-      this.triggerImageUpload();
-    });
-
     // Draw Free Line button
     $('#btn-draw-free-line')?.addEventListener('click', () => {
       this.drawing.setActive(false);
@@ -1325,10 +1321,6 @@ export class App {
 
     // AI
     $('#btn-ai').addEventListener('click', () => this.showModal('ai-modal'));
-    $('#btn-math-editor')?.addEventListener('click', () => {
-      this.drawing.setActive(false);
-      this.mathEditor.open();
-    });
 
     // Auto-layout toggle/ Import / GDrive
     $('#btn-export').addEventListener('click', () => this.showModal('export-modal'));
@@ -4485,6 +4477,11 @@ export class App {
     const setRightAlignment = (align) => {
       this.saveRightEditorLocalState();
       const range = restoreSelection();
+      if (range && alignCells(contentEl, range, align)) {
+        setEditorSelection(range);
+        this.saveRightEditorLocalState();
+        return;
+      }
       const aligned = range && alignEditorParagraphs(contentEl, range, align);
       if (aligned) setEditorSelection(aligned);
       else if (!range || !contentEl.hasChildNodes()) contentEl.style.textAlign = align;
