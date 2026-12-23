@@ -126,6 +126,12 @@
   pointer-events: none;
 }
 
+/* Color the icons themselves, so their copies in the quick actions match. */
+.icon-export { color: #fbbf24; }
+.icon-import { color: #34d399; }
+[data-theme='light'] .icon-export { color: #b45309; }
+[data-theme='light'] .icon-import { color: #047857; }
+
 /* 3. Toolbar separator */
 .toolbar-separator {
   width: 1px;

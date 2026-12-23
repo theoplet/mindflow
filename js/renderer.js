@@ -61,6 +61,7 @@ export class Renderer {
     this.renderedNodeText = new WeakMap();
     this.renderedNodeDrawings = new WeakMap();
     this.connectorElements = new Map();
+    this.nodeBorders = new WeakMap();
     this.arrowMarkerCache = new Map();
     
     // Callbacks
@@ -151,6 +152,8 @@ export class Renderer {
         this.createNodeElement(node, layoutInfo);
       }
     });
+
+    this.measureNodeBorders();
 
     // 3. Render SVG Connectors with synchronized animation
     if (this.connectorAnimFrame) {
@@ -979,10 +982,22 @@ export class Renderer {
     return dot;
   }
 
+  // Dots are placed from inside the border, whose width depends on the node
+  // style and is rounded to the pixels of the screen. Read it once per render,
+  // because dragging and animations reposition the dots on every frame.
+  measureNodeBorders() {
+    for (const element of this.nodeElements.values()) {
+      const { borderLeftWidth, borderTopWidth } = getComputedStyle(element);
+      this.nodeBorders.set(element, [parseFloat(borderLeftWidth) || 0, parseFloat(borderTopWidth) || 0]);
+    }
+  }
+
   positionContact(dot, x, y) {
     if (!dot) return;
     dot.hidden = x == null;
-    if (!dot.hidden) dot.style.transform = 'translate(' + (x - 1.5) + 'px,' + (y - 1.5) + 'px) translate(-50%,-50%)';
+    if (dot.hidden) return;
+    const [left, top] = this.nodeBorders.get(dot.parentNode) || [0, 0];
+    dot.style.transform = 'translate(' + (x - left) + 'px,' + (y - top) + 'px) translate(-50%,-50%)';
   }
 
   renderConnectors(rootNode, layoutData, connections = null) {
