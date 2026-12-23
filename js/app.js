@@ -1,5 +1,6 @@
 import { initOutline } from './outline.js?v=100.0';
 import { initFind } from './map_find.js';
+import { initCitedBy } from './cited_by.js';
 import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
 import { initInlineTables, prepareTables } from './inline_table.js';
@@ -272,6 +273,7 @@ export class App {
     this.outline = initOutline(this);
     this.setupRightEditorPanelListeners();
     this.find = initFind(this);
+    this.citedBy = initCitedBy(this);
     this.setupLineMenuListeners();
     this.setupFormattingBarListeners();
     this.setupLineContextBoxListeners();
@@ -512,9 +514,10 @@ export class App {
   }
 
   _doRenderMap() {
-    const restore = this.find?.reveal();
+    const restore = this.find?.reveal() ?? this.citedBy?.reveal();
     try { this.renderMapFrame(); } finally { restore?.(); }
     this.find?.paint();
+    this.citedBy?.paint();
     this.citations?.refresh();
   }
 
@@ -801,6 +804,7 @@ export class App {
     this.mindmap.selectNode(nodeId);
     markNodeColor(this.mindmap.findNode(nodeId)?.color);
     const menu = $('#context-menu');
+    $('#context-cited-count').textContent = this.citedBy.count(nodeId);
 
     // Position menu
     menu.style.left = `${e.clientX}px`;
@@ -2205,6 +2209,9 @@ export class App {
             this.mindmap.deleteNode(selected.id);
             if (parent) this.mindmap.selectNode(parent.id);
             showToast(this.i18n.t('toast.deleted'), 'info', 2000);
+            break;
+          case 'citedBy':
+            this.citedBy.open(selected.id);
             break;
           case 'properties':
             this.showPropertiesPanel();
