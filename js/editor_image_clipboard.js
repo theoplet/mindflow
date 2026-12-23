@@ -1,3 +1,4 @@
+import { portableTables } from './table_clipboard.js';
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
 
 const imageMarker = 'data-mindflow-clipboard-image';
@@ -38,15 +39,21 @@ export function storedImageSource(image) {
   return src && inlineImage.test(src) ? src : image.getAttribute('src');
 }
 
-/** HTML of a selection with pictures for the clipboard, or null without any. */
+/** HTML of a selection with pictures or tables, or null without either. */
 export function selectionClipboardHTML(range) {
   const box = document.createElement('div');
-  box.append(range.cloneContents());
-  if (!box.querySelector('img')) return null;
+  const parent = range.commonAncestorContainer;
+  const inside = parent.nodeType === 1 ? parent : parent.parentElement;
+  const table = !inside.closest('th,td') && inside.closest('table');
+  // Cells cannot stand without their table.
+  box.append(table ? table.cloneNode(true) : range.cloneContents());
+  if (!box.querySelector('img,table')) return null;
   box.querySelectorAll('[data-cite],.cite-value').forEach(el => el.replaceWith(...el.childNodes));
   box.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
   box.querySelectorAll('[data-editor-image-selected]').forEach(el => el.removeAttribute('data-editor-image-selected'));
+  box.querySelectorAll('[data-editor-cell]').forEach(el => el.removeAttribute('data-editor-cell'));
   portableImages(box);
+  portableTables(box);
   box.setAttribute(selectionMarker, '');
   box.style.whiteSpace = 'pre-wrap';
   return box.outerHTML;
