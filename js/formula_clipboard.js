@@ -1,0 +1,156 @@
+// Google Docs drops MathML and keeps only its letters, so a formula also needs
+// a picture. A copy event cannot wait, hence KaTeX's own layout is painted here.
+const formulaSource = 'data-mindflow-tex';
+const layoutSize = 64; // Lay out large: the picture stays sharp when printed.
+const shownSize = 16;
+
+const attribute = s => s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+
+/** Formulas in collapsed nodes have not made the browser load their fonts. */
+export function loadFormulaFonts() {
+  for (const face of document.fonts) {
+    if (/KaTeX/.test(face.family)) face.load().catch(() => {});
+  }
+}
+
+function overlap(a, b) {
+  const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top);
+  return { left, top, right: Math.max(left, Math.min(a.right, b.right)), bottom: Math.max(top, Math.min(a.bottom, b.bottom)) };
+}
+
+/** List what KaTeX shows, in screen positions. Null when a font is missing. */
+function paintSteps(root, ctx) {
+  const steps = [];
+  const rect = (left, top, right, bottom, color) => {
+    if (right > left && bottom > top) {
+      steps.push({ left, top, right, bottom, draw() { ctx.fillStyle = color; ctx.fillRect(left, top, right - left, bottom - top); } });
+    }
+  };
+
+  function text(node) {
+    const value = node.data.replace(/[\u200b\u2060\n]/g, '');
+    if (!value.trim()) return true;
+    const style = getComputedStyle(node.parentElement);
+    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    if (/KaTeX/.test(style.fontFamily) && !document.fonts.check(font, value)) return false;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    ctx.font = font;
+    const size = ctx.measureText(value), color = style.color;
+    const x = box.left, y = box.top + size.fontBoundingBoxAscent;
+    steps.push({ left: x - size.actualBoundingBoxLeft, top: y - size.actualBoundingBoxAscent,
+      right: x + size.actualBoundingBoxRight, bottom: y + size.actualBoundingBoxDescent,
+      draw() { ctx.font = font; ctx.fillStyle = color; ctx.fillText(value, x, y); } });
+    return true;
+  }
+
+  function shapes(svg) {
+    // Roots and wide arrows are drawn too long, and their parents cut them off.
+    let clip = svg.getBoundingClientRect();
+    for (let el = svg.parentElement; el !== root; el = el.parentElement) {
+      if (getComputedStyle(el).overflowX === 'hidden') clip = overlap(clip, el.getBoundingClientRect());
+    }
+    const style = getComputedStyle(svg);
+    for (const shape of svg.querySelectorAll('path,line')) {
+      const matrix = shape.getScreenCTM();
+      steps.push({ left: clip.left, top: clip.top, right: clip.right, bottom: clip.bottom, draw() {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top);
+        ctx.clip();
+        ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+        if (shape.localName === 'path') {
+          ctx.fillStyle = style.color;
+          ctx.fill(new Path2D(shape.getAttribute('d')));
+        } else {
+          ctx.strokeStyle = style.color;
+          ctx.lineWidth = parseFloat(getComputedStyle(shape).strokeWidth) || 1;
+          ctx.beginPath();
+          ctx.moveTo(shape.x1.baseVal.value, shape.y1.baseVal.value);
+          ctx.lineTo(shape.x2.baseVal.value, shape.y2.baseVal.value);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } });
+    }
+  }
+
+  function visit(node) {
+    if (node.nodeType === 3) return text(node);
+    if (node.nodeType !== 1) return true;
+    if (node.localName === 'svg') { shapes(node); return true; }
+    const style = getComputedStyle(node);
+    if (style.visibility !== 'hidden') {
+      const box = node.getBoundingClientRect();
+      if (!/^(?:transparent|rgba\(0, 0, 0, 0\))$/.test(style.backgroundColor)) {
+        rect(box.left, box.top, box.right, box.bottom, style.backgroundColor);
+      }
+      // Fraction bars, overlines and the lines of a matrix are borders.
+      const [top, right, bottom, left] = ['Top','Right','Bottom','Left'].map(side => parseFloat(style['border' + side + 'Width']) || 0);
+      rect(box.left, box.top, box.right, box.top + top, style.borderTopColor);
+      rect(box.left, box.bottom - bottom, box.right, box.bottom, style.borderBottomColor);
+      rect(box.left, box.top, box.left + left, box.bottom, style.borderLeftColor);
+      rect(box.right - right, box.top, box.right, box.bottom, style.borderRightColor);
+    }
+    return [...node.childNodes].every(visit);
+  }
+  return visit(root) && steps.length ? steps : null;
+}
+
+/** A PNG of a formula rendered by KaTeX, or null if it cannot be painted now. */
+export function formulaPicture(rendered) {
+  const source = rendered.querySelector('.katex-html');
+  if (!source) return null;
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:0;top:0;width:max-content;visibility:visible;color:#000;' +
+    'opacity:0;pointer-events:none;white-space:nowrap;text-align:left;text-indent:0;letter-spacing:normal';
+  const katex = document.createElement('span');
+  katex.className = 'katex';
+  katex.style.fontSize = layoutSize + 'px';
+  katex.append(document.importNode(source, true));
+  host.append(katex);
+  document.body.append(host);
+  try {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const steps = paintSteps(katex, ctx);
+    if (!steps) return null;
+    const edge = (key, pick) => pick(...steps.map(step => step[key]));
+    const padding = 4;
+    const left = Math.floor(edge('left', Math.min)) - padding, top = Math.floor(edge('top', Math.min)) - padding;
+    canvas.width = Math.ceil(edge('right', Math.max)) + padding - left;
+    canvas.height = Math.ceil(edge('bottom', Math.max)) + padding - top;
+    // Black on nothing cannot be read on a dark page.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(-left, -top);
+    steps.forEach(step => step.draw());
+    const src = canvas.toDataURL('image/png');
+    if (!src.startsWith('data:image/png')) return null; // Too large for a canvas.
+    const ratio = shownSize / layoutSize;
+    return { src, width: Math.max(1, Math.round(canvas.width * ratio)), height: Math.max(1, Math.round(canvas.height * ratio)) };
+  } catch {
+    return null;
+  } finally {
+    host.remove();
+  }
+}
+
+/** An equation for Word, and a picture or else the LaTeX for other apps. */
+export function formulaHTML(math, picture, tex, display) {
+  const fallback = picture
+    ? `<img src="${picture.src}" width="${picture.width}" height="${picture.height}" alt="${attribute(tex)}" ` +
+      `${formulaSource}="${attribute(tex)}"${display ? ' data-display="block"' : ''}>`
+    : attribute(tex);
+  return '<!--[if gte msEquation 12]>' + math + '<![endif]--><![if !msEquation]>' + fallback + '<![endif]>';
+}
+
+/** Turn copied formulas back into LaTeX when they return to MindFlow. */
+export function restoreFormulas(root) {
+  for (const image of root.querySelectorAll(`img[${formulaSource}]`)) {
+    const tex = image.getAttribute(formulaSource);
+    for (let node = image.previousSibling; node?.nodeType === 8; node = image.previousSibling) node.remove();
+    image.replaceWith(image.dataset.display === 'block' ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)');
+  }
+}

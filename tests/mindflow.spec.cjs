@@ -2302,6 +2302,8 @@ test('Word branch copy keeps tables, cell math, citations and collapsed subtrees
     document.body.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data}));
     const html = data.getData('text/html');
     const doc = new DOMParser().parseFromString(html,'text/html');
+    // Word reads the conditional comments, other apps read the rest.
+    const word = new DOMParser().parseFromString(html.replace(/<!--\[if[^\]]*\]>|<!\[endif\]-->/g,''),'text/html');
     const table = doc.querySelector('table');
     const plain = data.getData('text/plain').replaceAll('\r','');
     map.selectNode(target.id);
@@ -2328,18 +2330,69 @@ test('Word branch copy keeps tables, cell math, citations and collapsed subtrees
       headers:table?.querySelectorAll('th').length, width:table?.style.width,
       order:[table?.previousElementSibling?.textContent,table?.nextElementSibling?.textContent],
       breaks:table?.querySelectorAll('br').length, indent:table?.style.marginLeft,
-      math:doc.querySelectorAll('math').length, cellMath:!!table?.querySelector('td math msub'),
-      fraction:!!doc.querySelector('mfrac msup'), radical:!!doc.querySelector('math[display="block"] msqrt'),
-      leak:/katex-|contenteditable|annotation|data-cite|\\frac|\\sqrt/.test(html),
+      math:word.querySelectorAll('math').length, cellMath:!!word.querySelector('td math msub'),
+      fraction:!!word.querySelector('mfrac msup'), radical:!!word.querySelector('math[display="block"] msqrt'),
+      visibleMath:doc.querySelectorAll('math').length, pictures:doc.querySelectorAll('img[src^="data:image/png"]').length,
+      wordIndent:/table\.mf-indent-1\{margin-left:36pt\}/.test(html),
+      leak:/katex-|contenteditable|annotation|data-cite/.test(html) || /\\frac|\\sqrt/.test(doc.body.textContent),
       internal:clone?.children[0]?.text === node.text && clone?.children[0]?.children[0]?.text === leaf.text
     };
   });
-  expect(result).toMatchObject({cells:[2,2,2],headers:2,breaks:1,order:['Trước','Sau'],width:'',indent:'36pt',
-    math:4,cellMath:true,fraction:true,radical:true,leak:false,internal:true});
+  expect(result).toMatchObject({cells:[2,2,2],headers:2,breaks:1,order:['Trước','Sau'],width:'432pt',indent:'',wordIndent:true,
+    math:4,visibleMath:0,pictures:4,cellMath:true,fraction:true,radical:true,leak:false,internal:true});
   expect(result.plain.split('\n')).toHaveLength(3);
   expect(result.plain).toContain('P=\\frac{U^2}{R}\n\tTrước');
   expect(result.plain).toContain('\n\t\t\\sqrt{R^2+X^2} Xem Dòng điện I_{dc}');
   if (result.fallback !== null) expect(result.fallback).toBe(true);
+});
+
+test('a branch pasted into Google Docs has a wide table, formula pictures and indented list text', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const app = window.app, map = app.mindmap, parent = map.root.children[0];
+    map.updateNode(parent.id, {text:'Parent'});
+    map.addChild(parent.id, 'Title<br>• One<br>• Two &amp; three<br><br><table class="mf-table" style="width:1000px"><tbody>' +
+      '<tr><th>Head</th><th></th></tr><tr><td></td><td style="text-align:right">Right</td></tr></tbody></table>\\(\\sqrt[n]{x}\\)');
+    // The formula's node is not on the canvas, so its fonts were never needed.
+    map.updateNode(parent.id, {collapsed:true});
+    await Promise.all([...document.fonts].filter(face => /KaTeX/.test(face.family)).map(face => face.load()));
+    map.selectNode(parent.id);
+    getSelection().removeAllRanges();
+    const data = new DataTransfer();
+    document.body.dispatchEvent(new ClipboardEvent('copy', {bubbles:true, cancelable:true, clipboardData:data}));
+    const html = data.getData('text/html');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const image = document.importNode(doc.querySelector('img')), table = doc.querySelector('table');
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let dark = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 100) dark++;
+    const { parseOutline } = await import('/js/outline.js?v=131.0');
+    const { readDocument } = await import('/js/document_paste.js');
+    return {
+      corner:[...pixels.slice(0, 4)], ink:dark / (canvas.width * canvas.height),
+      size:[Number(image.getAttribute('width')), Number(image.getAttribute('height'))],
+      cells:[...table.rows].map(row => [...row.cells].map(cell => cell.textContent.trim())),
+      columns:[...table.querySelectorAll('col')].map(col => Number(col.getAttribute('width'))),
+      margin:table.style.marginLeft, align:table.rows[1].cells[1].querySelector('p').style.textAlign,
+      items:[...doc.querySelectorAll('p')].filter(p => p.textContent.startsWith('•'))
+        .map(p => [p.textContent, parseFloat(p.style.marginLeft) + parseFloat(p.style.textIndent), parseFloat(p.style.textIndent) < 0]),
+      outline:parseOutline('', html), back:readDocument(html).fragment.textContent,
+      leftovers:document.querySelectorAll('body > div > .katex').length
+    };
+  });
+  expect(result).toMatchObject({corner:[255,255,255,255], cells:[['Head',''],['','Right']], columns:[288,288], margin:'',
+    align:'right', items:[['• One',36,true],['• Two & three',36,true]], leftovers:0});
+  expect(result.outline).toEqual([{depth:0,text:'Parent'}, ...['Title','One','Two & three','\\(\\sqrt[n]{x}\\)'].map(text => ({depth:1,text}))]);
+  expect(result.back).toContain('\\(\\sqrt[n]{x}\\)');
+  expect(result.ink).toBeGreaterThan(.03);
+  expect(result.ink).toBeLessThan(.5);
+  expect(result.size[0]).toBeGreaterThan(15);
+  expect(result.size[1]).toBeLessThan(40);
 });
 
 test('the node menu starts with the colors and applies the picked one', async ({ page, hasTouch, browserName }) => {

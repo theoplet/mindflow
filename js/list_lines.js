@@ -1,7 +1,7 @@
 import { collectLines, mediaElements } from './text_alignment.js';
 
 // Lists are plain text: a bullet, number or letter typed at the start of a line.
-const listPrefix = /^[ \t\u00a0]*(?:[•◦▪●○■*-]|(?:\d{1,3}|[a-z]|[ivx]{2,5})[.)])[ \t\u00a0]+(?=\S|$)/i;
+export const listPrefix = /^[ \t\u00a0]*(?:[•◦▪●○■*-]|(?:\d{1,3}|[a-z]|[ivx]{2,5})[.)])[ \t\u00a0]+(?=\S|$)/i;
 const anyListPrefix = new RegExp(listPrefix.source.slice(1), 'i');
 
 // Find the marker and its spaces, unless an image, formula or table comes first.
