@@ -1,5 +1,7 @@
 // Google Docs drops MathML and keeps only its letters, so a formula also needs
 // a picture. A copy event cannot wait, hence KaTeX's own layout is painted here.
+import { letterMarks } from './latex_parts.js';
+
 const formulaSource = 'data-mindflow-tex';
 const layoutSize = 64; // Lay out large: the picture stays sharp when printed.
 const shownSize = 16;
@@ -99,12 +101,13 @@ function paintSteps(root, ctx) {
 }
 
 /** A PNG of a formula rendered by KaTeX, or null if it cannot be painted now. */
-export function formulaPicture(rendered) {
+export function formulaPicture(rendered, { color = '#000', size = shownSize } = {}) {
   const source = rendered.querySelector('.katex-html');
   if (!source) return null;
   const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:0;top:0;width:max-content;visibility:visible;color:#000;' +
+  host.style.cssText = 'position:fixed;left:0;top:0;width:max-content;visibility:visible;' +
     'opacity:0;pointer-events:none;white-space:nowrap;text-align:left;text-indent:0;letter-spacing:normal';
+  host.style.color = color;
   const katex = document.createElement('span');
   katex.className = 'katex';
   katex.style.fontSize = layoutSize + 'px';
@@ -128,7 +131,7 @@ export function formulaPicture(rendered) {
     steps.forEach(step => step.draw());
     const src = canvas.toDataURL('image/png');
     if (!src.startsWith('data:image/png')) return null; // Too large for a canvas.
-    const ratio = shownSize / layoutSize;
+    const ratio = size / layoutSize;
     return { src, width: Math.max(1, Math.round(canvas.width * ratio)), height: Math.max(1, Math.round(canvas.height * ratio)) };
   } catch {
     return null;
@@ -137,8 +140,65 @@ export function formulaPicture(rendered) {
   }
 }
 
+/** LaTeX with the marks by which MindFlow and most add-ons find a formula. */
+function delimited(tex, display) {
+  if (/[$\n]/.test(tex)) return display ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)';
+  return display ? '$$' + tex + '$$' : '$' + tex + '$';
+}
+
+/**
+ * Clipboard HTML, LaTeX and display mode of a formula which KaTeX rendered.
+ * Without HTML when it should be copied as LaTeX.
+ */
+export function formulaMarkup(rendered, { asLatex = false, ...look } = {}) {
+  // KaTeX produces both presentation HTML and MathML for the same equation.
+  const math = rendered.querySelector('.katex-mathml math')?.cloneNode(true);
+  const tex = rendered.querySelector('annotation[encoding="application/x-tex"]')?.textContent || rendered.textContent;
+  if (!math || math.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') return { tex };
+  const display = math.getAttribute('display') === 'block';
+  if (asLatex) return { tex: delimited(tex, display), display };
+  math.querySelectorAll('annotation,annotation-xml').forEach(el => el.remove());
+  const semantics = math.querySelector('semantics');
+  if (semantics) semantics.replaceWith(...semantics.childNodes);
+  joinWords(math);
+  return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered, look), tex, display) };
+}
+
+/** Put the marks of letters such as ế back on them, so that Word gets whole words. */
+function joinWords(math) {
+  const words = node => {
+    if (node?.localName === 'mtext') return node.textContent;
+    if (node?.localName !== 'mover') return null;
+    const mark = letterMarks[node.lastElementChild.textContent.trim()], letter = words(node.firstElementChild);
+    return mark && letter ? (letter + mark).normalize('NFC') : null;
+  };
+  for (const node of math.querySelectorAll('mover,mtext')) {
+    if (!math.contains(node)) continue;
+    let text = words(node);
+    if (text === null) continue;
+    for (let more; (more = words(node.nextElementSibling)) !== null; node.nextElementSibling.remove()) text += more;
+    const whole = document.createElementNS(math.namespaceURI, 'mtext');
+    whole.textContent = text;
+    node.replaceWith(whole);
+  }
+}
+
+/** Give the formulas in HTML from the editor, where they are LaTeX, a form for other apps. */
+export function portableFormulas(html, render) {
+  const template = document.createElement('template');
+  template.innerHTML = render(html);
+  for (const rendered of template.content.querySelectorAll('.katex-rendered')) {
+    const { html, tex } = formulaMarkup(rendered);
+    const markup = document.createElement('template');
+    if (html) markup.innerHTML = html;
+    else markup.content.append(tex);
+    rendered.replaceWith(markup.content);
+  }
+  return template.innerHTML;
+}
+
 /** An equation for Word, and a picture or else the LaTeX for other apps. */
-export function formulaHTML(math, picture, tex, display) {
+function formulaHTML(math, picture, tex, display) {
   const fallback = picture
     ? `<img src="${picture.src}" width="${picture.width}" height="${picture.height}" alt="${attribute(tex)}" ` +
       `${formulaSource}="${attribute(tex)}"${display ? ' data-display="block"' : ''}>`
@@ -151,6 +211,6 @@ export function restoreFormulas(root) {
   for (const image of root.querySelectorAll(`img[${formulaSource}]`)) {
     const tex = image.getAttribute(formulaSource);
     for (let node = image.previousSibling; node?.nodeType === 8; node = image.previousSibling) node.remove();
-    image.replaceWith(image.dataset.display === 'block' ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)');
+    image.replaceWith(delimited(tex, image.dataset.display === 'block'));
   }
 }

@@ -1,4 +1,4 @@
-import { initOutline } from './outline.js?v=131.0';
+import { initOutline } from './outline.js?v=137.0';
 import { initFind } from './map_find.js';
 import { initCitedBy } from './cited_by.js';
 import { bindEditorMoves } from './editor_move.js';
@@ -30,13 +30,14 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=103.0';
+import { I18n } from './i18n.js?v=137.0';
 import { AI } from './ai.js';
 import { GDrive } from './gdrive.js?v=101.0';
 import { parseDriveState, clearDriveState } from './drive_state.js';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
+import { portableFormulas } from './formula_clipboard.js';
 import { resizeInlineImage } from './image_resize.js';
 import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
 import { alignEditorParagraphs } from './text_alignment.js';
@@ -805,6 +806,7 @@ export class App {
     markNodeColor(this.mindmap.findNode(nodeId)?.color);
     const menu = $('#context-menu');
     $('#context-cited-count').textContent = this.citedBy.count(nodeId);
+    this.showFormulaCopyChoice();
 
     // Position menu
     menu.style.left = `${e.clientX}px`;
@@ -1103,6 +1105,16 @@ export class App {
     $('#btn-copy-branch').disabled = !field && !selected;
     $('#btn-cut-branch').disabled = !field && (!selected || this.mindmap.isRoot(selected.id));
     $('#btn-paste-branch').disabled = !field && !(this.pendingBranchCut ? this.canPasteBranch(selected) : selected);
+  }
+
+  formulasAsLatex() {
+    return this.storage.getPreference('copyFormulas', 'picture') === 'latex';
+  }
+
+  showFormulaCopyChoice() {
+    const label = $('#context-formula-copy');
+    label.dataset.i18n = this.formulasAsLatex() ? 'context.formulasLatex' : 'context.formulasPicture';
+    label.textContent = this.i18n.t(label.dataset.i18n);
   }
 
   copySelectedBranch(event) {
@@ -2215,6 +2227,11 @@ export class App {
             break;
           case 'copy':
             this.copySelectedBranch();
+            break;
+          case 'copyFormulas':
+            this.storage.setPreference('copyFormulas', this.formulasAsLatex() ? 'picture' : 'latex');
+            this.showFormulaCopyChoice();
+            showToast(this.i18n.t(this.formulasAsLatex() ? 'toast.formulasLatex' : 'toast.formulasPicture'), 'info', 4000);
             break;
           case 'cut':
             this.cutSelectedBranch();
@@ -4252,7 +4269,9 @@ export class App {
       contentEl.addEventListener(type, event => {
         if (event.defaultPrevented || !event.clipboardData) return;
         const range = editorSelection();
-        const html = range && !range.collapsed && selectionClipboardHTML(range);
+        const html = range && !range.collapsed &&
+          selectionClipboardHTML(range, content => this.formulasAsLatex() ? content
+            : portableFormulas(content, text => this.renderer.formatNodeText(text)));
         if (!html) return;
         event.clipboardData.setData('text/html', html);
         event.clipboardData.setData('text/plain', window.getSelection().toString());

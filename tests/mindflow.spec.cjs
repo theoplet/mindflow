@@ -1957,7 +1957,7 @@ test('pasting a Word selection reads pictures from RTF and equations from Office
   await expect(field.locator('img')).toHaveAttribute('src', /^data:image\//);
   await expect(field.locator('img')).toHaveCSS('width', '120px');
   await expect(field.locator('table')).toHaveCount(0);
-  expect(await field.evaluate(el => el.textContent)).toBe('Một đoạn\\({x}_{n}\\frac{1}{2}\\)');
+  expect(await field.evaluate(el => el.textContent)).toBe('Một đoạn\\(x_{n}\\frac{1}{2}\\)');
 });
 
 test('an unreadable picture leaves a visible note and prose with a final line break is not a table', async ({ page }) => {
@@ -2346,6 +2346,163 @@ test('Word branch copy keeps tables, cell math, citations and collapsed subtrees
   if (result.fallback !== null) expect(result.fallback).toBe(true);
 });
 
+test('a copied branch keeps text formats and links, with formulas as pictures or as LaTeX', async ({page}) => {
+  const copy = () => page.evaluate(async () => {
+    const app = window.app, data = new DataTransfer(), exec = document.execCommand;
+    getSelection().removeAllRanges();
+    document.execCommand = () => document.body.dispatchEvent(new ClipboardEvent('copy', {bubbles:true, cancelable:true, clipboardData:data}));
+    try { await app.copySelectedBranch(); } finally { document.execCommand = exec; }
+    const html = data.getData('text/html'), doc = new DOMParser().parseFromString(html, 'text/html');
+    const css = text => [...doc.querySelectorAll('span,a')].find(el => el.textContent === text)?.getAttribute('style');
+    return {
+      css:Object.fromEntries(['Parent','the ','site','it','both','red','marked','blue'].map(text => [text, css(text)])),
+      hrefs:[...doc.querySelectorAll('a')].map(a => a.getAttribute('href')),
+      right:[...doc.querySelectorAll('p')].find(p => p.textContent.includes('blue')).style.textAlign,
+      text:doc.body.textContent, plain:data.getData('text/plain'), word:(html.match(/<!--\[if gte msEquation/g) || []).length,
+      formulas:[...doc.querySelectorAll('img[data-mindflow-tex]')].map(image => [image.alt, Number(image.getAttribute('height'))])
+    };
+  });
+  const id = await page.evaluate(() => {
+    const map = window.app.mindmap, parent = map.root.children[0];
+    map.updateNode(parent.id, {text:'Parent', fontWeight:'bold', textAlign:'center', textColor:'#ffffff', fontSize:20});
+    map.addChild(parent.id, 'See <a href="https://example.com/?a=1&amp;b=2">the <b>site</b></a>, <i>it</i> <u><s>both</s></u> ' +
+      '<span style="color:rgb(255, 0, 0);font-size:28px;font-family:Georgia">red $x$</span><span style="background-color:#fef08a">marked</span>' +
+      '<div style="text-align:right">$x$ is <font color="#0000ff">blue</font></div>$$\\frac{a}{b}$$');
+    map.selectNode(parent.id);
+    return parent.id;
+  });
+  const picture = await copy();
+  expect(picture.css).toEqual({Parent:'font-weight:bold;font-size:15pt', 'the ':'color:#1155cc', site:'font-weight:bold;color:#1155cc',
+    it:'font-style:italic', both:'text-decoration:underline line-through', 'red':undefined, marked:'background-color:#fef08a', blue:'color:#0000ff'});
+  expect(picture.hrefs).toEqual(['https://example.com/?a=1&b=2', 'https://example.com/?a=1&b=2']);
+  expect(picture.right).toBe('right');
+  expect(picture.word).toBe(3);
+  expect(picture.text).not.toContain('$');
+  expect(picture.formulas.map(([tex]) => tex)).toEqual(['x', 'x', '\\frac{a}{b}']);
+  // The first formula stands in larger text.
+  expect(picture.formulas[0][1]).toBeGreaterThan(picture.formulas[1][1] * 1.5);
+
+  await page.evaluate(id => {
+    window.app.handleContextMenu(id, {clientX:200, clientY:200});
+    document.querySelector('[data-action="copyFormulas"]').click();
+  }, id);
+  await expect(page.locator('#context-formula-copy')).toHaveAttribute('data-i18n', 'context.formulasLatex');
+  const latex = await copy();
+  expect(latex.formulas).toEqual([]);
+  expect(latex.word).toBe(0);
+  expect(latex.text).toContain('red $x$');
+  expect(latex.text).toContain('$x$ is blue');
+  expect(latex.text).toContain('$$\\frac{a}{b}$$');
+  expect(latex.plain).toContain('$$\\frac{a}{b}$$');
+  await page.reload();
+  expect(await page.evaluate(() => window.app.formulasAsLatex())).toBe(true);
+});
+
+// The markup which Word 16 made from word-equations-in.html, rebuilt from a listing. The
+// one-line forms are its LaTeX and UnicodeMath views of an equation.
+test('equations pasted from Word keep rows, columns and brackets in each of its views', async ({page}) => {
+  const equations = require('./fixtures/word-equations-out.json');
+  for (const [view, list] of Object.entries(equations)) {
+    const results = await page.evaluate(async list => {
+      const { readDocument } = await import('/js/document_paste.js');
+      return list.map(({ word }) => {
+        const html = '<html xmlns:w="urn:schemas-microsoft-com:office:word"><body><p class=MsoNormal>So <!--[if gte msEquation 12]>' + word +
+          '<![endif]--><![if !msEquation]><img width=73 height=55 src="file:///C:/clip_image002.png"><![endif]> end</p></body></html>';
+        const { fragment } = readDocument(html), text = fragment.textContent;
+        const holder = document.createElement('div');
+        holder.innerHTML = window.app.renderer.formatNodeText(text.replaceAll('&', '&amp;').replaceAll('<', '&lt;'));
+        return { text, pictures:fragment.querySelectorAll('img').length, formulas:holder.querySelectorAll('.katex-mathml').length, errors:holder.querySelectorAll('.katex-error').length };
+      });
+    }, list);
+    results.forEach((result, i) => expect(result, `${view} ${i + 1}`).toEqual({ text:`So \\(${list[i].latex}\\) end`, pictures:0, formulas:1, errors:0 }));
+  }
+});
+
+test('equations from a web page keep matrices, and words in a formula reach Word whole', async ({page}) => {
+  const formulas = ['\\begin{cases}x+y=1 \\\\ x-y=0\\end{cases}', '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}', '\\begin{bmatrix}1 & \\frac{1}{2}\\end{bmatrix}+1',
+    '\\sum_{i=1}^{n}i^{2}', '\\boxed{x=1}', '\\underbrace{a+b}_{n}', '\\widehat{ABC}+\\bar{x}', '\\lim_{x\\to 0}\\frac{\\sin x}{x}', '\\text{vận tốc ếch}=5\\%'];
+  const results = await page.evaluate(async formulas => {
+    const { mathToLatex } = await import('/js/math_to_latex.js');
+    const { formulaMarkup } = await import('/js/formula_clipboard.js');
+    return formulas.map(tex => {
+      const holder = document.createElement('div');
+      holder.innerHTML = window.app.renderer.formatNodeText('$' + tex + '$');
+      const word = document.createElement('div');
+      word.innerHTML = formulaMarkup(holder).html.replace(/<!--\[if[^>]*>|<!\[endif\]-->[^]*$/g, '');
+      return mathToLatex(word.querySelector('math')).replace(/\s+/g, '');
+    });
+  }, formulas);
+  expect(results).toEqual(formulas.map(tex => tex.replace(/\s+/g, '')));
+});
+
+test('formulas selected in the editor are copied as pictures and return as LaTeX', async ({page}) => {
+  const field = await openEmptyEditor(page);
+  const copy = () => field.evaluate(async editor => {
+    editor.innerHTML = 'Before <b>bold</b> $\\sqrt[3]{x}$ after';
+    editor.focus();
+    getSelection().selectAllChildren(editor);
+    const data = new DataTransfer();
+    const event = new ClipboardEvent('copy', {bubbles:true, cancelable:true, clipboardData:data});
+    editor.dispatchEvent(event);
+    const { readDocument } = await import('/js/document_paste.js');
+    const html = data.getData('text/html');
+    return {own:event.defaultPrevented, picture:/<img[^>]+image\/png/.test(html), back:readDocument(html).fragment.textContent};
+  });
+  expect(await copy()).toEqual({own:true, picture:true, back:'Before bold $\\sqrt[3]{x}$ after'});
+  // The browser copies the LaTeX as it stands in the editor.
+  await page.evaluate(() => window.app.storage.setPreference('copyFormulas', 'latex'));
+  expect((await copy()).own).toBe(false);
+});
+
+test('a copied branch carries stored pictures and drawings, also from collapsed nodes', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const app = window.app, map = app.mindmap, parent = map.root.children[0];
+    const picture = (type, color) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 150;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, color === 'red' ? 300 : 150, 150);
+      return canvas.toDataURL(type);
+    };
+    map.updateNode(parent.id, {text:'Parent'});
+    map.addChild(parent.id, 'Before <img src="' + picture('image/webp', 'red') + '" style="width:1000px"> after');
+    const attached = map.addChild(parent.id, '');
+    map.updateNode(attached.id, {images:[{src:picture('image/webp', 'blue'), width:200}],
+      drawing:[{id:'d1', tool:'pen', color:'#00aa00', width:4, points:[[0,0],[40,30],[90,10]]}]});
+    map.addChild(attached.id, 'Child');
+    map.addChild(parent.id, '<table class="mf-table" style="width:400px"><tbody><tr><td><img src="' +
+      picture('image/png', 'red') + '" style="width:900px"></td><td>x</td></tr></tbody></table>');
+    map.updateNode(parent.id, {collapsed:true});
+    map.selectNode(parent.id);
+    getSelection().removeAllRanges();
+    // The browser gives the late copy its own event, which holds the data.
+    const exec = document.execCommand;
+    const data = new DataTransfer();
+    document.execCommand = () => document.body.dispatchEvent(new ClipboardEvent('copy', {bubbles:true, cancelable:true, clipboardData:data}));
+    try { await app.copySelectedBranch(); } finally { document.execCommand = exec; }
+    const html = data.getData('text/html');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const images = [];
+    for (const image of doc.querySelectorAll('img')) {
+      const copy = document.importNode(image);
+      await copy.decode();
+      images.push([image.src.slice(5, image.src.indexOf(';')), Number(image.getAttribute('width')),
+        Math.abs(copy.naturalWidth / copy.naturalHeight - image.getAttribute('width') / image.getAttribute('height')) < .1,
+        !!image.closest('td')]);
+    }
+    const { parseOutline } = await import('/js/outline.js?v=137.0');
+    return {images, outline:parseOutline('', html), plain:data.getData('text/plain')};
+  });
+  expect(result.images).toEqual([
+    ['image/jpeg', 576, true, false], ['image/png', 200, true, false], ['image/png', expect.any(Number), true, false],
+    ['image/png', 184, true, true]]);
+  expect(result.outline.slice(0, 5)).toEqual([{depth:0,text:'Parent'}, {depth:1,text:'Before ▧ after'}, {depth:1,text:'▧'},
+    {depth:1,text:'▧'}, {depth:2,text:'Child'}]);
+  expect(result.plain).toContain('Before ▧ after');
+});
+
 test('a branch pasted into Google Docs has a wide table, formula pictures and indented list text', async ({page}) => {
   const result = await page.evaluate(async () => {
     const app = window.app, map = app.mindmap, parent = map.root.children[0];
@@ -2371,7 +2528,7 @@ test('a branch pasted into Google Docs has a wide table, formula pictures and in
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     let dark = 0;
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 100) dark++;
-    const { parseOutline } = await import('/js/outline.js?v=131.0');
+    const { parseOutline } = await import('/js/outline.js?v=137.0');
     const { readDocument } = await import('/js/document_paste.js');
     return {
       corner:[...pixels.slice(0, 4)], ink:dark / (canvas.width * canvas.height),
@@ -2387,8 +2544,8 @@ test('a branch pasted into Google Docs has a wide table, formula pictures and in
   });
   expect(result).toMatchObject({corner:[255,255,255,255], cells:[['Head',''],['','Right']], columns:[288,288], margin:'',
     align:'right', items:[['• One',36,true],['• Two & three',36,true]], leftovers:0});
-  expect(result.outline).toEqual([{depth:0,text:'Parent'}, ...['Title','One','Two & three','\\(\\sqrt[n]{x}\\)'].map(text => ({depth:1,text}))]);
-  expect(result.back).toContain('\\(\\sqrt[n]{x}\\)');
+  expect(result.outline).toEqual([{depth:0,text:'Parent'}, ...['Title','One','Two & three','$\\sqrt[n]{x}$'].map(text => ({depth:1,text}))]);
+  expect(result.back).toContain('$\\sqrt[n]{x}$');
   expect(result.ink).toBeGreaterThan(.03);
   expect(result.ink).toBeLessThan(.5);
   expect(result.size[0]).toBeGreaterThan(15);
