@@ -202,7 +202,7 @@ export function initOutline(app) {
     const rows=[];
     function visit(item,depth) {
       rows.push(branchRow(app,item,depth));
-      item.children?.forEach(child=>visit(child,depth+1));
+      app.childrenByHeight(item).forEach(child=>visit(child,depth+1));
     }
     visit(node,0);
     const token=generateId();

@@ -541,26 +541,6 @@ export class MindMap {
     return this.selectedNodeId ? this.findNode(this.selectedNodeId) : null;
   }
 
-  getFirstChild(nodeId) {
-    return getVisibleChildren(this.findNode(nodeId))[0] || null;
-  }
-
-  getLastChild(nodeId) {
-    return getVisibleChildren(this.findNode(nodeId)).at(-1) || null;
-  }
-
-  getPreviousSibling(nodeId) {
-    const siblings = getVisibleChildren(this.getParent(nodeId));
-    const index = siblings.findIndex(node => node.id === nodeId);
-    return index > 0 ? siblings[index - 1] : null;
-  }
-
-  getNextSibling(nodeId) {
-    const siblings = getVisibleChildren(this.getParent(nodeId));
-    const index = siblings.findIndex(node => node.id === nodeId);
-    return index < 0 ? null : siblings[index + 1] || null;
-  }
-
   toJSON(dedupeImages = true) {
     const drawings = deepClone(this.drawings);
     const bubble = normalizeBubble(this.bubble);

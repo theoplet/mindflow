@@ -118,10 +118,11 @@ export class Exporter {
    * Export to Markdown.
    * @param {Object} rootNode - The root node of the tree.
    * @param {string} filename - Output filename.
+   * @param {Function} childrenOf - Returns a node's children in output order.
    */
-  exportMarkdown(rootNodeOrRoots, filename = 'mindmap.md') {
+  exportMarkdown(rootNodeOrRoots, filename = 'mindmap.md', childrenOf = node => node.children || []) {
     try {
-      const mdString = this._treeToMarkdown(rootNodeOrRoots);
+      const mdString = this._treeToMarkdown(rootNodeOrRoots, childrenOf);
       this._downloadFile(mdString, filename, 'text/markdown');
     } catch (error) {
       console.error('Markdown export failed:', error);
@@ -132,14 +133,15 @@ export class Exporter {
   /**
    * Helper: convert tree or array of root nodes to markdown string.
    * @param {Object|Array} nodeOrRoots - Node or Array of root nodes to convert.
+   * @param {Function} childrenOf - Returns a node's children in output order.
    * @param {number} depth - Current depth.
    * @returns {string} Markdown string.
    * @private
    */
-  _treeToMarkdown(nodeOrRoots, depth = 0) {
+  _treeToMarkdown(nodeOrRoots, childrenOf, depth = 0) {
     if (!nodeOrRoots) return '';
     if (Array.isArray(nodeOrRoots)) {
-      return nodeOrRoots.map(r => this._treeToMarkdown(r, depth)).filter(Boolean).join('\n---\n\n');
+      return nodeOrRoots.map(r => this._treeToMarkdown(r, childrenOf, depth)).filter(Boolean).join('\n---\n\n');
     }
     const node = nodeOrRoots;
     let result = '';
@@ -164,10 +166,8 @@ export class Exporter {
       result += `${notesLines}\n\n`;
     }
 
-    if (node.children && node.children.length > 0) {
-      for (const child of node.children) {
-        result += this._treeToMarkdown(child, depth + 1);
-      }
+    for (const child of childrenOf(node)) {
+      result += this._treeToMarkdown(child, childrenOf, depth + 1);
     }
     
     return result;

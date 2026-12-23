@@ -85,7 +85,7 @@ export function initFind(app) {
         offset+=query.length;
       }
       const childrenPath=path.concat(node);
-      for (const child of node.children) visit(child,childrenPath);
+      for (const child of app.childrenByHeight(node)) visit(child,childrenPath);
     }
     if (query) owner.roots.forEach(root=>visit(root,[]));
     index=matches.length ? 0 : -1;
