@@ -3,6 +3,11 @@
    ========================================================================== */
 
 /* 1. Top toolbar */
+:root {
+  /* Where panels under the top toolbar start: bar 12-78px with its scrollbar, plus a gap. */
+  --below-toolbar: calc(88px + env(safe-area-inset-top, 0px));
+}
+
 #toolbar,
 .properties-body,
 .right-editor-body {
@@ -31,8 +36,8 @@
 #toolbar-dock.is-collapsed::before { flex-grow: 0; }
 
 #toolbar-toggle {
-  flex: 0 0 44px;
-  height: 44px;
+  flex: 0 0 58px;
+  height: 58px;
   margin-right: 6px;
   z-index: 1;
   pointer-events: auto;
@@ -44,7 +49,7 @@
   color: var(--color-text-secondary);
 }
 
-#toolbar-toggle svg { width: 20px; height: 20px; }
+#toolbar-toggle svg { width: 30px; height: 30px; }
 #toolbar-toggle:hover { color: var(--color-text); background: var(--color-surface-hover); }
 #toolbar-toggle:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
 #toolbar-toggle[aria-expanded="false"] {
@@ -57,7 +62,7 @@
 #toolbar-dock.is-collapsed #toolbar {
   visibility: hidden;
   pointer-events: none;
-  transform: translateX(calc(-100% - 64px - env(safe-area-inset-left, 0px)));
+  transform: translateX(calc(-100% - 78px - env(safe-area-inset-left, 0px)));
   opacity: 0;
 }
 
@@ -89,7 +94,27 @@
 
 /* 2. Toolbar buttons */
 #toolbar .toolbar-btn {
-  height: 32px;
+  width: 54px;
+  height: 48px;
+}
+
+#toolbar .toolbar-btn svg {
+  width: 27px;
+  height: 27px;
+}
+
+#toolbar .lang-indicator { font-size: 18px; }
+#toolbar > .toolbar-separator { height: 36px; }
+#toolbar #map-name { font-size: 18px; }
+#toolbar #canvas-palette { width: 170px; height: 44px; font-size: 16px; }
+
+/* Give the larger buttons the room first, so a 1536px screen shows them all. */
+@media (max-width: 1900px) {
+  #toolbar { gap: 0; padding-inline: 8px; }
+  #toolbar .toolbar-group { gap: 0; }
+  #toolbar .logo, #toolbar .logo + .toolbar-separator { display: none; }
+  #toolbar #map-name { width: clamp(110px, calc(50vw - 642px), 185px); }
+  #toolbar #canvas-palette { width: clamp(100px, calc(50vw - 658px), 170px); }
 }
 
 .toolbar-btn {
@@ -190,9 +215,9 @@
 #properties-panel {
   position: fixed;
   right: max(12px, env(safe-area-inset-right, 0px));
-  top: calc(80px + env(safe-area-inset-top, 0px));
+  top: var(--below-toolbar);
   width: min(288px, calc(100vw - 24px));
-  max-height: calc(100dvh - 120px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 128px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
@@ -1084,18 +1109,12 @@
 }
 
 @media (any-pointer: coarse) {
-  #toolbar #map-name,
   .modal-overlay :is(input, textarea, select),
   .right-editor-drawer .right-editor-content,
   #line-context-box input { font-size: 16px; }
 
-  #toolbar .toolbar-btn {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
   #zoom-controls {
-    top: calc(84px + env(safe-area-inset-top, 0px));
+    top: var(--below-toolbar);
     bottom: auto;
   }
 
@@ -1372,11 +1391,11 @@
 /* Connector inspector */
 .line-context-box {
   position: fixed;
-  top: 80px;
+  top: var(--below-toolbar);
   right: 12px;
   width: min(360px, calc(100vw - 24px));
   box-sizing: border-box;
-  max-height: calc(100vh - 92px);
+  max-height: calc(100vh - 100px);
   max-height: calc(var(--visible-height, 100dvh) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2112,8 +2131,6 @@
   .right-editor-footer { gap: 4px; }
   .right-editor-body { padding: 10px; gap: 10px; }
   #toolbar #map-name { width: clamp(78px, 18vw, 160px); }
-  #toolbar .logo { display: none; }
-  #toolbar .logo + .toolbar-separator { display: none; }
 }
 @media (min-width: 761px) and (max-height: 520px) and (orientation: landscape) {
   .right-editor-drawer { top: max(6px, env(safe-area-inset-top)); }
@@ -2427,15 +2444,15 @@
 .map-tool-popover button { padding: 0 9px; border:0; background:transparent; color:inherit; border-radius:8px; min-height:34px; min-width:34px; cursor:pointer; }
 .map-tool-popover button:hover { background:var(--color-surface-hover); }
 .map-tool-popover button:disabled { opacity:.4; cursor:default; }
-#map-find { right: max(10px, env(safe-area-inset-right)); top:calc(78px + env(safe-area-inset-top)); width:min(382px, calc(100vw - 20px)); }
+#map-find { right: max(10px, env(safe-area-inset-right)); top:var(--below-toolbar); width:min(382px, calc(100vw - 20px)); }
 body:has(#right-editor-panel.open) #map-find { left: max(10px, env(safe-area-inset-left)); right:auto; }
 #map-find button, #cite-close { font-size:18px; }
 #find-count { font-size:12px; font-variant-numeric: tabular-nums; white-space:nowrap; }
 #find-query { flex:1; min-width:0; background:transparent; border:0; color:inherit; font-size:16px; padding:7px; outline:none; }
 #map-find:focus-within { border-color:var(--color-primary); }
 #cited-by {
-  right:max(10px,env(safe-area-inset-right)); top:calc(78px + env(safe-area-inset-top));
-  width:min(340px,calc(100vw - 20px)); max-height:min(460px,calc(var(--visible-height,100dvh) - 96px));
+  right:max(10px,env(safe-area-inset-right)); top:var(--below-toolbar);
+  width:min(340px,calc(100vw - 20px)); max-height:min(460px,calc(var(--visible-height,100dvh) - 106px));
   flex-direction:column; align-items:stretch; padding:8px 10px;
 }
 body:has(#right-editor-panel.open) #cited-by { left:max(10px,env(safe-area-inset-left)); right:auto; }
@@ -2453,7 +2470,7 @@ body:has(#right-editor-panel.open) #cited-by { left:max(10px,env(safe-area-inset
 .cited-by-count::before { content:'('; } .cited-by-count::after { content:')'; }
 #cited-by-list small { display:block; opacity:.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #cited-by-empty { margin:0; padding:9px; opacity:.75; }
-#cite-picker { left:50%; transform:translateX(-50%); top:calc(78px + env(safe-area-inset-top)); padding-left:14px; white-space:nowrap; }
+#cite-picker { left:50%; transform:translateX(-50%); top:var(--below-toolbar); padding-left:14px; white-space:nowrap; }
 #cite-cancel, #cite-copy { color:var(--color-primary); font-weight:600; }
 #cite-tools {
   width:min(256px,calc(100vw - 16px)); max-height:calc(var(--visible-height, 100dvh) - 12px);
