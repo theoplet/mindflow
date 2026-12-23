@@ -7,6 +7,7 @@ const cellOf = node => {
   return cell?.closest('[data-cite]') ? null : cell;
 };
 const widthFor = count => Math.max(96, Math.min(1600, count * 88));
+const NEW_TABLE_WIDTH = 1000;
 const columns = table => table.rows[0].cells.length;
 
 export function prepareTables(content) {
@@ -32,7 +33,7 @@ function resizeColumns(table, oldCount) {
 
 // Both paste and manual insertion create the same DOM. Host contenteditable
 // provides native caret positioning, text selection, input methods and styling.
-function newTable(values, header) {
+function newTable(values, header, width) {
   const table = document.createElement('table');
   table.className = 'mf-table';
   table.draggable = false;
@@ -41,7 +42,8 @@ function newTable(values, header) {
     const row = body.insertRow();
     for (const value of line) row.append(makeCell(i === 0 && header, value));
   }
-  table.style.width = widthFor(columns(table)) + 'px';
+  if (width) table.dataset.fullWidth = ''; // The node grows to fit it.
+  table.style.width = (width || widthFor(columns(table))) + 'px';
   resizeColumns(table);
   return table;
 }
@@ -140,14 +142,14 @@ export function initInlineTables(app, content, {editorSelection, restoreSelectio
     else if (link && content.contains(link)) r.setStartAfter(link);
     else if (pasted && !r.collapsed) r.deleteContents();
     r.collapse(cell || link ? true : false);
-    const table = newTable(grid.values, grid.header);
+    const table = newTable(grid.values, grid.header, grid.width);
     r.insertNode(table);
     place(table.rows[0].cells[0]);
   }
 
   get('right-fmt-table').onclick = () => {
     const range = restoreSelection();
-    edit(() => insert(range, {values:Array.from({length:3}, () => ['','','']), header:true}, false));
+    edit(() => insert(range, {values:Array.from({length:3}, () => ['','','']), header:true, width:NEW_TABLE_WIDTH}, false));
   };
 
   function paste(e) {
