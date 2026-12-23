@@ -30,7 +30,7 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=101.0';
+import { I18n } from './i18n.js?v=102.0';
 import { AI } from './ai.js';
 import { GDrive } from './gdrive.js';
 import { parseDriveState, clearDriveState } from './drive_state.js';

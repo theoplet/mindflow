@@ -2214,3 +2214,25 @@ test('the node menu starts with the colors and applies the picked one', async ({
   await page.evaluate(() => window.app.undo());
   await expect(node).toHaveAttribute('data-node-color', '#92400e');
 });
+
+test('each Drive connection guide is followed by its own input', async ({ page, hasTouch }) => {
+  await page.goto('/');
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+
+  const methods = page.locator('.gdrive-method');
+  await expect(methods).toHaveCount(2);
+  for (const [index, title, input] of [
+    [0, 'cách 1 · Access Token', '#gdrive-access-token'],
+    [1, 'cách 2 · OAuth Client ID', '#gdrive-client-id'],
+  ]) {
+    const method = methods.nth(index);
+    const guide = method.locator('.gdrive-guide');
+    await expect(guide.locator('summary')).toContainText(title);
+    await expect(method.locator(input)).toBeVisible();
+    await activate(guide.locator('summary'), hasTouch);
+    await expect(guide.locator('ol')).toBeVisible();
+    const guideBox = await guide.boundingBox();
+    const inputBox = await method.locator(input).boundingBox();
+    expect(inputBox.y).toBeGreaterThanOrEqual(guideBox.y + guideBox.height);
+  }
+});
