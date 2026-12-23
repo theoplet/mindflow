@@ -396,7 +396,7 @@ export class I18n {
         'cite.line': 'Hiện đường nối từ nguồn',
         'cite.copy': 'Sao chép nội dung',
         'cite.cancel': 'Hủy',
-        'cite.missing': 'Không tìm thấy node nguồn',
+        'cite.missing': '[❌Ref_gone!]',
         'cite.loop': 'Không thể trích dẫn chính node này hoặc tạo vòng lặp.',
         'cite.copied': 'Đã sao chép nội dung',
         'cite.fallback': 'Bôi đen nội dung rồi nhấn Ctrl+C',
