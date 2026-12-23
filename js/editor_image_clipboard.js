@@ -93,9 +93,9 @@ export function storedImageSource(image) {
   return src && inlineImage.test(src) ? src : image.getAttribute('src');
 }
 
-/** HTML of a selection with pictures or tables, or null without either. */
-export function selectionClipboardHTML(range) {
-  const html = selectionHTML(range);
+/** HTML of a selection with pictures, tables or formulas, or null without any. */
+export function selectionClipboardHTML(range, portableFormulas) {
+  const html = portableFormulas(selectionHTML(range));
   return /<(?:img|table)\b/.test(html) ? html : null;
 }
 

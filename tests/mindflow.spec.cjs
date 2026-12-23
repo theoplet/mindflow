@@ -2346,6 +2346,78 @@ test('Word branch copy keeps tables, cell math, citations and collapsed subtrees
   if (result.fallback !== null) expect(result.fallback).toBe(true);
 });
 
+test('a copied branch keeps text formats and links, and gives Google Docs equations', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const app = window.app, map = app.mindmap, parent = map.root.children[0];
+    map.updateNode(parent.id, {text:'Parent', fontWeight:'bold', textAlign:'center', textColor:'#ffffff', fontSize:20});
+    const png = document.createElement('canvas').toDataURL('image/png');
+    map.addChild(parent.id, 'See <a href="https://example.com/?a=1&amp;b=2">the <b>site</b></a>, <i>it</i> <u><s>both</s></u> ' +
+      '<span style="color:rgb(255, 0, 0);font-size:28px;font-family:Georgia">red</span><span style="background-color:#fef08a">marked</span>' +
+      '<div style="text-align:right">$\\frac{a}{b}$ is <font color="#0000ff">blue</font></div>' +
+      '• <b>Item</b> one<br><table class="mf-table" style="width:400px"><tbody><tr><th>H</th><td>$x_i^2$</td></tr></tbody></table>' +
+      '$\\begin{matrix}1&2\\end{matrix}$<img src="' + png + '" style="width:200px">');
+    map.selectNode(parent.id);
+    getSelection().removeAllRanges();
+    const data = new DataTransfer();
+    const exec = document.execCommand;
+    document.execCommand = () => document.body.dispatchEvent(new ClipboardEvent('copy', {bubbles:true, cancelable:true, clipboardData:data}));
+    try { await app.copySelectedBranch(); } finally { document.execCommand = exec; }
+    const doc = new DOMParser().parseFromString(data.getData('text/html'), 'text/html');
+    const css = (text, selector = 'span,a') => [...doc.querySelectorAll(selector)].find(el => el.textContent === text)?.getAttribute('style');
+    const read = type => JSON.parse(JSON.parse(data.getData('application/x-vnd.google-docs-' + type + '+wrapped')).data);
+    const model = read('document-slice-clip').resolved, text = model.dsl_spacers;
+    const styles = type => model.dsl_styleslices.find(slice => slice.stsl_type === type).stsl_styles;
+    const at = (type, position) => styles(type).slice(0, position + 1).filter(Boolean).at(-1);
+    const { equationLatex } = await import('/js/google_docs_clipboard.js');
+    const equations = [];
+    for (let i = text.indexOf('\x1a'); i >= 0; i = text.indexOf('\x1a', i + 1)) equations.push(equationLatex(text, i, styles('equation_function')));
+    const run = word => { const i = text.indexOf(word); return {...at('text', i), link:at('link', i).lnks_link?.ulnk_url, ...at('paragraph', text.indexOf('\n', i))}; };
+    const nextParagraph = word => styles('paragraph')[text.indexOf('\n', text.indexOf(word))];
+    return {
+      css:{parent:css('Parent'), link:css('the '), bold:css('site'), italic:css('it'), both:css('both'), red:css('red'), marked:css('marked'), blue:css('blue')},
+      hrefs:[...doc.querySelectorAll('a')].map(a => a.getAttribute('href')),
+      right:[...doc.querySelectorAll('p')].find(p => p.textContent.includes('blue')).style.textAlign,
+      equations, longest:Math.max(...model.dsl_styleslices.map(slice => slice.stsl_styles.length)) <= text.length,
+      ends:text.endsWith('\n'), site:run('site'), red:run('red'), marked:run('marked'), h:run('H\n'),
+      right2:nextParagraph('blue').ps_al, parent:nextParagraph('Parent').ps_al, item:nextParagraph('Item'),
+      table:[...text].filter(ch => '\x10\x11\x12\x1c'.includes(ch)).length,
+      pictures:Object.values(read('image-clip').image_urls).map(url => url.slice(0, 15)),
+      placed:model.dsl_entitypositionmap.inline.every((ids, i) => !ids || text[i] === '*')
+    };
+  });
+  expect(result.css).toEqual({parent:'font-weight:bold;font-size:15pt', link:'color:#1155cc', bold:'font-weight:bold;color:#1155cc',
+    italic:'font-style:italic', both:'text-decoration:underline line-through', red:'color:#ff0000;font-size:21pt;font-family:Georgia',
+    marked:'background-color:#fef08a', blue:'color:#0000ff'});
+  expect(result.hrefs).toEqual(['https://example.com/?a=1&b=2', 'https://example.com/?a=1&b=2']);
+  expect(result.right).toBe('right');
+  expect(result.equations).toEqual(['\\frac{a}{b}', '{x}_{i}^{2}']);
+  expect(result).toMatchObject({longest:true, ends:true, right2:2, parent:1, table:5, placed:true,
+    site:{ts_bd:true, ts_un:true, link:'https://example.com/?a=1&b=2'}, red:{ts_fs:21, ts_ff:'Georgia', ts_fgc2:{hclr_color:'#ff0000'}},
+    marked:{ts_bgc2:{hclr_color:'#fef08a'}}, h:{ts_bd:true}, pictures:['data:image/png;', 'data:image/png;']});
+  expect(result.item.ps_ifl).toBe(36);
+  expect(result.item.ps_il).toBeGreaterThan(40);
+});
+
+test('formulas selected in the editor reach Google Docs as equations and return as LaTeX', async ({page}) => {
+  const field = await openEmptyEditor(page);
+  const result = await field.evaluate(async editor => {
+    editor.innerHTML = 'Before <b>bold</b> $\\sqrt[3]{x}+\\sum_{i=1}^{n} i$ after<br>$\\lim_{x\\to 0}\\sin x\\text{ nếu áp}$';
+    editor.focus();
+    getSelection().selectAllChildren(editor);
+    const data = new DataTransfer();
+    editor.dispatchEvent(new ClipboardEvent('copy', {bubbles:true, cancelable:true, clipboardData:data}));
+    const model = JSON.parse(JSON.parse(data.getData('application/x-vnd.google-docs-document-slice-clip+wrapped')).data).resolved;
+    const { equationLatex } = await import('/js/google_docs_clipboard.js');
+    const text = model.dsl_spacers;
+    const { readDocument } = await import('/js/document_paste.js');
+    return {latex:[text.indexOf('\x1a'), text.lastIndexOf('\x1a')].map(at =>
+        equationLatex(text, at, model.dsl_styleslices.find(s => s.stsl_type === 'equation_function').stsl_styles)),
+      outside:text.replace(/\x1a[^\x1e]*\x1e/g, '='), back:readDocument(data.getData('text/html')).fragment.textContent};
+  });
+  expect(result).toEqual({latex:['\\sqrt[3]{x}+\\sum_{i=1}^{n}i', '\\lim_{x→0}\\sin x\\text{ nếu áp}'], outside:'Before bold = after\n=\n',
+    back:'Before bold $\\sqrt[3]{x}+\\sum_{i=1}^{n} i$ after$\\lim_{x\\to 0}\\sin x\\text{ nếu áp}$'});
+});
+
 test('a copied branch carries stored pictures and drawings, also from collapsed nodes', async ({page}) => {
   const result = await page.evaluate(async () => {
     const app = window.app, map = app.mindmap, parent = map.root.children[0];
@@ -2384,7 +2456,7 @@ test('a copied branch carries stored pictures and drawings, also from collapsed 
         Math.abs(copy.naturalWidth / copy.naturalHeight - image.getAttribute('width') / image.getAttribute('height')) < .1,
         !!image.closest('td')]);
     }
-    const { parseOutline } = await import('/js/outline.js?v=132.0');
+    const { parseOutline } = await import('/js/outline.js?v=133.0');
     return {images, outline:parseOutline('', html), plain:data.getData('text/plain')};
   });
   expect(result.images).toEqual([
@@ -2420,7 +2492,7 @@ test('a branch pasted into Google Docs has a wide table, formula pictures and in
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     let dark = 0;
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 100) dark++;
-    const { parseOutline } = await import('/js/outline.js?v=132.0');
+    const { parseOutline } = await import('/js/outline.js?v=133.0');
     const { readDocument } = await import('/js/document_paste.js');
     return {
       corner:[...pixels.slice(0, 4)], ink:dark / (canvas.width * canvas.height),
@@ -2436,8 +2508,8 @@ test('a branch pasted into Google Docs has a wide table, formula pictures and in
   });
   expect(result).toMatchObject({corner:[255,255,255,255], cells:[['Head',''],['','Right']], columns:[288,288], margin:'',
     align:'right', items:[['• One',36,true],['• Two & three',36,true]], leftovers:0});
-  expect(result.outline).toEqual([{depth:0,text:'Parent'}, ...['Title','One','Two & three','\\(\\sqrt[n]{x}\\)'].map(text => ({depth:1,text}))]);
-  expect(result.back).toContain('\\(\\sqrt[n]{x}\\)');
+  expect(result.outline).toEqual([{depth:0,text:'Parent'}, ...['Title','One','Two & three','$\\sqrt[n]{x}$'].map(text => ({depth:1,text}))]);
+  expect(result.back).toContain('$\\sqrt[n]{x}$');
   expect(result.ink).toBeGreaterThan(.03);
   expect(result.ink).toBeLessThan(.5);
   expect(result.size[0]).toBeGreaterThan(15);

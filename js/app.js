@@ -1,4 +1,4 @@
-import { initOutline } from './outline.js?v=132.0';
+import { initOutline } from './outline.js?v=133.0';
 import { initFind } from './map_find.js';
 import { initCitedBy } from './cited_by.js';
 import { bindEditorMoves } from './editor_move.js';
@@ -37,6 +37,8 @@ import { parseDriveState, clearDriveState } from './drive_state.js';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
+import { docsSlice } from './docs_slice.js';
+import { portableFormulas } from './formula_clipboard.js';
 import { resizeInlineImage } from './image_resize.js';
 import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
 import { alignEditorParagraphs } from './text_alignment.js';
@@ -4252,9 +4254,11 @@ export class App {
       contentEl.addEventListener(type, event => {
         if (event.defaultPrevented || !event.clipboardData) return;
         const range = editorSelection();
-        const html = range && !range.collapsed && selectionClipboardHTML(range);
+        const html = range && !range.collapsed &&
+          selectionClipboardHTML(range, content => portableFormulas(content, text => this.renderer.formatNodeText(text)));
         if (!html) return;
         event.clipboardData.setData('text/html', html);
+        for (const [type, data] of Object.entries(docsSlice(html))) event.clipboardData.setData(type, data);
         event.clipboardData.setData('text/plain', window.getSelection().toString());
         event.preventDefault();
         if (type === 'cut') document.execCommand('delete');

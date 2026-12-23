@@ -125,7 +125,7 @@ function imageWidth(image) {
 }
 
 /** Combine the inherited text style with that of one element. */
-function styleOf(el, parent) {
+export function styleOf(el, parent) {
   const style = { ...parent };
   const css = el.style, tag = el.localName;
   if (/^(?:b|strong|th|h[1-6])$/.test(tag)) style.bold = true;
@@ -143,6 +143,11 @@ function styleOf(el, parent) {
   if (css.whiteSpace) style.pre = css.whiteSpace.startsWith('pre');
   else if (tag === 'pre') style.pre = true;
   if (style.own) {
+    if (tag === 'mark') style.backgroundColor = '#ffff00';
+    if (tag === 'font') {
+      if (el.color) style.color = el.color;
+      if (el.face) style.fontFamily = el.face;
+    }
     for (const key of ['color', 'backgroundColor', 'fontSize', 'fontFamily']) if (css[key]) style[key] = css[key];
   }
   if (tag === 'a') {

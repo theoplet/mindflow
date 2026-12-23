@@ -1,5 +1,7 @@
 import { cellBorder } from './table_clipboard.js';
-import { formulaHTML, formulaPicture, loadFormulaFonts, restoreFormulas } from './formula_clipboard.js';
+import { docsSlice, paperColor } from './docs_slice.js';
+import { styleOf } from './document_paste.js';
+import { formulaMarkup, loadFormulaFonts, restoreFormulas } from './formula_clipboard.js';
 import { makeDrawingImage } from './drawing_svg.js';
 import { branchPictureHTML, branchPictures } from './editor_image_clipboard.js';
 import { listPrefix } from './list_lines.js';
@@ -104,24 +106,73 @@ function textWidth(text) {
   return Math.round(textRuler.measureText(text.replace(/\s/g,'\u00a0')).width * 10) / 10;
 }
 
+// Text is kept as runs of {text, style}, {html} for formulas and pictures, or
+// {end} for the end of a line.
+function runHTML({html,text,style}) {
+  if (html) return html;
+  const css = [];
+  const add = (name,value) => { if (value) css.push(name+':'+value); };
+  add('font-weight',style.bold && 'bold');
+  add('font-style',style.italic && 'italic');
+  add('text-decoration',[style.underline && 'underline',style.strike && 'line-through'].filter(Boolean).join(' '));
+  add('vertical-align',style.shift);
+  const background = paperColor(style.backgroundColor), color = paperColor(style.color);
+  // White text for a dark map cannot be read on paper.
+  add('color',color && (background || !/^#[ef].[ef].[ef].$/.test(color)) ? color : style.href && '#1155cc');
+  add('background-color',background);
+  const size = /^([\d.]+)px$/.exec(style.fontSize || '');
+  add('font-size',size && Math.round(size[1] * 7.5) / 10+'pt');
+  add('font-family',style.fontFamily?.replace(/["<>;]/g,"'"));
+  const content = escapeNodeText(text.replaceAll('&','&amp;')).replace(/ {2}/g,' \u00a0');
+  const attribute = css.length ? ' style="'+css.join(';')+'"' : '';
+  if (style.href) return '<a href="'+style.href.replaceAll('&','&amp;').replaceAll('"','%22')+'"'+attribute+'>'+content+'</a>';
+  return attribute ? '<span'+attribute+'>'+content+'</span>' : content;
+}
+
+const blankRun = run => run.text !== undefined && !run.text.trim();
+
+// Remove a number of characters from the start of a line.
+function dropStart(runs, count) {
+  const result = [];
+  for (const run of runs) {
+    if (run.text === undefined || !count) { result.push(run); continue; }
+    const cut = Math.min(count,run.text.length);
+    count -= cut;
+    if (cut < run.text.length) result.push({...run,text:run.text.slice(cut)});
+  }
+  return result;
+}
+
 // Lists are typed text. Each item becomes a paragraph of its own, because only
 // a paragraph can indent its wrapped lines to the text after the bullet.
-function paragraphs(line, indent, align) {
-  const alignment = align ? ';text-align:'+align : '';
+function paragraphs(runs, indent, align) {
+  const alignment = align && align !== 'left' ? ';text-align:'+align : '';
+  const lines = [[]];
+  for (const run of runs) {
+    if (run.end) lines.push([]);
+    else lines.at(-1).push(run);
+  }
+  const blank = line => line.every(blankRun);
+  // An adjacent display equation or table already supplies a line break.
+  if (lines.length > 1 && blank(lines[0])) lines.shift();
+  if (lines.length > 1 && blank(lines.at(-1))) lines.pop();
+  if (lines.length === 1 && blank(lines[0])) return [];
   const result = [];
   let plain = [];
   const finish = () => {
     if (plain.length) result.push('<p style="margin:0 0 0 '+indent+'pt'+alignment+'">'+(plain.join('<br>') || '&nbsp;')+'</p>');
     plain = [];
   };
-  for (const part of line.split('<br>')) {
-    const text = part.replaceAll('&nbsp;',' ');
+  for (const line of lines) {
+    const text = line.map(run => run.text ?? '\ufffc').join('');
     const prefix = listPrefix.exec(text)?.[0];
-    if (!prefix) { plain.push(part); continue; }
+    if (!prefix) { plain.push(blank(line) ? '' : line.map(runHTML).join('').trim()); continue; }
     finish();
     const marker = prefix.trimStart(), hanging = textWidth(marker);
-    const left = Math.round((indent + textWidth(prefix.slice(0,-marker.length)) + hanging) * 10) / 10;
-    result.push('<p style="margin:0 0 0 '+left+'pt;text-indent:-'+hanging+'pt'+alignment+'">'+text.trimStart()+'</p>');
+    const space = prefix.slice(0,-marker.length);
+    const left = Math.round((indent + textWidth(space) + hanging) * 10) / 10;
+    result.push('<p style="margin:0 0 0 '+left+'pt;text-indent:-'+hanging+'pt'+alignment+'">'+
+      dropStart(line,space.length).map(runHTML).join('')+'</p>');
   }
   finish();
   return result;
@@ -129,37 +180,37 @@ function paragraphs(line, indent, align) {
 
 // Build Word paragraphs and tables from the rendered node, never from live
 // canvas elements. A collapsed descendant need not have a DOM element.
-function wordBlocks(root, depth, pictures, cellAlign = '', room = pageWidth - 36 * depth) {
+function wordBlocks(root, depth, pictures, style, align, room = pageWidth - 36 * depth, inCell = false) {
   const indent = 36 * depth;
   const blocks = [], plain = [];
-  let line = '';
-  function flush() {
-    // An adjacent display equation or table already supplies a line break.
-    line = line.trim().replace(/^<br>|<br>$/g,'');
-    if (line) blocks.push(...paragraphs(line, indent, cellAlign));
-    line = '';
+  let line = [];
+  function flush(align) {
+    blocks.push(...paragraphs(line, indent, align));
+    line = [];
     plain.push(' ');
   }
-  function text(value) {
-    // Values read from text nodes are already decoded.
-    line += escapeNodeText(value.replaceAll('&','&amp;'));
+  function text(value, style) {
+    value.split(/\r\n?|\n/).forEach((part,i) => {
+      if (i) line.push({end:true});
+      if (part) line.push({text:part,style});
+    });
     plain.push(value);
   }
 
-  function table(el) {
-    flush(); // A table cannot be nested inside a paragraph in clipboard HTML.
+  function table(el, style, align) {
+    flush(align); // A table cannot be nested inside a paragraph in clipboard HTML.
     const rows = [];
     // Google Docs squeezes a table without a width, and moves the text of every
     // cell by the table's margin, out of a narrow cell. So only Word gets that.
     const columns = Math.max(1, ...[...el.rows].map(row => row.cells.length));
-    const width = cellAlign ? 0 : Math.round(Math.min(room, parseFloat(el.style.width) * .75 || room));
+    const width = inCell ? 0 : Math.round(Math.min(room, parseFloat(el.style.width) * .75 || room));
     const cellRoom = Math.max(18, (width || room) / columns - 12); // Without the padding.
     for (const row of el.rows) {
       const cells = [], values = [];
       for (const cell of row.cells) {
         const tag = cell.localName === 'th' ? 'th' : 'td';
-        const align = cell.style.textAlign || (tag === 'th' ? 'center' : 'left');
-        const content = wordBlocks(cell, 0, pictures, align, cellRoom);
+        const align = cell.style.textAlign || 'left';
+        const content = wordBlocks(cell, 0, pictures, styleOf(cell,style), align, cellRoom, true);
         cells.push('<'+tag+' style="border:'+cellBorder+';padding:3pt 6pt;vertical-align:top'+
           (width ? ';width:'+width / columns+'pt' : '')+
           ';text-align:'+align+'">'+
@@ -179,46 +230,41 @@ function wordBlocks(root, depth, pictures, cellAlign = '', room = pageWidth - 36
     plain.push(' ');
   }
 
-  function formula(el) {
-    // KaTeX produces both presentation HTML and MathML for the same equation.
-    // Send the MathML to Word and a picture to others. Keep TeX for plain text.
-    const math = el.querySelector('.katex-mathml math');
-    const source = el.querySelector('annotation[encoding="application/x-tex"]')?.textContent || el.textContent;
-    if (!math || math.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') return text(source);
-    const display = math.getAttribute('display') === 'block';
-    if (display) flush();
-    math.querySelectorAll('annotation,annotation-xml').forEach(el=>el.remove());
-    const semantics = math.querySelector('semantics');
-    if (semantics) semantics.replaceWith(...semantics.childNodes);
-    line += formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(el), source, display);
-    plain.push(source);
-    if (display) flush();
+  function formula(el, style, align) {
+    // Word and Google Docs get equations, others a picture. Keep TeX for plain text.
+    const {html,tex,display} = formulaMarkup(el);
+    if (!html) return text(tex, style);
+    if (display) flush(align);
+    line.push({html});
+    plain.push(tex);
+    if (display) flush(align);
   }
 
-  function visit(node) {
-    if (node.nodeType === 3) return text(node.data);
+  function visit(node, style, align) {
+    if (node.nodeType === 3) return text(node.data, style);
     if (node.nodeType !== 1 || node.matches('script,style,template,iframe,object')) return;
-    if (node.matches('.katex-rendered')) return formula(node);
-    if (node.localName === 'table') return table(node);
+    if (node.matches('.katex-rendered')) return formula(node, style, align);
+    if (node.localName === 'table') return table(node, style, align);
     if (node.localName === 'img') {
       const html = branchPictureHTML(node, pictures, room / .75);
-      if (!html) return text(node.alt || '▧');
-      line += html;
+      if (!html) return text(node.alt || '▧', style);
+      line.push({html});
       plain.push(node.alt || '▧');
       return;
     }
     if (node.localName === 'br') {
-      line += '<br>';
+      line.push({end:true});
       plain.push(' ');
       return;
     }
-    const block = node.matches('div,p,li');
-    if (block) flush();
-    for (const child of node.childNodes) visit(child);
-    if (block) flush();
+    const block = node.matches('div,p,li') || node.style.display === 'block';
+    if (block) flush(align);
+    const next = styleOf(node,style), own = block && node.style.textAlign || align;
+    for (const child of node.childNodes) visit(child, next, own);
+    if (block) flush(own);
   }
-  for (const child of root.childNodes) visit(child);
-  flush();
+  for (const child of root.childNodes) visit(child, style, align);
+  flush(align);
   return {html:blocks.join(''), text:plain.join('').replace(/\s+/g,' ').trim()};
 }
 
@@ -245,7 +291,12 @@ function nodeContent(app,node) {
 }
 
 function branchRow({node,depth,content:source},pictures) {
-  const content = wordBlocks(source,depth,pictures);
+  // The format of the whole node, unless it is the default.
+  const style = {own:true, bold:node.fontWeight === 'bold', italic:node.fontStyle === 'italic',
+    underline:/underline/.test(node.textDecoration), strike:/line-through/.test(node.textDecoration), color:node.textColor,
+    backgroundColor:node.highlightColor, fontFamily:node.fontFamily,
+    fontSize:node.fontSize && Number(node.fontSize) !== 14 ? parseFloat(node.fontSize)+'px' : undefined};
+  const content = wordBlocks(source,depth,pictures,style,node.textAlign || 'left');
   return {depth, html:content.html, text:content.text || node.icon || '–'};
 }
 
@@ -298,12 +349,13 @@ export function initOutline(app) {
     const rows=items.map(item=>branchRow(item,pictures));
     const token=generateId();
     const data=outlineFormats(rows,token);
+    const docs=docsSlice(data['text/html']);
     last={token,plain:normalizeLines(data['text/plain']),branch:app.clipboard};
     const remember = () => app.clipboardActions.remember({plain:data['text/plain'],html:data['text/html']});
     const copied = () => showToast(app.i18n.t('toast.copied'),'success',2000);
-    if (write(event,data)) { remember(); return copied(); }
+    if (write(event,{...data,...docs})) { remember(); return copied(); }
     let ok=false;
-    const onCopy=e=>{ ok=write(e,data); };
+    const onCopy=e=>{ ok=write(e,{...data,...docs}); };
     window.addEventListener('copy',onCopy,true);
     try { document.execCommand('copy'); } catch {}
     finally { window.removeEventListener('copy',onCopy,true); }

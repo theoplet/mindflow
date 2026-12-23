@@ -5,7 +5,7 @@ const slice = 'application/x-vnd.google-docs-document-slice-clip+wrapped';
 const imageClip = 'application/x-vnd.google-docs-image-clip+wrapped';
 
 const EQUATION = '\x1a', EQUATION_END = '\x1e';
-const FUNCTION = '\x19', FUNCTION_END = '\x1b', ARGUMENT = '\x1d';
+const FUNCTION = '\x19', FUNCTION_END = '\x1b', ARGUMENT = '\x1d', SYMBOL = '\x1f';
 // Compare only what both formats show: no spaces, controls or icon characters.
 const visible = text => text.replace(/[\s\x00-\x1f\u200b\ufeff\ue000-\uf8ff]/g, '');
 
@@ -25,6 +25,11 @@ const functions = {
   superscript: (a, b) => `{${a}}^{${b}}`,
   subsuperscript: (a, b, c) => `{${a}}_{${b}}^{${c}}`,
   rootof: (a, b) => `\\sqrt[${a}]{${b}}`,
+  lima: a => `\\lim_{${a}}`,
+  limsupa: a => `\\limsup_{${a}}`,
+  liminfa: a => `\\liminf_{${a}}`,
+  maxa: a => `\\max_{${a}}`,
+  mina: a => `\\min_{${a}}`,
   binomab: (a, b) => `\\binom{${a}}{${b}}`
 };
 const large = { sumab: 'sum', prodab: 'prod', coprodab: 'coprod', intab: 'int', ointab: 'oint', bigcupab: 'bigcup', bigcapab: 'bigcap' };
@@ -35,6 +40,11 @@ export function equationLatex(text, start, names) {
   function read(stops) {
     let out = '';
     while (i < text.length && !stops.includes(text[i])) {
+      if (text[i] === SYMBOL) {
+        const symbol = names[i++]?.eqfs_c;
+        if (/^\\[a-z]+$/i.test(symbol)) out += symbol + ' ';
+        continue;
+      }
       if (text[i] !== FUNCTION) { out += escapeTex(text[i++]); continue; }
       const name = (names[i]?.eqfs_c || '').replace(/^\\/, '');
       const args = [];

@@ -137,8 +137,35 @@ export function formulaPicture(rendered) {
   }
 }
 
+/** Clipboard HTML, source and display mode of a formula which KaTeX rendered. */
+export function formulaMarkup(rendered) {
+  // KaTeX produces both presentation HTML and MathML for the same equation.
+  const math = rendered.querySelector('.katex-mathml math')?.cloneNode(true);
+  const tex = rendered.querySelector('annotation[encoding="application/x-tex"]')?.textContent || rendered.textContent;
+  if (!math || math.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') return { tex };
+  const display = math.getAttribute('display') === 'block';
+  math.querySelectorAll('annotation,annotation-xml').forEach(el => el.remove());
+  const semantics = math.querySelector('semantics');
+  if (semantics) semantics.replaceWith(...semantics.childNodes);
+  return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered), tex, display) };
+}
+
+/** Give the formulas in HTML from the editor, where they are LaTeX, a form for other apps. */
+export function portableFormulas(html, render) {
+  const template = document.createElement('template');
+  template.innerHTML = render(html);
+  for (const rendered of template.content.querySelectorAll('.katex-rendered')) {
+    const { html, tex } = formulaMarkup(rendered);
+    const markup = document.createElement('template');
+    if (html) markup.innerHTML = html;
+    else markup.content.append(tex);
+    rendered.replaceWith(markup.content);
+  }
+  return template.innerHTML;
+}
+
 /** An equation for Word, and a picture or else the LaTeX for other apps. */
-export function formulaHTML(math, picture, tex, display) {
+function formulaHTML(math, picture, tex, display) {
   const fallback = picture
     ? `<img src="${picture.src}" width="${picture.width}" height="${picture.height}" alt="${attribute(tex)}" ` +
       `${formulaSource}="${attribute(tex)}"${display ? ' data-display="block"' : ''}>`
@@ -151,6 +178,8 @@ export function restoreFormulas(root) {
   for (const image of root.querySelectorAll(`img[${formulaSource}]`)) {
     const tex = image.getAttribute(formulaSource);
     for (let node = image.previousSibling; node?.nodeType === 8; node = image.previousSibling) node.remove();
-    image.replaceWith(image.dataset.display === 'block' ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)');
+    const display = image.dataset.display === 'block';
+    image.replaceWith(/[$\n]/.test(tex) ? display ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)'
+      : display ? '$$' + tex + '$$' : '$' + tex + '$');
   }
 }
