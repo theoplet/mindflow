@@ -383,6 +383,17 @@
   min-width: 80px;
 }
 
+/* Wrapped text of a list item starts under its first word, not under the marker. */
+.list-line {
+  display: block;
+  padding-left: var(--list-indent, 0px);
+  text-indent: calc(-1 * var(--list-indent, 0px));
+}
+
+.list-line * {
+  text-indent: 0;
+}
+
 /* 7. Collapse toggle (Outset, Faded & Separated) */
 .collapse-toggle {
   position: absolute;
