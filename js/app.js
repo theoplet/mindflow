@@ -15,7 +15,7 @@ import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
-import { initActionBubble } from './action_bubble.js?v=93.0';
+import { initActionBubble } from './action_bubble.js?v=95.0';
 import { Drawing } from './drawing.js';
 import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
 import { NodeDrawingEditor } from './node_drawing_editor.js';
@@ -402,7 +402,7 @@ export class App {
         this.nodeEditorHistories?.clear();
         this.history.init(this.mindmap.toJSON());
         this.renderMap();
-        setTimeout(() => this.centerView(), 50);
+        this.centerOnRender = true;
         return;
       }
     }
@@ -474,7 +474,7 @@ export class App {
     this.isLoadingMap = false;
 
     if (rootNode) this.mindmap.selectNode(rootNode.id);
-    setTimeout(() => this.centerView(), 50);
+    this.centerOnRender = true;
   }
 
   // ==================== RENDERING ====================
@@ -565,6 +565,11 @@ export class App {
     this.lastNodeBounds = bounds;
     this.lastBounds = this.drawing.includeInBounds(bounds);
     this.lastLayoutData = layoutArray;
+    if (this.centerOnRender) {
+      // Center a newly opened map in its first frame, so it cannot move under a click.
+      this.centerOnRender = false;
+      this.centerView();
+    }
 
     // Update node count
     const countEl = $('#node-count');

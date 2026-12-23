@@ -408,6 +408,8 @@ export class Renderer {
       
       const now = Date.now();
       if (now - lastTapTime < 300) {
+        // The editor opens under the finger. Do not let the late click press its buttons.
+        if (e.cancelable) e.preventDefault();
         if (this.onNodeDoubleClick) this.onNodeDoubleClick(node.id);
       } else {
         if (this.onNodeClick) this.onNodeClick(node.id);

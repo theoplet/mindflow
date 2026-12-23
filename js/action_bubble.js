@@ -1,5 +1,5 @@
 import { defaultActions, extraActions, normalizeBubble } from './bubble_config.js';
-import { clamp } from './utils.js';
+import { bindTouchTap, clamp } from './utils.js';
 
 // Prefer opening vertically, then to either side on short landscape screens.
 // All coordinates are relative to the usable viewport, inside the safe area.
@@ -102,6 +102,9 @@ export function initActionBubble(root, app) {
   toggle.addEventListener('click', e => {
     if (moved && e.detail !== 0) return;
     expand(panel.hidden);
+  });
+  bindTouchTap(toggle, () => {
+    if (!moved) expand(panel.hidden);
   });
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !panel.hidden) {
