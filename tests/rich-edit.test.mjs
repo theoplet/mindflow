@@ -10,17 +10,18 @@ const { Keyboard } = await import(new URL('keyboard.js', source));
 const { normalizeBubble } = await import(new URL('bubble_config.js', source));
 const { webURL } = await import(new URL('rich_content.js', source));
 
-test('each map restores its own bubble and old files use the new two-row default', () => {
+test('each map restores its own bubble and old files use the new default', () => {
   const map = new MindMap();
   map.createDefault();
   const legacy = map.toJSON();
   delete legacy.bubble;
-  const custom = { actions: ['table','note','copy-branch'], position: {x:0, y:1} };
+  const custom = { actions: ['table','note','copy-branch'], position: {x:0, y:1}, size: 130 };
   map.bubble = custom;
   const snapshot = map.toJSON();
   assert.deepEqual(map.toJSON(false).bubble, custom);
   map.fromJSON(legacy);
-  assert.deepEqual(map.bubble.actions, ['copy-branch','cut-branch','add-child','paste-branch','undo','delete-node']);
+  assert.deepEqual(map.bubble.actions, 
+    ['copy-branch','cut-branch','add-child','paste-branch','undo','add-sibling','delete-node']);
   assert.equal(map.bubble.position, null);
   map.fromJSON(snapshot);
   assert.deepEqual(map.bubble, custom);
@@ -32,14 +33,25 @@ test('each map restores its own bubble and old files use the new two-row default
 
 test('unknown and duplicate actions are ignored without replacing an intentional empty bubble', () => {
   assert.deepEqual(normalizeBubble({actions:['note','__proto__','note','bad'],position:{x:2,y:1}}),
-    {actions:['note'],position:null});
+    {actions:['note'],position:null,size:100});
   assert.deepEqual(normalizeBubble({actions:[]}).actions, []);
+});
+
+test('an untouched old bubble gets the new buttons and a chosen order stays', () => {
+  const old = ['copy-branch','cut-branch','add-child','paste-branch','undo','delete-node'];
+  const position = {x:.5,y:.5};
+  const updated = normalizeBubble({actions:old,position});
+  assert.deepEqual(updated, {...normalizeBubble(), position});
+  assert.deepEqual(normalizeBubble(updated), updated);
+  assert.deepEqual(normalizeBubble({actions:old,position,size:100}).actions, old);
+  assert.deepEqual(normalizeBubble({actions:old.toReversed()}).actions, old.toReversed());
+  assert.deepEqual([5, 999, 'big', 120].map(size => normalizeBubble({size}).size), [70, 200, 100, 120]);
 });
 
 test('compressed MindFlow export round trips tables, notes, masked URLs and bubble configuration', async () => {
   const map = new MindMap();
   map.createDefault();
-  map.bubble = {actions:['note','table'],position:{x:0.15,y:0.25}};
+  map.bubble = {actions:['note','table'],position:{x:0.15,y:0.25},size:80};
   map.root.text = 'A<table class="mf-table"><tbody><tr><td>10</td></tr></tbody></table><a href="https://example.org/">B</a>';
   map.root.notes = 'Đo điện áp';
   const exporter = new Exporter();
