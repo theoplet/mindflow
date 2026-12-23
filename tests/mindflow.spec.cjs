@@ -723,7 +723,7 @@ test('the formula dialog keeps command boundaries and inserts multiline TeX at t
   expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT $${source.replaceAll('\n', ' ')}$RIGHT`);
 });
 
-test('adding math from the toolbar preserves a formatted node label', async ({ page, hasTouch }) => {
+test('adding math from the properties panel preserves a formatted node label', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     window.katex = {
       render: (source, preview) => { preview.textContent = source; },
@@ -732,8 +732,9 @@ test('adding math from the toolbar preserves a formatted node label', async ({ p
     const map = window.mindflowApp.mindmap;
     map.updateNode(map.root.id, { text: '<b>Existing label</b>' });
     map.selectNode(map.root.id);
+    window.mindflowApp.showPropertiesPanel();
   });
-  await activate(page.locator('#btn-math-editor'), hasTouch);
+  await activate(page.locator('#props-add-math'), hasTouch);
   const input = page.locator('#math-input-latex');
   await expect(input).toHaveValue('');
   await input.fill('a=b');
@@ -2079,6 +2080,24 @@ test('hold a touch selection to move formatted text, and cancel without deleting
     await expect(field.locator('b:not(:empty)')).toHaveText('điện áp');
     await expect(page.locator('.editor-move-preview')).toHaveCount(0);
   }
+});
+
+test('the toolbar keeps the requested button order, and images can still be added from the node editor', async ({page, hasTouch})=>{
+  const ids = await page.locator('#toolbar .toolbar-btn').evaluateAll(buttons => buttons.map(button => button.id));
+  expect(ids.slice(0, 11)).toEqual(['btn-new-map', 'btn-open-map', 'btn-save-map', 'btn-gdrive',
+    'btn-add-sibling', 'btn-draw-free-line', 'btn-find', 'btn-export', 'btn-import',
+    'btn-add-central-topic', 'btn-bubble-settings']);
+  await expect(page.locator('#btn-math-editor, #btn-add-image')).toHaveCount(0);
+  await activate(page.locator('#btn-find'), hasTouch);
+  await expect(page.locator('#map-find')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openRootEditor(page, hasTouch);
+  await activate(page.locator('#right-fmt-more'), hasTouch);
+  const chooser = page.waitForEvent('filechooser');
+  await activate(page.locator('#right-fmt-image-btn'), hasTouch);
+  await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+  await expect(page.locator('#right-editor-content img')).toHaveCount(1);
 });
 
 test('the top toolbar slides left, stays accessible after scrolling, and remembers its state', async ({page, hasTouch})=>{
