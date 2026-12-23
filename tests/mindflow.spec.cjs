@@ -1566,6 +1566,68 @@ test('a Google Docs picture in the HTML is kept beside one without data', async 
   await expect(page.locator('.root-node .node-text img')).toHaveCount(1);
 });
 
+test('pictures copied from the editor reach other apps as PNG and return to MindFlow unchanged', async ({ page }) => {
+  const field = await openEmptyEditor(page);
+  await field.evaluate(async editor => {
+    const { makeDrawingImage } = await import('/js/drawing_svg.js');
+    const canvas = document.createElement('canvas');
+    canvas.width = 40; canvas.height = 20;
+    canvas.getContext('2d').fillRect(0, 0, 40, 20);
+    const image = new Image();
+    image.className = 'inline-editor-image';
+    image.src = canvas.toDataURL('image/webp');
+    image.style.width = '80px';
+    const drawing = makeDrawingImage([{ id: 'ink', tool: 'pen', color: '#facc15', width: 4, points: [[1, 3], [40, 1]] }]);
+    editor.innerHTML = '<span style="color: rgb(255, 0, 0)">Trước</span><br>';
+    editor.append(image, document.createElement('br'), drawing, 'Sau');
+    await Promise.all([image.decode(), drawing.decode()]);
+    window.app.saveRightEditorLocalState();
+  });
+  const copy = type => field.evaluate((editor, type) => {
+    const clipboardData = new DataTransfer();
+    editor.focus();
+    if (type) getSelection().selectAllChildren(editor);
+    const event = new ClipboardEvent(type || 'copy', { bubbles: true, cancelable: true, clipboardData });
+    editor.dispatchEvent(event);
+    return { html: clipboardData.getData('text/html'), plain: clipboardData.getData('text/plain') };
+  }, type);
+  const pictures = html => page.evaluate(async html => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return Promise.all([...doc.images].map(async image => {
+      const loaded = new Image();
+      loaded.src = image.src;
+      await loaded.decode();
+      return { kind: image.src.slice(0, 14), stored: (image.dataset.mindflowSrc || '').slice(0, 15), width: image.getAttribute('width'), size: loaded.naturalWidth };
+    }));
+  }, html);
+
+  const cut = await copy('cut');
+  const both = await pictures(cut.html);
+  expect(both).toHaveLength(2);
+  expect(both[0]).toEqual({ kind: 'data:image/png', stored: 'data:image/webp', width: '80', size: 40 });
+  expect(both[1].kind).toBe('data:image/png');
+  await expect(field.locator('img')).toHaveCount(0);
+
+  await pasteInto(page, '#right-editor-content', { 'text/html': cut.html, 'text/plain': cut.plain });
+  await expect(field.locator('img')).toHaveCount(2);
+  await expect(field.locator('img').first()).toHaveAttribute('src', /^data:image\/webp/);
+  await expect(field.locator('img[data-mindflow-drawing]')).toHaveCount(1);
+  await expect(field.getByText('Trước')).toHaveCSS('color', 'rgb(255, 0, 0)');
+  // The browser may leave its own line break in the emptied editor.
+  expect((await editorLines(field)).slice(0, 3)).toEqual(['Trước', '<image>', '<image>Sau']);
+
+  const single = await page.evaluate(async () => {
+    const { editorImageClipboardHTML } = await import('/js/editor_image_clipboard.js');
+    const image = document.querySelector('#right-editor-content img');
+    await image.decode();
+    return editorImageClipboardHTML(image);
+  });
+  expect(await pictures(single)).toEqual([{ kind: 'data:image/png', stored: 'data:image/webp', width: '80', size: 40 }]);
+  await pasteInto(page, '#right-editor-content', { 'text/html': single });
+  await expect(field.locator('img')).toHaveCount(3);
+  await expect(field.locator('img[src^="data:image/webp"]')).toHaveCount(2);
+});
+
 test('pasting a Word selection reads pictures from RTF and equations from Office math', async ({ page }) => {
   const field = await openEmptyEditor(page);
   const hex = Buffer.from(pngBase64, 'base64').toString('hex');

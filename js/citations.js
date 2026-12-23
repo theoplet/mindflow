@@ -1,7 +1,7 @@
 import { showToast } from './utils.js';
 import { safeRichHTML } from './rich_content.js';
 import { makeDrawingImage } from './drawing_svg.js';
-import { writeEditorClipboardImage } from './editor_image_clipboard.js';
+import { portableImages, writeEditorClipboardImage } from './editor_image_clipboard.js';
 
 const colors=['#f472b6','#fbbf24','#34d399','#60a5fa','#a78bfa'];
 const tintOf=el=>el.dataset.tint==='none' || colors.includes(el.dataset.tint) ? el.dataset.tint : colors[0];
@@ -240,6 +240,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     box.append(root);
     box.querySelectorAll('[data-cite],.cite-value').forEach(el=>el.replaceWith(...el.childNodes));
     box.querySelectorAll('[contenteditable]').forEach(el=>el.removeAttribute('contenteditable'));
+    portableImages(box);
     return box.innerHTML;
   }
   get('cite-copy').onclick=async()=>{
