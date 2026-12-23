@@ -50,13 +50,14 @@ function htmlEscape(s) {
   return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 }
 
-export function asTableHTML(values, header = false) {
+export function asTableHTML(values, header = false, alignments = []) {
   const body = values.map((row, r) => {
     const tag = header && !r ? 'th' : 'td';
-    return '<tr>' + row.map(value => {
+    return '<tr>' + row.map((value, c) => {
       // Preserve leading zeros, long identifiers and literal formula-like text in Excel.
       const literal = /^(?:0\d|\d{16}|[=+@]|-[^\d.])/.test(value);
-      const style = 'white-space:pre-wrap;' + (literal ? 'mso-number-format:\\@;' : '');
+      const style = 'white-space:pre-wrap;' + (literal ? 'mso-number-format:\\@;' : '') +
+        (alignments[r]?.[c] ? 'text-align:' + alignments[r][c] + ';' : '');
       const text = htmlEscape(value).replace(/\r\n?|\n/g, '<br style="mso-data-placement:same-cell">');
       return '<' + tag + ' style="' + style + '">' + text + '</' + tag + '>';
     }).join('') + '</tr>';
