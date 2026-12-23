@@ -506,7 +506,8 @@ export class App {
           y: data.y,
           width: data.width,
           height: data.height,
-          depth
+          depth,
+          hiddenChildren: data.hiddenChildren
         });
         if (!node.collapsed && node.children) {
           node.children.forEach(child => traverse(child, depth + 1));

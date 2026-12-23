@@ -251,6 +251,54 @@ test('line contact dots stay centered on the ends of their lines for every node 
   await expect.poll(async () => Math.max(...await offsets())).toBeLessThan(0.1);
 });
 
+test('the list of hidden nodes follows their order on the map', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Dragging a node with the mouse is a desktop gesture.');
+  const [parent, big, moved, last] = await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const [parent] = mindmap.root.children;
+    const lines = Array.from({ length: 12 }, (_, i) => `<div>Big ${i}</div>`).join('');
+    const ids = [lines, 'Moved', 'Last'].map(text => mindmap.addChild(parent.id, text).id);
+    window.app.renderMap();
+    return [parent.id, ...ids];
+  });
+  const node = id => page.locator(`.mindmap-node[data-node-id="${id}"]`);
+  const listed = () => node(parent).locator('.hidden-node-list button')
+    .evaluateAll(buttons => buttons.map(button => button.dataset.hiddenNodeId));
+  const setHidden = async ids => {
+    await page.evaluate(ids => ids.forEach(id => window.app.mindmap.toggleNodeVisibility(id)), ids);
+  };
+  await expect(node(last)).toBeVisible();
+
+  await setHidden([big, moved, last]);
+  await expect.poll(listed).toEqual([big, moved, last]);
+  await setHidden([big, moved, last]);
+  await expect(node(moved)).toBeVisible();
+  await page.evaluate(id => {
+    const { canvas, lastLayoutData } = window.app;
+    const { x, y } = lastLayoutData.find(item => item.id === id);
+    canvas.centerOnPoint(x, y, false);
+  }, big);
+
+  // Drag the small node above the big one.
+  const from = await node(moved).boundingBox();
+  const above = await node(big).boundingBox();
+  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 60, from.y, { steps: 4 });
+  await page.mouse.move(above.x + 60, above.y - 60, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(async () => (await node(moved).boundingBox()).y).toBeLessThan(above.y - 40);
+
+  // The order does not depend on which node is hidden first, and survives a reload.
+  await setHidden([last, big, moved]);
+  await expect.poll(listed).toEqual([moved, big, last]);
+  await page.locator('#btn-save-map').click();
+  await page.reload();
+  await expect.poll(listed).toEqual([moved, big, last]);
+  await node(parent).locator('.hidden-node-control summary').click();
+  await expect(node(parent).locator('.hidden-node-list button').first()).toHaveText('Moved');
+});
+
 test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;
