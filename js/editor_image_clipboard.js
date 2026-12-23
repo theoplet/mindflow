@@ -25,6 +25,60 @@ function portableSource(image) {
   } catch { return image.src; /* A linked picture which may not be read. */ }
 }
 
+const loadedPicture = image => image.naturalWidth && image.complete ? image
+  : [...document.images].find(other => other.src === image.src && other.complete && other.naturalWidth);
+
+/**
+ * Load the stored pictures of a branch, by address. Those of collapsed nodes
+ * are not on the page. Gives the map at once if nothing has to be loaded.
+ */
+export function branchPictures(images) {
+  const pictures = new Map(), waiting = [];
+  for (const image of images) {
+    if (pictures.has(image.src)) continue;
+    const loaded = loadedPicture(image);
+    pictures.set(image.src, loaded);
+    if (loaded || !/^data:image\//i.test(image.src)) continue;
+    const copy = new Image();
+    copy.src = image.src;
+    waiting.push(copy.decode().then(() => pictures.set(image.src, copy), () => {}));
+  }
+  if (!waiting.length) return pictures;
+  const limit = new Promise(resolve => setTimeout(resolve, 4000));
+  return Promise.race([Promise.all(waiting), limit]).then(() => pictures);
+}
+
+function encodePicture(picture, scale) {
+  const canvas = document.createElement('canvas');
+  canvas.width = picture.naturalWidth * scale;
+  canvas.height = picture.naturalHeight * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  // A photo as PNG is many times larger, and a branch can hold many photos.
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let opaque = true;
+  for (let i = 3; opaque && i < data.length; i += 4) opaque = data[i] === 255;
+  return opaque ? canvas.toDataURL('image/jpeg', .92) : canvas.toDataURL('image/png');
+}
+
+/** HTML of a picture for other apps, no wider than the room for it, or null. */
+export function branchPictureHTML(image, pictures, room) {
+  const picture = pictures.get(image.src);
+  const drawing = /^data:image\/svg/i.test(image.src);
+  let src = image.src;
+  if (/^data:/i.test(src) && !portableImage.test(src)) {
+    if (!picture) return null;
+    try { src = encodePicture(picture, drawing ? 2 : 1); } catch { return null; }
+  } else if (!/^(?:data:|https?:)/i.test(src)) return null;
+  const width = Math.max(1, Math.round(Math.min(editorImageWidth(image), room)));
+  const copy = document.createElement('img');
+  copy.src = src;
+  copy.setAttribute('width', width);
+  if (picture) copy.setAttribute('height', Math.max(1, Math.round(width * picture.naturalHeight / picture.naturalWidth)));
+  copy.alt = image.alt;
+  return copy.outerHTML;
+}
+
 /** Use a format that other apps read, and keep the stored one for MindFlow. */
 function makePortable(copy, original) {
   const src = portableSource(original);

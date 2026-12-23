@@ -2346,6 +2346,55 @@ test('Word branch copy keeps tables, cell math, citations and collapsed subtrees
   if (result.fallback !== null) expect(result.fallback).toBe(true);
 });
 
+test('a copied branch carries stored pictures and drawings, also from collapsed nodes', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const app = window.app, map = app.mindmap, parent = map.root.children[0];
+    const picture = (type, color) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 150;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, color === 'red' ? 300 : 150, 150);
+      return canvas.toDataURL(type);
+    };
+    map.updateNode(parent.id, {text:'Parent'});
+    map.addChild(parent.id, 'Before <img src="' + picture('image/webp', 'red') + '" style="width:1000px"> after');
+    const attached = map.addChild(parent.id, '');
+    map.updateNode(attached.id, {images:[{src:picture('image/webp', 'blue'), width:200}],
+      drawing:[{id:'d1', tool:'pen', color:'#00aa00', width:4, points:[[0,0],[40,30],[90,10]]}]});
+    map.addChild(attached.id, 'Child');
+    map.addChild(parent.id, '<table class="mf-table" style="width:400px"><tbody><tr><td><img src="' +
+      picture('image/png', 'red') + '" style="width:900px"></td><td>x</td></tr></tbody></table>');
+    map.updateNode(parent.id, {collapsed:true});
+    map.selectNode(parent.id);
+    getSelection().removeAllRanges();
+    // The browser gives the late copy its own event, which holds the data.
+    const exec = document.execCommand;
+    const data = new DataTransfer();
+    document.execCommand = () => document.body.dispatchEvent(new ClipboardEvent('copy', {bubbles:true, cancelable:true, clipboardData:data}));
+    try { await app.copySelectedBranch(); } finally { document.execCommand = exec; }
+    const html = data.getData('text/html');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const images = [];
+    for (const image of doc.querySelectorAll('img')) {
+      const copy = document.importNode(image);
+      await copy.decode();
+      images.push([image.src.slice(5, image.src.indexOf(';')), Number(image.getAttribute('width')),
+        Math.abs(copy.naturalWidth / copy.naturalHeight - image.getAttribute('width') / image.getAttribute('height')) < .1,
+        !!image.closest('td')]);
+    }
+    const { parseOutline } = await import('/js/outline.js?v=132.0');
+    return {images, outline:parseOutline('', html), plain:data.getData('text/plain')};
+  });
+  expect(result.images).toEqual([
+    ['image/jpeg', 576, true, false], ['image/png', 200, true, false], ['image/png', expect.any(Number), true, false],
+    ['image/png', 184, true, true]]);
+  expect(result.outline.slice(0, 5)).toEqual([{depth:0,text:'Parent'}, {depth:1,text:'Before ▧ after'}, {depth:1,text:'▧'},
+    {depth:1,text:'▧'}, {depth:2,text:'Child'}]);
+  expect(result.plain).toContain('Before ▧ after');
+});
+
 test('a branch pasted into Google Docs has a wide table, formula pictures and indented list text', async ({page}) => {
   const result = await page.evaluate(async () => {
     const app = window.app, map = app.mindmap, parent = map.root.children[0];
@@ -2371,7 +2420,7 @@ test('a branch pasted into Google Docs has a wide table, formula pictures and in
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     let dark = 0;
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 100) dark++;
-    const { parseOutline } = await import('/js/outline.js?v=131.0');
+    const { parseOutline } = await import('/js/outline.js?v=132.0');
     const { readDocument } = await import('/js/document_paste.js');
     return {
       corner:[...pixels.slice(0, 4)], ink:dark / (canvas.width * canvas.height),
