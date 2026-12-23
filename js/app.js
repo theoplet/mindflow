@@ -879,7 +879,7 @@ export class App {
     const clientX = (e && typeof e.clientX === 'number') ? e.clientX : 200;
     const clientY = (e && typeof e.clientY === 'number') ? e.clientY : 200;
     box.style.left = `${Math.min(window.innerWidth - 310, Math.max(10, clientX + 10))}px`;
-    box.style.top = `${Math.min(window.innerHeight - 300, Math.max(70, clientY - 20))}px`;
+    box.style.top = `${Math.min(window.innerHeight - 300, Math.max(88, clientY - 20))}px`;
     box.classList.remove('hidden');
     this.clampToViewport(box);
     this.renderMap();
@@ -932,7 +932,7 @@ export class App {
     const clientX = (e && typeof e.clientX === 'number') ? e.clientX : 200;
     const clientY = (e && typeof e.clientY === 'number') ? e.clientY : 200;
     box.style.left = `${Math.min(window.innerWidth - 310, Math.max(10, clientX + 10))}px`;
-    box.style.top = `${Math.min(window.innerHeight - 300, Math.max(70, clientY - 20))}px`;
+    box.style.top = `${Math.min(window.innerHeight - 300, Math.max(88, clientY - 20))}px`;
     box.classList.remove('hidden');
     this.clampToViewport(box);
     this.renderMap();
@@ -1430,7 +1430,7 @@ export class App {
     const rect = nodeEl.getBoundingClientRect();
     // Position the bar but don't show it - only checkTextSelection() shows it
     bar.style.left = `${Math.max(10, rect.left + rect.width / 2 - 120)}px`;
-    bar.style.top = `${Math.max(60, rect.top - 46)}px`;
+    bar.style.top = `${Math.max(88, rect.top - 46)}px`;
     // Don't show bar here - it only appears when user selects text
 
     const fontSizeSelect = $('#fmt-font-size');
@@ -1750,7 +1750,7 @@ export class App {
             const rect = range.getBoundingClientRect();
             if (bar) {
               bar.style.left = `${Math.max(10, rect.left + rect.width / 2 - 200)}px`;
-              bar.style.top = `${Math.max(60, rect.top - 52)}px`;
+              bar.style.top = `${Math.max(88, rect.top - 52)}px`;
               bar.classList.remove('hidden');
               this.clampToViewport(bar);
             }

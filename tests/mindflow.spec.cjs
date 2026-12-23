@@ -2319,6 +2319,28 @@ test('the toolbar keeps the requested button order, and images can still be adde
   await expect(page.locator('#right-editor-content img')).toHaveCount(1);
 });
 
+test('the top toolbar buttons are 1.5 times larger, fit common laptop widths, and leave panels uncovered', async ({page, hasTouch})=>{
+  const sizes = await page.locator('#toolbar .toolbar-btn').evaluateAll(buttons => buttons.map(b => {
+    const icon = b.querySelector('svg');
+    return [b.offsetWidth, b.offsetHeight, icon ? icon.getBoundingClientRect().width : 27];
+  }));
+  expect(new Set(sizes.map(String))).toEqual(new Set(['54,48,27']));
+  if (!hasTouch) {
+    for (const width of [1536, 1600, 1720, 1900, 1901, 1920]) {
+      await page.setViewportSize({ width, height: 730 });
+      expect(await page.locator('#toolbar').evaluate(el => el.scrollWidth - el.clientWidth), `${width}px`).toBe(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  const bottom = await page.locator('#toolbar').evaluate(el => el.getBoundingClientRect().bottom);
+  if (hasTouch) {
+    expect((await page.locator('#zoom-controls').boundingBox()).y).toBeGreaterThan(bottom);
+  } else {
+    await page.locator('#btn-find').click();
+    expect((await page.locator('#map-find').boundingBox()).y).toBeGreaterThan(bottom);
+  }
+});
+
 test('the top toolbar slides left, stays accessible after scrolling, and remembers its state', async ({page, hasTouch})=>{
   const bar = page.locator('#toolbar');
   const toggle = page.locator('#toolbar-toggle');
