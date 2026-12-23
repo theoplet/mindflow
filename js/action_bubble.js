@@ -1,4 +1,4 @@
-import { defaultActions, extraActions, normalizeBubble } from './bubble_config.js';
+import { builtInActions, bubbleSize, extraActions, normalizeBubble } from './bubble_config.js';
 import { bindTouchTap, clamp } from './utils.js';
 
 // Prefer opening vertically, then to either side on short landscape screens.
@@ -22,10 +22,11 @@ export function panelPosition(x, y, size, width, height, pw, ph) {
 export function initActionBubble(root, app) {
   const toggle = root.querySelector('#btn-action-bubble');
   const panel = root.querySelector('#canvas-clipboard');
+  const drawer = document.getElementById('right-editor-panel');
   let position = null;
   let drag = null;
   let moved = false;
-  let x, y, maxX, maxY, size;
+  let x, y, maxX, maxY, size, height;
 
   function place(left, top) {
     x = clamp(left, 0, maxX);
@@ -33,7 +34,7 @@ export function initActionBubble(root, app) {
     toggle.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
     if (panel.hidden) return;
     panel.style.maxHeight = '';
-    const pos = panelPosition(x, y, size, maxX + size, maxY + size, panel.offsetWidth, panel.scrollHeight + 2);
+    const pos = panelPosition(x, y, size, maxX + size, height, panel.offsetWidth, panel.scrollHeight + 2);
     panel.style.maxHeight = pos.limit == null ? '' : Math.max(1, pos.limit) + 'px';
     panel.style.left = pos.left + 'px';
     panel.style.top = pos.top + 'px';
@@ -46,8 +47,21 @@ export function initActionBubble(root, app) {
     root.style.transform = 'translate(' + (v?.offsetLeft || 0) + 'px,' + (v?.offsetTop || 0) + 'px)';
     const area = root.firstElementChild;
     size = toggle.offsetWidth;
-    maxX = Math.max(0, area.clientWidth - size);
-    maxY = Math.max(0, area.clientHeight - size);
+    height = area.clientHeight;
+    let width = area.clientWidth, bottom = height;
+    const editing = drawer.classList.contains('open');
+    root.classList.toggle('beside-editor', editing);
+    if (editing) {
+      // Its buttons also work on the text, so keep it beside or above the
+      // editor. Where neither fits it stays on top and can be dragged.
+      // Layout offsets are already final while the editor slides in.
+      const left = drawer.offsetLeft - (v?.offsetLeft || 0) - area.offsetLeft - 8;
+      const top = drawer.offsetTop - (v?.offsetTop || 0) - area.offsetTop - 8;
+      if (left >= size) width = Math.min(width, left);
+      else if (top >= size) bottom = Math.min(bottom, top);
+    }
+    maxX = Math.max(0, width - size);
+    maxY = Math.max(0, bottom - size);
     if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {
       place(position.x * maxX, position.y * maxY);
     } else {
@@ -122,7 +136,13 @@ export function initActionBubble(root, app) {
   window.addEventListener('resize', resize);
   window.visualViewport?.addEventListener('resize', resize);
   window.visualViewport?.addEventListener('scroll', resize);
-  const refresh = configureActions(panel, app, () => expand(false));
+  new MutationObserver(resize).observe(drawer, { attributes: true, attributeFilter: ['class', 'style'] });
+  new ResizeObserver(resize).observe(drawer);
+  function setSize(percent) {
+    root.style.setProperty('--bubble-scale', percent / 100);
+    resize();
+  }
+  const refresh = configureActions(panel, app, () => expand(false), setSize);
   let previous;
   return () => {
     const config = app.mindmap.bubble;
@@ -130,16 +150,16 @@ export function initActionBubble(root, app) {
     previous = config;
     position = config.position;
     refresh(config.actions);
-    resize();
+    setSize(config.size);
     root.classList.add('positioned');
   };
 }
 
 // Preserve the original buttons and listeners, including their disabled states.
-function configureActions(panel, app, collapse) {
+function configureActions(panel, app, collapse, setSize) {
   const byId = id => document.getElementById(id);
   const t = key => app.i18n.t(key);
-  const buttons = new Map(defaultActions.map(key => [key, byId('btn-' + key)]));
+  const buttons = new Map(builtInActions.map(key => [key, byId('btn-' + key)]));
   const parking = document.createElement('div');
   parking.hidden = true;
   panel.after(parking);
@@ -177,6 +197,15 @@ function configureActions(panel, app, collapse) {
   }
   const label = key => buttons.get(key).querySelector('span').textContent;
   let draft;
+  const slider = byId('bubble-size');
+  Object.assign(slider, { min: bubbleSize.min, max: bubbleSize.max, step: bubbleSize.step });
+  // The bubble itself is the preview, also of the open buttons.
+  function showSize() {
+    slider.value = draft.size;
+    byId('bubble-size-value').textContent = draft.size + '%';
+    setSize(draft.size);
+  }
+  slider.oninput = () => { draft.size = slider.valueAsNumber; showSize(); };
   function applyOrder(order) {
     parking.append(...[...buttons].filter(([key]) => !order.includes(key)).map(([,button]) => button));
     panel.replaceChildren(...order.map(key => buttons.get(key)));
@@ -241,6 +270,7 @@ function configureActions(panel, app, collapse) {
   byId('btn-bubble-settings').onclick = () => {
     draft = normalizeBubble(app.mindmap.bubble);
     draw();
+    showSize();
     dialog.showModal();
   };
   byId('bubble-add').onclick = () => {
@@ -248,7 +278,7 @@ function configureActions(panel, app, collapse) {
     draw();
     grid.scrollTop = grid.scrollHeight;
   };
-  byId('bubble-reset').onclick = () => { draft = normalizeBubble(); draw(); };
+  byId('bubble-reset').onclick = () => { draft = normalizeBubble(); draw(); showSize(); };
   dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
   dialog.querySelector('[data-apply]').onclick = () => {
     app.mindmap.bubble = normalizeBubble(draft);
@@ -258,6 +288,7 @@ function configureActions(panel, app, collapse) {
     app.triggerAutoSave();
     dialog.close();
   };
+  dialog.addEventListener('close', () => setSize(app.mindmap.bubble.size));
   dialog.addEventListener('keydown', e => e.stopPropagation());
   return applyOrder;
 }

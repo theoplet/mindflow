@@ -5,6 +5,7 @@ const source = new URL(existsSync(new URL('../js', import.meta.url)) ? '../js/' 
 const { MindMap } = await import(new URL('mindmap.js',source));
 const { plainOutline, outlineFormats, insertOutline } = await import(new URL('outline.js',source));
 const { wouldLoop } = await import(new URL('citations.js',source));
+const { findCitingNodes } = await import(new URL('cited_by.js',source));
 const cite=id=>'<span class="mf-cite" data-cite="'+id+'" contenteditable="false"></span>';
 
 test('Word outline keeps sibling depth, tab indentation and paragraph spacing',()=>{
@@ -60,4 +61,22 @@ test('saving a reference and its connector only creates one undo step',()=>{
   map.updateNode(b.id,{text:cite(a.id)},!!line);
   map.updateNode(b.id,{},map.removeConnection(line.id,false));
   assert.deepEqual(history,[{text:cite(a.id),lines:1},{text:cite(a.id),lines:0}]);
+});
+
+test('citing nodes are listed with their count and whether the map shows them',()=>{
+  const map=new MindMap();map.createDefault();
+  const [source,low,high]=map.root.children;
+  const inside=map.addChild(high.id,cite(source.id)+cite(source.id));
+  const deeper=map.addChild(inside.id,cite(source.id));
+  const indirect=map.addChild(low.id,cite(inside.id));
+  low.text=high.text=cite(source.id);
+  low.y=300; high.y=100; inside.y=200;
+  const rows=()=>findCitingNodes(map,source.id).map(hit=>[hit.node.id,hit.visible,hit.count]);
+  deeper.hidden=true;
+  assert.deepEqual(rows(),[[high.id,true,1],[inside.id,true,2],[low.id,true,1],[deeper.id,false,1]]);
+  high.collapsed=true;
+  deeper.hidden=false;
+  assert.deepEqual(rows(),[[high.id,true,1],[low.id,true,1],[inside.id,false,2],[deeper.id,false,1]]);
+  assert.deepEqual(findCitingNodes(map,inside.id).map(hit=>hit.node.id),[indirect.id]);
+  assert.deepEqual(findCitingNodes(map,indirect.id),[]);
 });
