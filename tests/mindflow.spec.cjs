@@ -1798,6 +1798,66 @@ test('inline citation uses the caret and refreshes independently of its free lin
   await expect(ref).toHaveAttribute('data-tint','#f472b6');
 });
 
+test('a node lists where it is cited, filtered by shown and collapsed nodes', async ({page,hasTouch}) => {
+  const ids = await page.evaluate(() => {
+    const {mindmap:map,i18n}=window.app;
+    i18n.setLang('vi');
+    const [source,shown,folded]=map.root.children;
+    const cite='<span class="mf-cite" data-cite="'+source.id+'" contenteditable="false"></span>';
+    map.updateNode(source.id,{text:'Điện áp'});
+    map.updateNode(shown.id,{text:'Công suất từ '+cite+' và '+cite});
+    map.updateNode(folded.id,{text:'Chương 3'});
+    const inner=map.addChild(folded.id,'Tổn thất do '+cite);
+    map.updateNode(folded.id,{collapsed:true});
+    return {source:source.id,shown:shown.id,folded:folded.id,inner:inner.id};
+  });
+  const node=id=>page.locator('.mindmap-node[data-node-id="'+id+'"]');
+  const openList=async id=>{
+    await node(id).dispatchEvent('contextmenu',{clientX:20,clientY:20});
+    await activate(page.locator('#context-menu [data-action=citedBy]'),hasTouch);
+  };
+  await node(ids.source).dispatchEvent('contextmenu',{clientX:20,clientY:20});
+  await expect(page.locator('#context-cited-count')).toHaveText('2');
+  await activate(page.locator('#context-menu [data-action=citedBy]'),hasTouch);
+  const rows=page.locator('#cited-by-list button');
+  await expect(page.locator('#cited-by-source')).toHaveText('Điện áp');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('Công suất từ Điện áp và Điện áp');
+  await expect(rows.nth(0)).toContainText('×2');
+  await expect(rows.nth(1)).toContainText('Đang thu gọn');
+  await expect(rows.nth(1)).toContainText('Chương 3');
+
+  await page.locator('#cited-by-hidden').uncheck();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAttribute('data-node-id',ids.shown);
+  await page.locator('#cited-by-visible').uncheck();
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('#cited-by-empty')).toBeVisible();
+  await page.locator('#cited-by-hidden').check();
+  await expect(rows).toHaveAttribute('data-node-id',ids.inner);
+
+  // Looking at a collapsed node must not unfold it in the saved map.
+  await expect(node(ids.inner)).toHaveCount(0);
+  await activate(rows,hasTouch);
+  await expect(node(ids.inner)).toHaveClass(/find-current/);
+  await expect(node(ids.inner)).toBeInViewport();
+  await expect.poll(()=>node(ids.inner).evaluate(el=>{
+    const cite=el.querySelector('.mf-cite').getBoundingClientRect();
+    return el.contains(document.elementFromPoint(cite.left+cite.width/2,cite.top+cite.height/2));
+  })).toBe(true);
+  await expect(rows).toHaveAttribute('aria-current','true');
+  await expect(rows).toContainText('Đang thu gọn');
+  expect(await page.evaluate(id=>window.app.mindmap.findNode(id).collapsed,ids.folded)).toBe(true);
+  await activate(page.locator('#cited-by-close'),hasTouch);
+  await expect(page.locator('#cited-by')).toBeHidden();
+  await expect(node(ids.inner)).toHaveCount(0);
+
+  await openList(ids.shown);
+  await expect(page.locator('#cited-by-empty')).toHaveText('Chưa có node nào trích dẫn node này.');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#cited-by')).toBeHidden();
+});
+
 test('only editor content scrolls under the main actions and overflow menu', async ({page}) => {
   await page.evaluate(()=>window.app.startEditing(window.app.mindmap.root.id));
   const field=page.locator('#right-editor-content');
