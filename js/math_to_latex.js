@@ -22,7 +22,8 @@ function writtenLatex(root) {
   if ([...root.querySelectorAll('*')].some(el => /^m:/i.test(el.localName) && !runParts.test(el.localName))) return null;
   const text = root.textContent.replace(invisible, ch => ch === '\u2061' ? ch : '').replace(/[ \t\r\n\f]+/g, ' ').trim();
   if (/\\[A-Za-z]{2,}|[_^]\{/.test(text)) return wordLatex(text);
-  return unicodeMathToLatex(text);
+  // Word keeps some spaces as no-break ones, such as those before an accent.
+  return unicodeMathToLatex(text.replace(/[ \u00a0]+/g, ' '));
 }
 
 /** Word's own LaTeX, without the few commands which other readers refuse. */

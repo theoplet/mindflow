@@ -200,7 +200,7 @@
   },
   {
    "latex": "\\lim_{x\\to 0}\\frac{\\sin x}{x}",
-   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>lim</m:r><m:r><m:rPr><m:lit/></m:rPr>_(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>→0) </m:r><m:r><m:rPr><m:lit/></m:rPr>sin</m:r><m:r><m:rPr><m:lit/></m:rPr>⁡</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>/</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r></m:oMath>"
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>lim</m:r><m:r><m:rPr><m:lit/></m:rPr>_(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>→0)&nbsp;\r\n  </m:r><m:r><m:rPr><m:lit/></m:rPr>sin</m:r><m:r><m:rPr><m:lit/></m:rPr>⁡</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>/</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r></m:oMath>"
   },
   {
    "latex": "\\lvert x\\rvert +\\lVert v\\rVert",
@@ -216,11 +216,11 @@
   },
   {
    "latex": "\\hat{x}+\\bar{x}+\\vec{v}+\\tilde{x}+\\dot{x}+\\ddot{x}+x^{2}",
-   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̂+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̅+</m:r><m:r><m:rPr><m:lit/></m:rPr>v</m:r><m:r><m:rPr><m:lit/></m:rPr> ⃗+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̃+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̇+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̈+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>^2</m:r></m:oMath>"
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&nbsp;̂+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&nbsp;̅+</m:r><m:r><m:rPr><m:lit/></m:rPr>v</m:r><m:r><m:rPr><m:lit/></m:rPr>&nbsp;⃗+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&nbsp;̃+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&nbsp;̇+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&nbsp;̈+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>^2</m:r></m:oMath>"
   },
   {
    "latex": "\\overline{AB}+\\widehat{ABC}+\\overrightarrow{AB}",
-   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>‾</m:r><m:r><m:rPr><m:lit/></m:rPr>AB</m:r><m:r><m:rPr><m:lit/></m:rPr>+(</m:r><m:r><m:rPr><m:lit/></m:rPr>ABC</m:r><m:r><m:rPr><m:lit/></m:rPr>) ̂+(</m:r><m:r><m:rPr><m:lit/></m:rPr>AB</m:r><m:r><m:rPr><m:lit/></m:rPr>) ⃗</m:r></m:oMath>"
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>‾</m:r><m:r><m:rPr><m:lit/></m:rPr>AB</m:r><m:r><m:rPr><m:lit/></m:rPr>+(</m:r><m:r><m:rPr><m:lit/></m:rPr>ABC</m:r><m:r><m:rPr><m:lit/></m:rPr>)&nbsp;̂+(</m:r><m:r><m:rPr><m:lit/></m:rPr>AB</m:r><m:r><m:rPr><m:lit/></m:rPr>)&nbsp;⃗</m:r></m:oMath>"
   },
   {
    "latex": "\\underbrace{a+b}_{n}+\\overbrace{a+b}^{n}",

@@ -2492,7 +2492,7 @@ test('a copied branch carries stored pictures and drawings, also from collapsed 
         Math.abs(copy.naturalWidth / copy.naturalHeight - image.getAttribute('width') / image.getAttribute('height')) < .1,
         !!image.closest('td')]);
     }
-    const { parseOutline } = await import('/js/outline.js?v=135.0');
+    const { parseOutline } = await import('/js/outline.js?v=136.0');
     return {images, outline:parseOutline('', html), plain:data.getData('text/plain')};
   });
   expect(result.images).toEqual([
@@ -2528,7 +2528,7 @@ test('a branch pasted into Google Docs has a wide table, formula pictures and in
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     let dark = 0;
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 100) dark++;
-    const { parseOutline } = await import('/js/outline.js?v=135.0');
+    const { parseOutline } = await import('/js/outline.js?v=136.0');
     const { readDocument } = await import('/js/document_paste.js');
     return {
       corner:[...pixels.slice(0, 4)], ink:dark / (canvas.width * canvas.height),
