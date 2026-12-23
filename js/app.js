@@ -1,5 +1,6 @@
-import { initOutline } from './outline.js?v=94.0';
+import { initOutline } from './outline.js?v=100.0';
 import { initFind } from './map_find.js';
+import { initCitedBy } from './cited_by.js';
 import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
 import { initInlineTables, prepareTables } from './inline_table.js';
@@ -17,7 +18,8 @@ import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
 import { Canvas } from './canvas.js';
-import { initActionBubble } from './action_bubble.js?v=95.0';
+import { initActionBubble } from './action_bubble.js?v=100.0';
+import { initClipboardActions } from './clipboard_actions.js';
 import { Drawing } from './drawing.js';
 import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
 import { NodeDrawingEditor } from './node_drawing_editor.js';
@@ -27,7 +29,8 @@ import { Storage } from './storage.js';
 import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
-import { I18n } from './i18n.js?v=97.0';
+import { buildColorPickers, markNodeColor } from './node_colors.js';
+import { I18n } from './i18n.js?v=101.0';
 import { AI } from './ai.js';
 import { GDrive } from './gdrive.js';
 import { parseDriveState, clearDriveState } from './drive_state.js';
@@ -107,7 +110,9 @@ export class App {
   async init() {
     // Initialize theme & i18n & gdrive
     this.theme.init();
+    buildColorPickers();
     this.i18n.init();
+    this.clipboardActions = initClipboardActions(this);
     this.refreshBubble = initActionBubble($('#action-bubble'), this);
     this.ai.init();
     this.gdrive.onChange(() => {
@@ -268,6 +273,7 @@ export class App {
     this.outline = initOutline(this);
     this.setupRightEditorPanelListeners();
     this.find = initFind(this);
+    this.citedBy = initCitedBy(this);
     this.setupLineMenuListeners();
     this.setupFormattingBarListeners();
     this.setupLineContextBoxListeners();
@@ -278,18 +284,7 @@ export class App {
     this.mathEditor.init();
 
     // Set up history change listener
-    this.history.on('change', ({ canUndo, canRedo }) => {
-      const undoBtn = $('#btn-undo');
-      const redoBtn = $('#btn-redo');
-      if (undoBtn) {
-        undoBtn.disabled = !canUndo;
-        undoBtn.classList.toggle('disabled', !canUndo);
-      }
-      if (redoBtn) {
-        redoBtn.disabled = !canRedo;
-        redoBtn.classList.toggle('disabled', !canRedo);
-      }
-    });
+    this.history.on('change', () => this.updateUndoButtons());
 
     // Load or create map (handling Google Drive UI entry if triggered)
     const handledDrive = await this.handleDriveEntry();
@@ -519,9 +514,10 @@ export class App {
   }
 
   _doRenderMap() {
-    const restore = this.find?.reveal();
+    const restore = this.find?.reveal() ?? this.citedBy?.reveal();
     try { this.renderMapFrame(); } finally { restore?.(); }
     this.find?.paint();
+    this.citedBy?.paint();
     this.citations?.refresh();
   }
 
@@ -806,13 +802,16 @@ export class App {
 
   handleContextMenu(nodeId, e) {
     this.mindmap.selectNode(nodeId);
+    markNodeColor(this.mindmap.findNode(nodeId)?.color);
     const menu = $('#context-menu');
+    $('#context-cited-count').textContent = this.citedBy.count(nodeId);
 
     // Position menu
     menu.style.left = `${e.clientX}px`;
     menu.style.top = `${e.clientY}px`;
     menu.classList.remove('hidden');
     menu.classList.add('open');
+    menu.scrollTop = 0;
 
     this.clampToViewport(menu);
   }
@@ -946,12 +945,7 @@ export class App {
       return;
     }
 
-    const color = typeof node.color === 'string' ? node.color.trim().toLowerCase() : '';
-    document.querySelectorAll('#color-picker .color-swatch').forEach(swatch => {
-      const active = swatch.dataset.color.toLowerCase() === color;
-      swatch.classList.toggle('active', active);
-      swatch.setAttribute('aria-pressed', String(active));
-    });
+    markNodeColor(node.color);
     document.querySelectorAll('#icon-picker .icon-option').forEach(option => {
       const active = option.dataset.icon === (node.icon || '');
       option.classList.toggle('active', active);
@@ -1093,6 +1087,7 @@ export class App {
   }
 
   updateCanvasClipboard() {
+    if (!this.renderer) return;
     const cut = this.pendingBranchCut;
     if (cut && (cut.mapId !== this.currentMapId || !this.mindmap.findNode(cut.nodeId))) this.clearPendingBranchCut();
     if (this.pendingBranchCut) {
@@ -1103,9 +1098,11 @@ export class App {
       if (['note', 'edit-text', 'table'].includes(button.dataset.action)) button.disabled = !selected;
     }
     $('#btn-delete-node').disabled = !selected;
-    $('#btn-copy-branch').disabled = !selected;
-    $('#btn-cut-branch').disabled = !selected || this.mindmap.isRoot(selected.id);
-    $('#btn-paste-branch').disabled = !this.canPasteBranch(selected);
+    // In a text field these work on the text, as the keyboard shortcuts do.
+    const field = this.clipboardActions.activeField();
+    $('#btn-copy-branch').disabled = !field && !selected;
+    $('#btn-cut-branch').disabled = !field && (!selected || this.mindmap.isRoot(selected.id));
+    $('#btn-paste-branch').disabled = !field && !(this.pendingBranchCut ? this.canPasteBranch(selected) : selected);
   }
 
   copySelectedBranch(event) {
@@ -1328,8 +1325,8 @@ export class App {
     });
 
     // Undo / Redo
-    $('#btn-undo').addEventListener('click', () => this.undo());
-    $('#btn-redo').addEventListener('click', () => this.redo());
+    $('#btn-undo').addEventListener('click', () => this.clipboardActions.inEditor() ? this.undoRightEditor() : this.undo());
+    $('#btn-redo').addEventListener('click', () => this.clipboardActions.inEditor() ? this.redoRightEditor() : this.redo());
 
     // AI
     $('#btn-ai').addEventListener('click', () => this.showModal('ai-modal'));
@@ -1361,9 +1358,9 @@ export class App {
     // Zoom controls
     $('#btn-zoom-in').addEventListener('click', () => this.canvas.zoomIn());
     $('#btn-zoom-out').addEventListener('click', () => this.canvas.zoomOut());
-    $('#btn-copy-branch').addEventListener('click', () => this.copySelectedBranch());
-    $('#btn-paste-branch').addEventListener('click', () => this.pasteBranch());
-    $('#btn-cut-branch').addEventListener('click', () => this.cutSelectedBranch());
+    $('#btn-copy-branch').addEventListener('click', () => this.clipboardActions.copy());
+    $('#btn-paste-branch').addEventListener('click', () => this.clipboardActions.paste());
+    $('#btn-cut-branch').addEventListener('click', () => this.clipboardActions.cut());
 
     // Theme
     const palette = $('#canvas-palette');
@@ -2097,8 +2094,9 @@ export class App {
 
   setupPropertiesPanelListeners() {
     // Color picker
-    document.querySelectorAll('#color-picker .color-swatch').forEach(swatch => {
+    document.querySelectorAll('.color-picker .color-swatch').forEach(swatch => {
       swatch.addEventListener('click', () => {
+        this.hideContextMenu();
         const color = swatch.dataset.color || null;
         const selected = this.mindmap.getSelectedNode();
         if (selected) {
@@ -2216,6 +2214,9 @@ export class App {
             this.mindmap.deleteNode(selected.id);
             if (parent) this.mindmap.selectNode(parent.id);
             showToast(this.i18n.t('toast.deleted'), 'info', 2000);
+            break;
+          case 'citedBy':
+            this.citedBy.open(selected.id);
             break;
           case 'properties':
             this.showPropertiesPanel();
@@ -3149,6 +3150,7 @@ export class App {
     } catch (err) {}
 
     drawer?.classList.add('open');
+    this.clipboardActions.editorOpened();
     const body = drawer?.querySelector('.right-editor-body');
     if (body) body.scrollTop = 0;
     if (content) content.scrollLeft = 0;
@@ -3177,6 +3179,7 @@ export class App {
     this.editingRightNodeId = null;
     this.rightEditorImages = [];
     this.rightEditorHistory = null;
+    this.clipboardActions.editorClosed();
     window.focus();
   }
 
@@ -3296,6 +3299,20 @@ export class App {
     const canRedo = Boolean(history && !history.pendingInput && history.redoStack.length > 0);
     if (undoBtn) undoBtn.disabled = !canUndo;
     if (redoBtn) redoBtn.disabled = !canRedo;
+    this.updateUndoButtons();
+  }
+
+  // Undo in the bubble follows the text editor while the person works there.
+  updateUndoButtons() {
+    const editing = this.clipboardActions.inEditor();
+    const canUndo = editing ? !$('#right-fmt-undo').disabled : this.history.canUndo();
+    // The toolbar shares the redo button and always means the map.
+    const canRedo = this.history.canRedo() || editing && !$('#right-fmt-redo').disabled;
+    for (const [button, enabled] of [[$('#btn-undo'), canUndo], [$('#btn-redo'), canRedo]]) {
+      if (!button) continue;
+      button.disabled = !enabled;
+      button.classList.toggle('disabled', !enabled);
+    }
   }
 
   renderRightEditorImages() {

@@ -104,7 +104,7 @@ export class MathEditor {
     const insert = (append) => {
       const latex = this.getFormula();
       if (!latex || !this.isValid) return;
-      const value = latex.delimited ? latex.raw : '\\[' + latex.source + '\\]';
+      const value = latex.delimited ? latex.raw : this.wrapInline(latex.source);
       const callback = this.onInsertCallback;
       const node = this.app.mindmap.findNode(this.activeNodeId);
       this.close();
@@ -120,11 +120,22 @@ export class MathEditor {
     this.appendButton?.addEventListener('click', () => insert(true));
   }
 
+  wrapInline(source) {
+    // $...$ has to stay on one line. A line break is only a space in TeX,
+    // except after a % comment.
+    const line = source.includes('%') ? source : source.replace(/\s*\n\s*/g, ' ');
+    // The map leaves $...$ as text when it could be money or prose, such as
+    // $|x|$ or $a<b$. \(...\) is the same inline formula without that doubt.
+    const stored = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const plain = !/[$\n]/.test(line) && this.app.renderer.looksLikeInlineMath(stored);
+    return plain ? '$' + line + '$' : '\\(' + source + '\\)';
+  }
+
   getFormula(input = this.textarea?.value) {
     const raw = input?.trim();
     if (!raw) return null;
     const delimiter = mathDelimiters.find(([open]) => raw.startsWith(open));
-    if (!delimiter) return { raw, source: raw, delimited: false, display: true };
+    if (!delimiter) return { raw, source: raw, delimited: false, display: false };
     const [, pattern, display] = delimiter;
     const match = raw.match(pattern);
     const source = match?.[1].trim();

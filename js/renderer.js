@@ -371,16 +371,19 @@ export class Renderer {
     let touchStartX = 0;
     let touchStartY = 0;
     let lastTapTime = 0;
+    let touchOpenedMenu = false;
 
     element.addEventListener('touchstart', (e) => {
       if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`) || textSpan.isContentEditable) return;
       
+      touchOpenedMenu = false;
       const touch = e.touches[0];
       touchStartX = touch.clientX;
       touchStartY = touch.clientY;
 
       this.dragState.timeout = setTimeout(() => {
         if (this.onNodeContextMenu) {
+          touchOpenedMenu = true;
           this.onNodeContextMenu(node.id, { clientX: touchStartX, clientY: touchStartY });
         }
       }, 1000);
@@ -403,6 +406,14 @@ export class Renderer {
 
     element.addEventListener('touchend', (e) => {
       if (e.target.closest(nodeToggleSelector)) return;
+      if (touchOpenedMenu) {
+        // The menu may open under the finger. Lifting must not close it or press an item.
+        touchOpenedMenu = false;
+        if (e.cancelable) e.preventDefault();
+        lastTapTime = 0;
+        this.handleMouseUp(e);
+        return;
+      }
       if (this.dragState.isDragging) {
         this.handleMouseUp(e);
         lastTapTime = 0;
@@ -457,6 +468,7 @@ export class Renderer {
       }
       this.dragState.dragNodeId = null;
       this.dragState.isDragging = false;
+      touchOpenedMenu = true;
       if (this.onNodeContextMenu) this.onNodeContextMenu(node.id, e);
     });
 
@@ -492,7 +504,14 @@ export class Renderer {
     // Measure the height at the exact width that layout will use.
     element.style.width = node.customWidth ? `${node.customWidth}px` : 'max-content';
     const automaticMinWidth = isRoot ? 0 : BASIC_NODE_MIN_WIDTH;
-    const measuredWidth = node.customWidth ? element.offsetWidth : Math.max(automaticMinWidth, Math.min(element.offsetWidth, 720));
+    // Nodes stop growing at 720 px, except for tables created at a set width.
+    // Older tables have no such mark, so existing maps keep their layout.
+    let maxWidth = 720;
+    for (const table of element.querySelectorAll('.node-text table[data-full-width]')) {
+      const around = element.offsetWidth - table.closest('.node-text').offsetWidth;
+      maxWidth = Math.max(maxWidth, table.offsetWidth + around);
+    }
+    const measuredWidth = node.customWidth ? element.offsetWidth : Math.max(automaticMinWidth, Math.min(element.offsetWidth, maxWidth));
     element.style.width = `${measuredWidth}px`;
     const automaticMinHeight = isRoot ? 0 : BASIC_NODE_MIN_HEIGHT;
     const measuredHeight = Math.max(element.offsetHeight, node.customHeight || automaticMinHeight);
@@ -1698,6 +1717,13 @@ export class Renderer {
     return /^[a-zA-Z0-9+\-*/=().,<>\s]+$/.test(trimmed);
   }
 
+  // A dollar sign that did not close a formula may open the next one, as in
+  // "$5 and $x^2$". One followed by a digit is another price, as in "$7+$2".
+  afterPlainDollars(text, end) {
+    const next = /^\$((?:\\.|[^$\\\n])+?)(?<!\\)\$(?!\d)/.exec(text.slice(end - 1));
+    return next && this.looksLikeInlineMath(next[1]) ? end - 1 : end;
+  }
+
   containsRealMath(rawText) {
     if (!rawText) return false;
     const text = String(rawText);
@@ -1713,6 +1739,7 @@ export class Renderer {
       if (this.looksLikeInlineMath(match[1])) {
         return true;
       }
+      mathRegex.lastIndex = this.afterPlainDollars(text, mathRegex.lastIndex);
     }
     return false;
   }
@@ -1792,7 +1819,8 @@ export class Renderer {
         isDisplay = false;
         if (!this.looksLikeInlineMath(formula)) {
           // Not real math (e.g. currency "$5 và $10"), keep original text
-          result += escapeText(fullMatch);
+          mathRegex.lastIndex = this.afterPlainDollars(text, mathRegex.lastIndex);
+          result += escapeText(text.slice(match.index, mathRegex.lastIndex));
           lastIdx = mathRegex.lastIndex;
           continue;
         }
