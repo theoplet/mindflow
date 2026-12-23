@@ -113,7 +113,8 @@ function wordBlocks(root, depth) {
       for (const cell of row.cells) {
         const tag = cell.localName === 'th' ? 'th' : 'td';
         const content = wordBlocks(cell, 0);
-        cells.push('<'+tag+' style="border:'+cellBorder+';padding:3pt 6pt;vertical-align:top">'+
+        cells.push('<'+tag+' style="border:'+cellBorder+';padding:3pt 6pt;vertical-align:top'+
+          (cell.style.textAlign ? ';text-align:'+cell.style.textAlign : '')+'">'+
           (content.html || '&nbsp;')+'</'+tag+'>');
         values.push(content.text);
       }

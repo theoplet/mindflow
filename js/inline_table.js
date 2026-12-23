@@ -73,9 +73,26 @@ function rectangle(table, first, last) {
   return rows.slice(top, bottom + 1).map(row => [...row.cells].slice(left, right + 1));
 }
 
+/** Align the selected cells. Returns whether the selection is all in one table. */
+export function alignCells(content, range, alignment) {
+  const start = cellOf(range.startContainer);
+  const cells = range.collapsed ? [start].filter(Boolean)
+    : [...content.querySelectorAll('.mf-table :is(th,td)')].filter(cell => cellOf(cell) && range.intersectsNode(cell));
+  if (!cells.length) return false;
+  const first = cells[0], last = cells.at(-1), table = first.closest('table');
+  const after = document.createRange();
+  after.setStartAfter(table);
+  after.setEnd(range.endContainer, range.endOffset);
+  // As when copying, a selection across cells of a table is a rectangle.
+  const inside = first === start && table.contains(last) && !after.toString();
+  for (const cell of inside ? rectangle(table, first, last).flat() : cells) cell.style.textAlign = alignment;
+  return inside;
+}
+
 function clipboardFormats(cells) {
   const values = cells.map(row => row.map(cell => cellText(cell)));
-  return {'text/plain':asTSV(values), 'text/html':asTableHTML(values, cells[0][0].localName === 'th')};
+  const alignments = cells.map(row => row.map(cell => cell.style.textAlign));
+  return {'text/plain':asTSV(values), 'text/html':asTableHTML(values, cells[0][0].localName === 'th', alignments)};
 }
 
 function writeCopy(event, formats) {
@@ -258,6 +275,7 @@ export function initInlineTables(app, content, {editorSelection, restoreSelectio
           for (const source of [...top.cells]) {
             const replacement = makeCell(header);
             replacement.append(...source.childNodes);
+            replacement.style.textAlign = source.style.textAlign;
             source.replaceWith(replacement);
           }
           break;
