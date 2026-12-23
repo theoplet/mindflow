@@ -5,7 +5,7 @@ import { accent, accents, command, enclosed, escapeText, functionName, mathText,
 const closing = { '(': ')', '[': ']', '{': '}', '⟨': '⟩', '〈': '〉', '⌊': '⌋', '⌈': '⌉' };
 const isCloser = ch => Object.values(closing).includes(ch) || ch === '┤';
 const bars = { '|': '|', '∣': '|', '‖': '‖', '∥': '‖' };
-const signs = /[■█▒┤├〖〗┬┴¦▭√∛∜ⓜ⏟⏞‾▁\u2061^_]|([∣∥]).*\1/;
+const signs = /[■█▒┤├〖〗┬┴¦▭√∛∜ⓜ⏟⏞‾▁\u2061^_]|([∣∥]).*\1| [\u0300-\u036f\u20d0-\u20ff]/;
 const grouped = { '⏟': 'underbrace', '⏞': 'overbrace', '‾': 'overline', '▁': 'underline', '▭': 'boxed' };
 const combining = /[\u0300-\u036f\u20d0-\u20ff]/;
 

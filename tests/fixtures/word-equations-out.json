@@ -309,6 +309,10 @@
   {
    "latex": "a\\le b\\ge c",
    "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>≤</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>≥</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\hat{x}+\\vec{v}",
+   "word": "<m:oMath><m:r>x</m:r><m:r>&nbsp;̂</m:r><m:r>+</m:r><m:r>v</m:r><m:r>&nbsp;⃗</m:r></m:oMath>"
   }
  ]
 }
