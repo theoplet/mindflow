@@ -38,6 +38,21 @@ function buildIndex(root) {
   }};
 }
 
+// Show a node by opening its path. Returns a function that puts back every
+// value, so visibility never reaches the saved map, undo history or autosave.
+export function unfold(path,target) {
+  const undo=[];
+  for (const node of [...path,target]) {
+    for (const key of node===target ? ['hidden'] : ['hidden','collapsed']) {
+      if (!node[key]) continue;
+      const old=node[key];
+      undo.push(()=>{node[key]=old;});
+      node[key]=false;
+    }
+  }
+  return ()=>undo.forEach(fn=>fn());
+}
+
 export function initFind(app) {
   const box=id('map-find'), button=id('btn-find'), field=id('find-query');
   const next=id('find-next'), prev=id('find-prev'), count=id('find-count');
@@ -92,6 +107,7 @@ export function initFind(app) {
     step();
   }
   function open() {
+    app.citedBy?.close();
     if (box.hidden) previousFocus=document.activeElement;
     box.hidden=false;
     button.setAttribute('aria-expanded','true');
@@ -114,8 +130,7 @@ export function initFind(app) {
     event.preventDefault();
     event.stopPropagation();
   },true);
-  // Unfold the current path just for rendering. Do not write visibility
-  // changes to the map, undo history or autosave.
+  // Unfold the current path just for rendering.
   function reveal() {
     if (box.hidden) return;
     if (owner!==app.mindmap || matches[index] && owner.findNode(matches[index].node.id)!==matches[index].node) {
@@ -123,16 +138,7 @@ export function initFind(app) {
     }
     const hit=matches[index];
     if (!hit) return;
-    const undo=[];
-    for (const node of [...hit.path,hit.node]) {
-      for (const key of node===hit.node ? ['hidden'] : ['hidden','collapsed']) {
-        if (!node[key]) continue;
-        const old=node[key];
-        undo.push(()=>{node[key]=old;});
-        node[key]=false;
-      }
-    }
-    return ()=>undo.forEach(fn=>fn());
+    return unfold(hit.path,hit.node);
   }
   function paint() {
     clear();

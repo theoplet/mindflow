@@ -19,7 +19,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=92.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=100.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=101.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -529,6 +529,7 @@
     <div class="dropdown-item" data-action="edit"><span>✏️</span><span data-i18n="context.edit">Edit Text</span><span class="shortcut">Space</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
+    <div class="dropdown-item" data-action="citedBy"><span aria-hidden="true">❝</span><span data-i18n="context.citedBy">Where it is cited</span><span id="context-cited-count" class="shortcut"></span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="copy"><span>📋</span><span data-i18n="context.copy">Copy Branch</span><span class="shortcut">Ctrl+C</span></div>
     <div class="dropdown-item" data-action="cut"><span>✂️</span><span data-i18n="context.cut">Cut Branch</span><span class="shortcut">Ctrl+X</span></div>
@@ -547,6 +548,19 @@
     <button type="button" id="find-prev" data-i18n-aria-label="find.prev" data-i18n-title="find.prev">↑</button>
     <button type="button" id="find-next" data-i18n-aria-label="find.next" data-i18n-title="find.next">↓</button>
     <button type="button" id="find-close" data-i18n-aria-label="find.close" data-i18n-title="find.close">×</button>
+  </div>
+  <div id="cited-by" role="region" aria-labelledby="cited-by-title" class="map-tool-popover" hidden>
+    <div class="cited-by-head">
+      <strong id="cited-by-title" data-i18n="citedBy.title">Nodes citing</strong>
+      <button type="button" id="cited-by-close" data-i18n-aria-label="find.close" data-i18n-title="find.close">×</button>
+    </div>
+    <button type="button" id="cited-by-source"></button>
+    <div class="cited-by-filters">
+      <label><input type="checkbox" id="cited-by-visible" autocomplete="off" checked><span data-i18n="citedBy.visible">Shown nodes</span><span id="cited-by-visible-count" class="cited-by-count">0</span></label>
+      <label><input type="checkbox" id="cited-by-hidden" autocomplete="off" checked><span data-i18n="citedBy.hidden">Collapsed nodes</span><span id="cited-by-hidden-count" class="cited-by-count">0</span></label>
+    </div>
+    <ul id="cited-by-list"></ul>
+    <p id="cited-by-empty" role="status" hidden></p>
   </div>
   <div id="cite-picker" class="map-tool-popover" hidden>
     <strong data-i18n="cite.pick">Select a source node</strong>
@@ -1455,7 +1469,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=100.0"></script>
+  <script type="module" src="js/app.js?v=101.0"></script>
 </body>
 </html>
 
