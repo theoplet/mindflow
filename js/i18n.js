@@ -346,7 +346,7 @@ export class I18n {
         'gdrive.notConnected': 'Not connected to Google Drive',
         'gdrive.saving': 'Saving to Google Drive...',
         'gdrive.loading': 'Loading from Google Drive...',
-        'gdrive.tokenPlaceholder': 'Or paste Access Token directly...',
+        'gdrive.tokenPlaceholder': 'Paste Access Token...',
         'gdrive.saveToken': 'Use Token',
 
         // Map management
@@ -712,7 +712,7 @@ export class I18n {
         'gdrive.notConnected': 'Chưa kết nối Google Drive',
         'gdrive.saving': 'Đang lưu lên Google Drive...',
         'gdrive.loading': 'Đang tải từ Google Drive...',
-        'gdrive.tokenPlaceholder': 'Hoặc dán Access Token trực tiếp...',
+        'gdrive.tokenPlaceholder': 'Dán Access Token...',
         'gdrive.saveToken': 'Dùng Token',
 
         // Map management

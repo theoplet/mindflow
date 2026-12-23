@@ -19,7 +19,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=93.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=101.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=103.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -952,19 +952,57 @@
           <span style="font-size: 24px;">📁</span>
           <div>
             <div id="gdrive-user-name" style="font-weight: 600; font-size: var(--text-sm);">Not connected to Google Drive</div>
-            <div id="gdrive-user-email" style="font-size: var(--text-xs); color: var(--color-text-muted);">Configure Client ID or Access Token</div>
+            <div id="gdrive-user-email" style="font-size: var(--text-xs); color: var(--color-text-muted);">Configure Access Token or Client ID</div>
           </div>
         </div>
         <button id="btn-gdrive-auth" class="btn btn-primary">Connect</button>
       </div>
 
       <p id="gdrive-error" role="alert" hidden style="margin: 0 0 12px; font-size: var(--text-sm); overflow-wrap: anywhere;"></p>
-      <!-- User Guide Collapsible -->
-      <details class="gdrive-guide" lang="vi">
-        <summary>Hướng dẫn kết nối Google Drive</summary>
-        <div class="gdrive-guide-body">
-          <section aria-labelledby="gdrive-client-guide-title">
-            <h3 id="gdrive-client-guide-title">Cách 1 · OAuth Client ID <span>(khuyên dùng)</span></h3>
+      <!-- Open from Drive -->
+      <div class="gdrive-open-row">
+        <button id="btn-gdrive-open-file" class="btn btn-secondary" data-i18n="gdrive.open">Open from Drive</button>
+        <button id="btn-gdrive-reload-files" type="button" class="btn btn-secondary gdrive-reload" data-i18n-title="gdrive.reload" title="Refresh Drive files">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 11a8 8 0 1 0-2 6.5M20 5v6h-6"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- File list container -->
+      <div id="gdrive-file-list" class="map-list" style="margin-bottom: 16px; display: none;" aria-live="polite"></div>
+
+      <!-- Method 1: temporary access token -->
+      <div class="gdrive-method">
+        <details class="gdrive-guide" lang="vi">
+          <summary><span>Hướng dẫn cách 1 · Access Token <small>(nhanh, dùng tạm thời)</small></span></summary>
+          <div class="gdrive-guide-body">
+            <ol>
+              <li>Mở <a href="https://developers.google.com/oauthplayground/#:~:text=Manager%20API%20v2-,Drive%20API%20v3,-Drive%20Activity%20API" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
+              <li>Trong <strong>Drive API v3</strong>, chọn hoặc nhập phạm vi quyền sau.
+                <code class="gdrive-code-block">https://www.googleapis.com/auth/drive.file</code>
+              </li>
+              <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
+              <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
+              <li>Dán <strong>Access Token</strong> vào ô tương ứng bên dưới rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
+            </ol>
+          </div>
+        </details>
+        <div class="gdrive-field">
+          <label for="gdrive-access-token">Access Token</label>
+          <div class="gdrive-field-row">
+            <input type="password" id="gdrive-access-token" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-token-help" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Paste Access Token...">
+            <button id="btn-save-gdrive-token" class="btn btn-secondary" data-i18n="gdrive.saveToken">Use</button>
+          </div>
+          <p id="gdrive-token-help" data-i18n="gdrive.tokenHint" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
+        </div>
+      </div>
+
+      <!-- Method 2: OAuth client ID -->
+      <div class="gdrive-method">
+        <details class="gdrive-guide" lang="vi">
+          <summary><span>Hướng dẫn cách 2 · OAuth Client ID <small>(dùng lâu dài)</small></span></summary>
+          <div class="gdrive-guide-body">
             <ol>
               <li>Mở <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> và chọn hoặc tạo một dự án.</li>
               <li>Trong <strong>APIs &amp; Services → Library</strong>, tìm và bật <strong>Google Drive API</strong>.</li>
@@ -978,67 +1016,36 @@
               <li>Bấm <strong data-i18n="gdrive.connect">Kết nối</strong>, chọn đúng tài khoản Google và cho phép Mindflow tạo, mở và lưu tệp trên Drive. Cho phép trình duyệt mở cửa sổ đăng nhập.</li>
               <li>Bấm <strong data-i18n="gdrive.save">Lưu lên Drive</strong>. Các lần lưu sau cập nhật cùng tệp. Khi phiên hết hạn, chọn <strong data-i18n="gdrive.reconnect">Kết nối lại</strong> và xác nhận đúng tài khoản.</li>
             </ol>
-          </section>
-          <section aria-labelledby="gdrive-token-guide-title">
-            <h3 id="gdrive-token-guide-title">Cách 2 · Access Token</h3>
-            <ol>
-              <li>Mở <a href="https://developers.google.com/oauthplayground/#:~:text=Manager%20API%20v2-,Drive%20API%20v3,-Drive%20Activity%20API" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
-              <li>Trong <strong>Drive API v3</strong>, chọn hoặc nhập phạm vi quyền sau.
-                <code class="gdrive-code-block">https://www.googleapis.com/auth/drive.file</code>
-              </li>
-              <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
-              <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
-              <li>Dán <strong>Access Token</strong> vào ô tương ứng bên dưới rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
-            </ol>
-          </section>
-          <section aria-labelledby="gdrive-verify-guide-title">
-            <h3 id="gdrive-verify-guide-title">Kiểm tra lần lưu sau có cập nhật đúng tệp</h3>
-            <ol>
-              <li>Đặt tên riêng cho sơ đồ thử, thêm một node ghi <strong>Lần 1</strong>, lưu node rồi bấm <strong data-i18n="gdrive.save">Lưu lên Google Drive</strong>.</li>
-              <li>Trong Drive, tìm tệp <code>.mindflow</code> vừa tạo và sao chép đường liên kết của tệp.</li>
-              <li>Quay lại cùng sơ đồ trong Mindflow. Đổi chữ thành <strong>Lần 2</strong>, lưu node rồi lưu lên Drive lần nữa.</li>
-              <li>Mở lại liên kết đã sao chép và kiểm tra thời gian sửa đổi. Trong Mindflow, làm mới danh sách tệp Drive và mở lại tệp. Bạn sẽ thấy <strong>Lần 2</strong> trong node.</li>
-            </ol>
-          </section>
+          </div>
+        </details>
+        <div class="gdrive-field">
+          <label for="gdrive-client-id" data-i18n="gdrive.clientId">OAuth Client ID</label>
+          <div class="gdrive-field-row">
+            <input type="text" id="gdrive-client-id" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-client-help gdrive-setup-origin" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
+            <button id="btn-save-gdrive-client-id" class="btn btn-secondary" data-i18n="gdrive.saveClientId">Save</button>
+          </div>
+          <p id="gdrive-client-help" data-i18n="gdrive.clientHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
+          <div data-i18n="gdrive.origin" style="font-size: var(--text-xs);"></div>
+          <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
+        </div>
+      </div>
+
+      <details class="gdrive-guide" lang="vi">
+        <summary>Kiểm tra lần lưu sau có cập nhật đúng tệp</summary>
+        <div class="gdrive-guide-body">
+          <ol>
+            <li>Đặt tên riêng cho sơ đồ thử, thêm một node ghi <strong>Lần 1</strong>, lưu node rồi bấm <strong data-i18n="gdrive.save">Lưu lên Google Drive</strong>.</li>
+            <li>Trong Drive, tìm tệp <code>.mindflow</code> vừa tạo và sao chép đường liên kết của tệp.</li>
+            <li>Quay lại cùng sơ đồ trong Mindflow. Đổi chữ thành <strong>Lần 2</strong>, lưu node rồi lưu lên Drive lần nữa.</li>
+            <li>Mở lại liên kết đã sao chép và kiểm tra thời gian sửa đổi. Trong Mindflow, làm mới danh sách tệp Drive và mở lại tệp. Bạn sẽ thấy <strong>Lần 2</strong> trong node.</li>
+          </ol>
         </div>
       </details>
-
-      <!-- Settings / Tokens -->
-      <div class="gdrive-field">
-        <label for="gdrive-client-id" data-i18n="gdrive.clientId">OAuth Client ID</label>
-        <div class="gdrive-field-row">
-          <input type="text" id="gdrive-client-id" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-client-help gdrive-setup-origin" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">
-          <button id="btn-save-gdrive-client-id" class="btn btn-secondary" data-i18n="gdrive.saveClientId">Save</button>
-        </div>
-        <p id="gdrive-client-help" data-i18n="gdrive.clientHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
-        <div data-i18n="gdrive.origin" style="font-size: var(--text-xs);"></div>
-        <code id="gdrive-setup-origin" class="gdrive-code-block"></code>
-      </div>
-
-      <div class="gdrive-field">
-        <label for="gdrive-access-token">Access Token</label>
-        <div class="gdrive-field-row">
-          <input type="password" id="gdrive-access-token" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-token-help" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Or paste Access Token directly...">
-          <button id="btn-save-gdrive-token" class="btn btn-secondary" data-i18n="gdrive.saveToken">Use</button>
-        </div>
-        <p id="gdrive-token-help" data-i18n="gdrive.tokenHint" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
-      </div>
 
       <!-- Actions -->
       <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 16px; border-top: 1px solid var(--color-border); padding-top: 16px;">
         <button id="btn-gdrive-save-current" class="btn btn-primary" style="justify-content: center;" data-i18n="gdrive.save">☁️ Save Current Map to Drive (.mindflow)</button>
-        <div class="gdrive-open-row">
-          <button id="btn-gdrive-open-file" class="btn btn-secondary" data-i18n="gdrive.open">Open from Drive</button>
-          <button id="btn-gdrive-reload-files" type="button" class="btn btn-secondary gdrive-reload" data-i18n-title="gdrive.reload" title="Refresh Drive files">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 11a8 8 0 1 0-2 6.5M20 5v6h-6"/>
-            </svg>
-          </button>
-        </div>
       </div>
-
-      <!-- File list container -->
-      <div id="gdrive-file-list" class="map-list" style="margin-top: 12px; display: none;" aria-live="polite"></div>
 
       <div class="gdrive-field gdrive-auto-save">
         <label for="gdrive-auto-save-interval" data-i18n="gdrive.autoSave">Drive auto-save</label>
@@ -1459,7 +1466,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=105.0"></script>
+  <script type="module" src="js/app.js?v=106.0"></script>
 </body>
 </html>
 
