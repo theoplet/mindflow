@@ -1,7 +1,63 @@
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
 
 const imageMarker = 'data-mindflow-clipboard-image';
+const storedImage = 'data-mindflow-src';
+export const selectionMarker = 'data-mindflow-selection';
 const inlineImage = /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,/i;
+
+const portableImage = /^data:image\/(?:png|jpe?g|gif);base64,/i;
+
+// MindFlow stores WebP and SVG pictures, which Google Docs and Word show as
+// blank boxes. A copy event cannot wait, so this needs a loaded image.
+function portableSource(image) {
+  if (portableImage.test(image.src)) return image.src;
+  const loaded = image.complete && image.naturalWidth ? image
+    : [...document.images].find(other => other.src === image.src && other.complete && other.naturalWidth);
+  if (!loaded) return image.src;
+  const scale = /^data:image\/svg/i.test(image.src) ? 2 : 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = loaded.naturalWidth * scale;
+  canvas.height = loaded.naturalHeight * scale;
+  try {
+    canvas.getContext('2d').drawImage(loaded, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } catch { return image.src; /* A linked picture which may not be read. */ }
+}
+
+/** Use a format that other apps read, and keep the stored one for MindFlow. */
+function makePortable(copy, original) {
+  const src = portableSource(original);
+  if (src === copy.src) return;
+  copy.setAttribute(storedImage, copy.src);
+  copy.src = src;
+}
+
+/** The smaller stored picture behind a copied one, if there is one. */
+export function storedImageSource(image) {
+  const src = image.getAttribute(storedImage);
+  return src && inlineImage.test(src) ? src : image.getAttribute('src');
+}
+
+/** HTML of a selection with pictures for the clipboard, or null without any. */
+export function selectionClipboardHTML(range) {
+  const box = document.createElement('div');
+  box.append(range.cloneContents());
+  if (!box.querySelector('img')) return null;
+  box.querySelectorAll('[data-cite],.cite-value').forEach(el => el.replaceWith(...el.childNodes));
+  box.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+  box.querySelectorAll('[data-editor-image-selected]').forEach(el => el.removeAttribute('data-editor-image-selected'));
+  portableImages(box);
+  box.setAttribute(selectionMarker, '');
+  box.style.whiteSpace = 'pre-wrap';
+  return box.outerHTML;
+}
+
+export function portableImages(root) {
+  for (const image of root.querySelectorAll('img')) {
+    makePortable(image, image);
+    image.setAttribute('width', editorImageWidth(image));
+  }
+}
 
 export function editorImageWidth(image) {
   const width = image.style.width;
@@ -13,7 +69,9 @@ export function editorImageClipboardHTML(image) {
   const copy = document.createElement('img');
   copy.setAttribute(imageMarker, '');
   copy.src = image.src;
+  makePortable(copy, image);
   copy.width = editorImageWidth(image);
+  if (image.naturalWidth) copy.height = Math.round(copy.width * image.naturalHeight / image.naturalWidth);
   copy.alt = image.alt;
   if (image.dataset.mindflowDrawing) copy.dataset.mindflowDrawing = image.dataset.mindflowDrawing;
   return copy.outerHTML;
@@ -25,7 +83,7 @@ export function readEditorClipboardImage(clipboard) {
   const template = document.createElement('template');
   template.innerHTML = html;
   const image = template.content.querySelector(`img[${imageMarker}]`);
-  const src = image?.getAttribute('src');
+  const src = image && storedImageSource(image);
   const drawing = imageDrawing(image);
   if (!drawing.length && (!src || !inlineImage.test(src))) return null;
 

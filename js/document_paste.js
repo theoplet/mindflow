@@ -3,6 +3,8 @@
 // text, a few text styles, links, tables and pictures reach the map.
 import { checkSize } from './table_clipboard.js';
 import { webURL } from './rich_content.js';
+import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+import { selectionMarker, storedImageSource } from './editor_image_clipboard.js';
 
 const skipped = 'script,style,template,iframe,object,noscript,title,meta,link,svg,head';
 const blocks = 'p,div,h1,h2,h3,h4,h5,h6,li,ul,ol,dl,dt,dd,blockquote,pre,section,article,header,footer,figure,figcaption,hr';
@@ -139,6 +141,9 @@ function styleOf(el, parent) {
   if (/^(?:super|sub|baseline)$/.test(css.verticalAlign)) style.shift = css.verticalAlign === 'baseline' ? null : css.verticalAlign;
   if (css.whiteSpace) style.pre = css.whiteSpace.startsWith('pre');
   else if (tag === 'pre') style.pre = true;
+  if (style.own) {
+    for (const key of ['color', 'backgroundColor', 'fontSize', 'fontFamily']) if (css[key]) style[key] = css[key];
+  }
   if (tag === 'a') {
     const href = webURL(el.getAttribute('href'));
     if (href) style.href = href;
@@ -156,6 +161,11 @@ function styledText(text, style) {
     return el;
   };
   if (!text.trim()) return node;
+  if (style.own) {
+    const span = wrap('span');
+    for (const key of ['color', 'backgroundColor', 'fontSize', 'fontFamily']) if (style[key]) span.style[key] = style[key];
+    if (!span.getAttribute('style')) node = span.firstChild;
+  }
   if (style.shift) wrap('span', 'vertical-align:' + style.shift + ';font-size:75%');
   if (style.strike) wrap('s');
   if (style.underline && !style.href) wrap('u');
@@ -205,7 +215,14 @@ export function readDocument(html, rtf = '') {
     }
 
     function picture(image) {
-      const src = image.getAttribute('src') || '';
+      const drawing = imageDrawing(image);
+      if (drawing.length) {
+        const element = makeDrawingImage(drawing);
+        element.style.width = imageWidth(image) + 'px';
+        if (image.alt) element.alt = image.alt;
+        return add(element);
+      }
+      const src = storedImageSource(image) || '';
       if (equationImage.test(src)) {
         const tex = new URL(src).searchParams.get('chl');
         if (tex) return formula(tex, false);
@@ -365,7 +382,9 @@ export function readDocument(html, rtf = '') {
     return table;
   }
 
-  const content = lines(doc, {}, false);
+  // Text copied inside MindFlow keeps its colors, sizes and fonts.
+  const own = !!doc.querySelector(`[${selectionMarker}]`);
+  const content = lines(doc, { own }, false);
   return { fragment: join(content), images };
 }
 
