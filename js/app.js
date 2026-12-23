@@ -37,7 +37,7 @@ import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBa
 import { resizeInlineImage } from './image_resize.js';
 import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
 import { alignEditorParagraphs } from './text_alignment.js';
-import { editorImageClipboardHTML, editorImageWidth, readEditorClipboardImage, writeEditorClipboardImage } from './editor_image_clipboard.js';
+import { editorImageClipboardHTML, editorImageWidth, readEditorClipboardImage, selectionClipboardHTML, writeEditorClipboardImage } from './editor_image_clipboard.js';
 import {
   attachSmartEditor,
   toggleBulletList,
@@ -4192,6 +4192,18 @@ export class App {
       event.clipboardData.setData('text/html', editorImageClipboardHTML(this.activeImage));
       event.preventDefault();
     });
+    for (const type of ['copy', 'cut']) {
+      contentEl.addEventListener(type, event => {
+        if (event.defaultPrevented || !event.clipboardData) return;
+        const range = editorSelection();
+        const html = range && !range.collapsed && selectionClipboardHTML(range);
+        if (!html) return;
+        event.clipboardData.setData('text/html', html);
+        event.clipboardData.setData('text/plain', window.getSelection().toString());
+        event.preventDefault();
+        if (type === 'cut') document.execCommand('delete');
+      });
+    }
     this.setupEditorImageDrag(contentEl);
     contentEl?.addEventListener('mouseup', saveSelection);
     contentEl?.addEventListener('keyup', saveSelection);
