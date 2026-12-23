@@ -1,0 +1,314 @@
+{
+ "built": [
+  {
+   "latex": "\\begin{cases}x+y=1 \\\\ x-y=0\\end{cases}",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"{\"/><m:endChr\r\n    m:val=\"\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"1\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>y</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=1</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>-</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>y</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=0</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\begin{cases}x+y=1 \\\\ x-y=0\\end{cases}",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"{\"/><m:endChr\r\n    m:val=\"\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"1\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>y</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=1</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>-</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>y</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=0</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\begin{matrix}a & b \\\\ c & d\\end{matrix}",
+   "word": "<m:oMath><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>c</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>d</m:r></span></i></m:e></m:mr></m:m></m:oMath>"
+  },
+  {
+   "latex": "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}",
+   "word": "<m:oMath><m:d><m:dPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>c</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>d</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\begin{bmatrix}a & b \\\\ c & d\\end{bmatrix}",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"[\"/><m:endChr\r\n    m:val=\"]\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>c</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>d</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\begin{vmatrix}a & b \\\\ c & d\\end{vmatrix}",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"∣\"/><m:endChr\r\n    m:val=\"∣\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>c</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>d</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\begin{Vmatrix}a & b \\\\ c & d\\end{Vmatrix}",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"∥\"/><m:endChr\r\n    m:val=\"∥\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>c</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>d</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\begin{aligned}x & =1+y \\\\  & =2\\end{aligned}",
+   "word": "<m:oMath><m:eqArr><m:eqArrPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:eqArrPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>&amp;=1+</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>y</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>&amp;=2</m:r></span></i></m:e></m:eqArr></m:oMath>"
+  },
+  {
+   "latex": "f(x)=\\begin{cases}x^{2} & \\text{khi }x>0 \\\\ 0 & \\text{khi }x\\le 0\\end{cases}",
+   "word": "<m:oMath><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>f</m:r></span></i><m:d><m:dPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:d><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=</m:r></span></i><m:d><m:dPr><m:begChr\r\n    m:val=\"{\"/><m:endChr\r\n    m:val=\"\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><m:sSup><m:sSupPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSupPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>2</m:r></span></i></m:sup></m:sSup></m:e><m:e>khi&nbsp;<i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>&gt;0</m:r></span></i></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>0</m:r></span></i></m:e><m:e>khi&nbsp;<i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>≤0</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\begin{pmatrix}\\frac{1}{2} & \\sqrt{x} \\\\ 0 & \\begin{bmatrix}1 & 2\\end{bmatrix}\\end{pmatrix}",
+   "word": "<m:oMath><m:d><m:dPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><m:f><m:fPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:fPr><m:num><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>1</m:r></span></i></m:num><m:den><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>2</m:r></span></i></m:den></m:f></m:e><m:e><m:rad><m:radPr><m:degHide\r\n    m:val=\"on\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:radPr><m:deg></m:deg><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:rad></m:e></m:mr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>0</m:r></span></i></m:e><m:e><m:d><m:dPr><m:begChr\r\n    m:val=\"[\"/><m:endChr\r\n    m:val=\"]\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:m><m:mPr><m:plcHide\r\n    m:val=\"on\"/><m:mcs><m:mc><m:mcPr><m:count\r\n    m:val=\"2\"/><m:mcJc\r\n    m:val=\"center\"/></m:mcPr></m:mc></m:mcs><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:mPr><m:mr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>1</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>2</m:r></span></i></m:e></m:mr></m:m></m:e></m:d></m:e></m:mr></m:m></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\frac{a}{b}+\\sqrt{x}+\\sqrt[n]{x}",
+   "word": "<m:oMath><m:f><m:fPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:fPr><m:num><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:num><m:den><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:den></m:f><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:rad><m:radPr><m:degHide\r\n    m:val=\"on\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:radPr><m:deg></m:deg><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:rad><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:rad><m:radPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:radPr><m:deg><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>n</m:r></span></i></m:deg><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:rad></m:oMath>"
+  },
+  {
+   "latex": "x_{1}+x^{2}+x_{i}^{2}+{}^{3}x",
+   "word": "<m:oMath><m:sSub><m:sSubPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSubPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>1</m:r></span></i></m:sub></m:sSub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:sSup><m:sSupPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSupPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>2</m:r></span></i></m:sup></m:sSup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:sSubSup><m:sSubSupPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSubSupPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>i</m:r></span></i></m:sub><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>2</m:r></span></i></m:sup></m:sSubSup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:sSup><m:sSupPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSupPr><m:e></m:e><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>3</m:r></span></i></m:sup></m:sSup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "\\sum_{i=1}^{n}{i^{2}}",
+   "word": "<m:oMath><m:nary><m:naryPr><m:chr\r\n    m:val=\"∑\"/><m:limLoc\r\n    m:val=\"subSup\"/><m:grow\r\n    m:val=\"on\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:naryPr><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>i</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=1</m:r></span></i></m:sub><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>n</m:r></span></i></m:sup><m:e><m:sSup><m:sSupPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSupPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>i</m:r></span></i></m:e><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>2</m:r></span></i></m:sup></m:sSup></m:e></m:nary></m:oMath>"
+  },
+  {
+   "latex": "\\prod_{i=1}^{n}{i}",
+   "word": "<m:oMath><m:nary><m:naryPr><m:chr\r\n    m:val=\"∏\"/><m:limLoc\r\n    m:val=\"subSup\"/><m:grow\r\n    m:val=\"on\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:naryPr><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>i</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=1</m:r></span></i></m:sub><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>n</m:r></span></i></m:sup><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>i</m:r></span></i></m:e></m:nary></m:oMath>"
+  },
+  {
+   "latex": "\\int_{0}^{1}{x}\\,dx",
+   "word": "<m:oMath><m:nary><m:naryPr><m:limLoc\r\n    m:val=\"subSup\"/><m:grow\r\n    m:val=\"on\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:naryPr><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>0</m:r></span></i></m:sub><m:sup><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>1</m:r></span></i></m:sup><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:nary> <i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>dx</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "\\oint{f}\\,ds",
+   "word": "<m:oMath><m:nary><m:naryPr><m:chr\r\n    m:val=\"∮\"/><m:grow\r\n    m:val=\"on\"/><m:subHide\r\n    m:val=\"on\"/><m:supHide\r\n    m:val=\"on\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:naryPr><m:sub></m:sub><m:sup></m:sup><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>f</m:r></span></i></m:e></m:nary> <i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>ds</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "\\iint_{D}{f}\\,dA",
+   "word": "<m:oMath><m:nary><m:naryPr><m:chr\r\n    m:val=\"∬\"/><m:limLoc\r\n    m:val=\"subSup\"/><m:supHide\r\n    m:val=\"on\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:naryPr><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>D</m:r></span></i></m:sub><m:sup></m:sup><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>f</m:r></span></i></m:e></m:nary> <i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>dA</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "\\lim_{x\\to 0}\\frac{\\sin {x}}{x}",
+   "word": "<m:oMath><m:sSub><m:sSubPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSubPr><m:e><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"p\"/></m:rPr>lim</m:r></m:e><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>→0</m:r></span></i></m:sub></m:sSub><m:f><m:fPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:fPr><m:num><m:func><m:funcPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:funcPr><m:fName><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"p\"/></m:rPr>sin</m:r></m:fName><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:func></m:num><m:den><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:den></m:f></m:oMath>"
+  },
+  {
+   "latex": "\\lvert x\\rvert +\\lVert v\\rVert",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"∣\"/><m:endChr\r\n    m:val=\"∣\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:d><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:d><m:dPr><m:begChr\r\n    m:val=\"∥\"/><m:endChr\r\n    m:val=\"∥\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>v</m:r></span></i></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "[0,1)",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"[\"/><m:sepChr\r\n    m:val=\",\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>0</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>1</m:r></span></i></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\langle a,b\\rangle +\\lfloor x\\rfloor +\\lceil x\\rceil",
+   "word": "<m:oMath><m:d><m:dPr><m:begChr\r\n    m:val=\"<\"/><m:sepChr\r\n    m:val=\",\"/><m:endChr\r\n    m:val=\">\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:d><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:d><m:dPr><m:begChr\r\n    m:val=\"⌊\"/><m:endChr\r\n    m:val=\"⌋\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:d><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:d><m:dPr><m:begChr\r\n    m:val=\"⌈\"/><m:endChr\r\n    m:val=\"⌉\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\hat{x}+\\bar{x}+\\vec{v}+\\tilde{x}+\\dot{x}+\\ddot{x}",
+   "word": "<m:oMath><m:acc><m:accPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:acc><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:acc><m:accPr><m:chr\r\n    m:val=\"̅\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:acc><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:acc><m:accPr><m:chr\r\n    m:val=\"⃗\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>v</m:r></span></i></m:e></m:acc><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:acc><m:accPr><m:chr\r\n    m:val=\"̃\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:acc><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:acc><m:accPr><m:chr\r\n    m:val=\"̇\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:acc><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:acc><m:accPr><m:chr\r\n    m:val=\"̈\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:acc></m:oMath>"
+  },
+  {
+   "latex": "\\overline{AB}+\\underline{AB}+\\widehat{ABC}+\\overrightarrow{AB}",
+   "word": "<m:oMath><m:groupChr><m:groupChrPr><m:chr\r\n    m:val=\"‾\"/><m:pos\r\n    m:val=\"top\"/><m:vertJc\r\n    m:val=\"bot\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:groupChrPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>AB</m:r></span></i></m:e></m:groupChr><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:groupChr><m:groupChrPr><m:chr\r\n    m:val=\"‾\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:groupChrPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>AB</m:r></span></i></m:e></m:groupChr><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:acc><m:accPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>ABC</m:r></span></i></m:e></m:acc><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:acc><m:accPr><m:chr\r\n    m:val=\"⃗\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:accPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>AB</m:r></span></i></m:e></m:acc></m:oMath>"
+  },
+  {
+   "latex": "\\underbrace{a+b}_{n}+\\overbrace{a+b}^{n}",
+   "word": "<m:oMath><m:limLow><m:limLowPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:limLowPr><m:e><m:groupChr><m:groupChrPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:groupChrPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:groupChr></m:e><m:lim><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>n</m:r></span></i></m:lim></m:limLow><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:limUpp><m:limUppPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:limUppPr><m:e><m:groupChr><m:groupChrPr><m:chr\r\n    m:val=\"⏞\"/><m:pos\r\n    m:val=\"top\"/><m:vertJc\r\n    m:val=\"bot\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:groupChrPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:groupChr></m:e><m:lim><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>n</m:r></span></i></m:lim></m:limUpp></m:oMath>"
+  },
+  {
+   "latex": "\\binom{n}{k}",
+   "word": "<m:oMath><m:d><m:dPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><m:f><m:fPr><m:type\r\n    m:val=\"noBar\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:fPr><m:num><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>n</m:r></span></i></m:num><m:den><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>k</m:r></span></i></m:den></m:f></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\boxed{x=1}",
+   "word": "<m:oMath><m:borderBox><m:borderBoxPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:borderBoxPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=1</m:r></span></i></m:e></m:borderBox></m:oMath>"
+  },
+  {
+   "latex": "\\alpha +\\beta +\\Omega +\\pi",
+   "word": "<m:oMath><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>α</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>β</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"p\"/></m:rPr>Ω</m:r><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>π</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "a\\le b\\ge c\\ne d\\approx e\\pm f\\times g\\div h\\cdot k",
+   "word": "<m:oMath><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>≤</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>≥</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>c</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>≠</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>d</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>≈</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>e</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>±</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>f</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>×</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>g</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>÷h⋅</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>k</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "x\\in A\\cup B\\cap C\\subset D\\forall x\\exists y\\to \\infty",
+   "word": "<m:oMath><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>∈</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>A</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>∪</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>B</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>∩</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>C</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>⊂</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>D</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>∀</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>∃</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>y</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>→∞</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "\\mathbb{R}+\\mathcal{L}+\\boldsymbol{v}+\\mathrm{d}x",
+   "word": "<m:oMath><m:r><m:rPr><m:scr m:val=\"double-struck\"/><m:sty m:val=\"i\"/></m:rPr>R</m:r><m:r><m:rPr><m:scr m:val=\"script\"/><m:sty m:val=\"i\"/></m:rPr>+L+</m:r><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"bi\"/></m:rPr>v</m:r><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"p\"/></m:rPr>d</m:r><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "\\log_{2}8+\\ln {x}+\\max (a,b)",
+   "word": "<m:oMath><m:sSub><m:sSubPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:sSubPr><m:e><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"p\"/></m:rPr>log</m:r></m:e><m:sub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>2</m:r></span></i></m:sub></m:sSub><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>8+</m:r></span></i><m:func><m:funcPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:funcPr><m:fName><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"p\"/></m:rPr>ln</m:r></m:fName><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>x</m:r></span></i></m:e></m:func><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>+</m:r></span></i><m:r><m:rPr><m:scr m:val=\"roman\"/><m:sty m:val=\"p\"/></m:rPr>max</m:r><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>⁡</m:r></span></i><m:d><m:dPr><m:sepChr\r\n    m:val=\",\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:dPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i></m:e><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i></m:e></m:d></m:oMath>"
+  },
+  {
+   "latex": "\\text{vận tốc}=5\\%",
+   "word": "<m:oMath>vận&nbsp;t<m:limUpp><m:limUppPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:limUppPr><m:e><m:limUpp><m:limUppPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:limUppPr><m:e>o</m:e><m:lim><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>ˆ</m:r></span></i></m:lim></m:limUpp></m:e><m:lim><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>ˊ</m:r></span></i></m:lim></m:limUpp>c<i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>=5%</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "A\\xrightarrow{t}B",
+   "word": "<m:oMath><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>A</m:r></span></i><m:groupChr><m:groupChrPr><m:chr\r\n    m:val=\"→\"/><m:vertJc\r\n    m:val=\"bot\"/><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:groupChrPr><m:e><m:box><m:boxPr><span style='font-family:\"Cambria Math\",serif'><m:ctrlPr></m:ctrlPr></span></m:boxPr><m:e><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>t</m:r></span></i></m:e></m:box></m:e></m:groupChr><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>B</m:r></span></i></m:oMath>"
+  },
+  {
+   "latex": "a\\Rightarrow b\\Leftrightarrow c",
+   "word": "<m:oMath><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>a</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>⇒</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>b</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>⇔</m:r></span></i><i\r\n   style='mso-bidi-font-style:normal'><span style='font-family:\"Cambria Math\",serif'><m:r>c</m:r></span></i></m:oMath>"
+  }
+ ],
+ "oneLine": [
+  {
+   "latex": "\\begin{cases}x+y=1 \\\\ x-y=0\\end{cases}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>{■(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>=1@</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>-</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>=0)┤</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{matrix}a & b \\\\ c & d\\end{matrix}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>■(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>@</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>)</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>(■(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>@</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>))</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{bmatrix}a & b \\\\ c & d\\end{bmatrix}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>[■(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>@</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>)]</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{vmatrix}a & b \\\\ c & d\\end{vmatrix}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>∣■(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>@</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>)∣</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{Vmatrix}a & b \\\\ c & d\\end{Vmatrix}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>∥■(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>@</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>)∥</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{aligned}x & =1+y \\\\  & =2\\end{aligned}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>█(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;=1+</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>@&amp;=2)</m:r></m:oMath>"
+  },
+  {
+   "latex": "f(x)=\\begin{cases}x^{2} & \\text{khi }x>0 \\\\ 0 & \\text{khi }x\\le 0\\end{cases}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>f</m:r><m:r><m:rPr><m:lit/></m:rPr>(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>)={■(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>^2&amp;\"</m:r><m:r><m:rPr><m:lit/></m:rPr>khi</m:r><m:r><m:rPr><m:lit/></m:rPr> \" </m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&gt;0@0&amp;\"</m:r><m:r><m:rPr><m:lit/></m:rPr>khi</m:r><m:r><m:rPr><m:lit/></m:rPr> \" </m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>≤0)┤</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{pmatrix}\\frac{1}{2} & \\sqrt{x} \\\\ 0 & \\begin{bmatrix}1 & 2\\end{bmatrix}\\end{pmatrix}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>(■(1/2&amp;√</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>@0&amp;[■(1&amp;2)] ))</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\frac{a}{b}+\\sqrt{x}+\\sqrt[n]{x}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>/</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>+√</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>+√(</m:r><m:r><m:rPr><m:lit/></m:rPr>n</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>)</m:r></m:oMath>"
+  },
+  {
+   "latex": "x_{1}+x^{2}+x_{i}^{2}+{{}^{3}}x",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>_1+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>^2+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>_</m:r><m:r><m:rPr><m:lit/></m:rPr>i</m:r><m:r><m:rPr><m:lit/></m:rPr>^2+〖^3〗</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\sum_{i=1}^{n}i^{2}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>∑_(</m:r><m:r><m:rPr><m:lit/></m:rPr>i</m:r><m:r><m:rPr><m:lit/></m:rPr>=1)^</m:r><m:r><m:rPr><m:lit/></m:rPr>n</m:r><m:r><m:rPr><m:lit/></m:rPr>▒</m:r><m:r><m:rPr><m:lit/></m:rPr>i</m:r><m:r><m:rPr><m:lit/></m:rPr>^2 </m:r></m:oMath>"
+  },
+  {
+   "latex": "\\int_{0}^{1}x dx",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>∫_0^1▒</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> \" \" </m:r><m:r><m:rPr><m:lit/></m:rPr>dx</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\oint f ds",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>∮▒</m:r><m:r><m:rPr><m:lit/></m:rPr>f</m:r><m:r><m:rPr><m:lit/></m:rPr> \" \" </m:r><m:r><m:rPr><m:lit/></m:rPr>ds</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\iint_{D}f dA",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>∬_</m:r><m:r><m:rPr><m:lit/></m:rPr>D</m:r><m:r><m:rPr><m:lit/></m:rPr>▒</m:r><m:r><m:rPr><m:lit/></m:rPr>f</m:r><m:r><m:rPr><m:lit/></m:rPr> \" \" </m:r><m:r><m:rPr><m:lit/></m:rPr>dA</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\lim_{x\\to 0}\\frac{\\sin x}{x}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>lim</m:r><m:r><m:rPr><m:lit/></m:rPr>_(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>→0) </m:r><m:r><m:rPr><m:lit/></m:rPr>sin</m:r><m:r><m:rPr><m:lit/></m:rPr>⁡</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>/</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\lvert x\\rvert +\\lVert v\\rVert",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>∣</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>∣+∥</m:r><m:r><m:rPr><m:lit/></m:rPr>v</m:r><m:r><m:rPr><m:lit/></m:rPr>∥</m:r></m:oMath>"
+  },
+  {
+   "latex": "[0,1)",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>[0ⓜ,1)</m:r></m:oMath>"
+  },
+  {
+   "latex": "<a,b>+\\lfloor x\\rfloor +\\lceil x\\rceil +x_{1}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>&lt;</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>ⓜ,</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>&gt;+⌊</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>⌋+⌈</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>⌉+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>_1</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\hat{x}+\\bar{x}+\\vec{v}+\\tilde{x}+\\dot{x}+\\ddot{x}+x^{2}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̂+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̅+</m:r><m:r><m:rPr><m:lit/></m:rPr>v</m:r><m:r><m:rPr><m:lit/></m:rPr> ⃗+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̃+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̇+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr> ̈+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>^2</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\overline{AB}+\\widehat{ABC}+\\overrightarrow{AB}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>‾</m:r><m:r><m:rPr><m:lit/></m:rPr>AB</m:r><m:r><m:rPr><m:lit/></m:rPr>+(</m:r><m:r><m:rPr><m:lit/></m:rPr>ABC</m:r><m:r><m:rPr><m:lit/></m:rPr>) ̂+(</m:r><m:r><m:rPr><m:lit/></m:rPr>AB</m:r><m:r><m:rPr><m:lit/></m:rPr>) ⃗</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\underbrace{a+b}_{n}+\\overbrace{a+b}^{n}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>⏟(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>)┬</m:r><m:r><m:rPr><m:lit/></m:rPr>n</m:r><m:r><m:rPr><m:lit/></m:rPr>+⏞(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>)┴</m:r><m:r><m:rPr><m:lit/></m:rPr>n</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\binom{n}{k}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>(</m:r><m:r><m:rPr><m:lit/></m:rPr>n</m:r><m:r><m:rPr><m:lit/></m:rPr>¦</m:r><m:r><m:rPr><m:lit/></m:rPr>k</m:r><m:r><m:rPr><m:lit/></m:rPr>)</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\boxed{x=1}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>▭(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>=1)</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\log_{2}8+\\ln x+\\max (a,b)",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>log</m:r><m:r><m:rPr><m:lit/></m:rPr>_2 8+</m:r><m:r><m:rPr><m:lit/></m:rPr>ln</m:r><m:r><m:rPr><m:lit/></m:rPr>⁡</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>max</m:r><m:r><m:rPr><m:lit/></m:rPr>⁡(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>ⓜ,</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>)</m:r></m:oMath>"
+  },
+  {
+   "latex": "A\\xrightarrow{t}B",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>A</m:r><m:r><m:rPr><m:lit/></m:rPr>→┴□</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr> </m:r><m:r><m:rPr><m:lit/></m:rPr>B</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\frac{a+b}{c+d}+\\frac{2x}{3y}+\\frac{{(x+1)}^{2}}{2}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>)/(</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>)+2</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>/3</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>+(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>+1)^2/2</m:r></m:oMath>"
+  },
+  {
+   "latex": "x=\\frac{-b\\pm \\sqrt{b^{2}-4ac}}{2a}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>=(-</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>±√(</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>^2-4</m:r><m:r><m:rPr><m:lit/></m:rPr>ac</m:r><m:r><m:rPr><m:lit/></m:rPr>))/2</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r></m:oMath>"
+  },
+  {
+   "latex": "e^{i\\pi}+1=0",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>e</m:r><m:r><m:rPr><m:lit/></m:rPr>^(</m:r><m:r><m:rPr><m:lit/></m:rPr>i</m:r><m:r><m:rPr><m:lit/></m:rPr>π)+1=0</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{cases}2x+3y=5 \\\\ \\frac{x}{2}-y^{2}=\\sqrt{3}\\end{cases}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>{■(2</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>+3</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>=5@</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>/2-</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>^2=√3)┤</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\left\\{\\begin{matrix}x+y=1 \\\\ x-y=0\\end{matrix}\\right.",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>lef</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>\\{\\</m:r><m:r><m:rPr><m:lit/></m:rPr>beg</m:r><m:r><m:rPr><m:lit/></m:rPr>in</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>=1\n\\\\ </m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>-</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>=0\\</m:r><m:r><m:rPr><m:lit/></m:rPr>end</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}\\</m:r><m:r><m:rPr><m:lit/></m:rPr>rig</m:r><m:r><m:rPr><m:lit/></m:rPr>ht</m:r><m:r><m:rPr><m:lit/></m:rPr>.</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>beg</m:r><m:r><m:rPr><m:lit/></m:rPr>in</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>pma</m:r><m:r><m:rPr><m:lit/></m:rPr>tri</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>\n&amp; </m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>\n\\\\ </m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>\n&amp; </m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>end</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>pma</m:r><m:r><m:rPr><m:lit/></m:rPr>tri</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\left| \\begin{matrix}a & b \\\\ c & d\\end{matrix}\\right|",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>lef</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>mid</m:r><m:r><m:rPr><m:lit/></m:rPr>\n\\</m:r><m:r><m:rPr><m:lit/></m:rPr>beg</m:r><m:r><m:rPr><m:lit/></m:rPr>in</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>\n&amp; </m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>\n\\\\ </m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r><m:r><m:rPr><m:lit/></m:rPr>\n&amp; </m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>end</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}\\</m:r><m:r><m:rPr><m:lit/></m:rPr>rig</m:r><m:r><m:rPr><m:lit/></m:rPr>ht</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>mid</m:r><m:r><m:rPr><m:lit/></m:rPr>\n</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\left\\| \\begin{matrix}a\\end{matrix}\\right\\|",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>lef</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>par</m:r><m:r><m:rPr><m:lit/></m:rPr>all</m:r><m:r><m:rPr><m:lit/></m:rPr>el</m:r><m:r><m:rPr><m:lit/></m:rPr>\n\\</m:r><m:r><m:rPr><m:lit/></m:rPr>beg</m:r><m:r><m:rPr><m:lit/></m:rPr>in</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>end</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}\\</m:r><m:r><m:rPr><m:lit/></m:rPr>rig</m:r><m:r><m:rPr><m:lit/></m:rPr>ht</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>par</m:r><m:r><m:rPr><m:lit/></m:rPr>all</m:r><m:r><m:rPr><m:lit/></m:rPr>el</m:r><m:r><m:rPr><m:lit/></m:rPr>\n</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\begin{aligned}x&=1+y \\\\ &=2\\end{aligned}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>beg</m:r><m:r><m:rPr><m:lit/></m:rPr>in</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>ali</m:r><m:r><m:rPr><m:lit/></m:rPr>gne</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>&amp;=1+</m:r><m:r><m:rPr><m:lit/></m:rPr>y</m:r><m:r><m:rPr><m:lit/></m:rPr>\n\\\\ &amp;=2\\</m:r><m:r><m:rPr><m:lit/></m:rPr>end</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>ali</m:r><m:r><m:rPr><m:lit/></m:rPr>gne</m:r><m:r><m:rPr><m:lit/></m:rPr>d</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r></m:oMath>"
+  },
+  {
+   "latex": "f\\left(x\\right)=\\left\\{\\begin{matrix}x^{2} & \\text{khi\\ }x\\gt 0 \\\\ 0 & \\text{khi\\ }x\\leq 0\\end{matrix}\\right.",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>f</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>lef</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>(</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>rig</m:r><m:r><m:rPr><m:lit/></m:rPr>ht</m:r><m:r><m:rPr><m:lit/></m:rPr>)=\\</m:r><m:r><m:rPr><m:lit/></m:rPr>lef</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>\\{\\</m:r><m:r><m:rPr><m:lit/></m:rPr>beg</m:r><m:r><m:rPr><m:lit/></m:rPr>in</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>^{2}\n&amp; \\</m:r><m:r><m:rPr><m:lit/></m:rPr>tex</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>khi</m:r><m:r><m:rPr><m:lit/></m:rPr>\\ }</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>gt</m:r><m:r><m:rPr><m:lit/></m:rPr> 0 \\\\ 0 &amp; \\</m:r><m:r><m:rPr><m:lit/></m:rPr>tex</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>khi</m:r><m:r><m:rPr><m:lit/></m:rPr>\\ }</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>leq</m:r><m:r><m:rPr><m:lit/></m:rPr> 0\\</m:r><m:r><m:rPr><m:lit/></m:rPr>end</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>mat</m:r><m:r><m:rPr><m:lit/></m:rPr>rix</m:r><m:r><m:rPr><m:lit/></m:rPr>}\\</m:r><m:r><m:rPr><m:lit/></m:rPr>rig</m:r><m:r><m:rPr><m:lit/></m:rPr>ht</m:r><m:r><m:rPr><m:lit/></m:rPr>.</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\int_{0}^{1} x\\, dx",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>int</m:r><m:r><m:rPr><m:lit/></m:rPr>_{0}^{1}\n</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>tex</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>{\\,\n}</m:r><m:r><m:rPr><m:lit/></m:rPr>dx</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\left[0,\\; 1\\right)",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>lef</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>[0,\\;\n1\\</m:r><m:r><m:rPr><m:lit/></m:rPr>rig</m:r><m:r><m:rPr><m:lit/></m:rPr>ht</m:r><m:r><m:rPr><m:lit/></m:rPr>)</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\underset{n}{\\underbrace{a+b}}",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>und</m:r><m:r><m:rPr><m:lit/></m:rPr>ers</m:r><m:r><m:rPr><m:lit/></m:rPr>et</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>n</m:r><m:r><m:rPr><m:lit/></m:rPr>}{\\</m:r><m:r><m:rPr><m:lit/></m:rPr>und</m:r><m:r><m:rPr><m:lit/></m:rPr>erb</m:r><m:r><m:rPr><m:lit/></m:rPr>rac</m:r><m:r><m:rPr><m:lit/></m:rPr>e</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>+</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>}}</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\max\\left(a,\\; b\\right)",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>max</m:r><m:r><m:rPr><m:lit/></m:rPr>⁡\\</m:r><m:r><m:rPr><m:lit/></m:rPr>lef</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>(</m:r><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>,\\;\n</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>rig</m:r><m:r><m:rPr><m:lit/></m:rPr>ht</m:r><m:r><m:rPr><m:lit/></m:rPr>)</m:r></m:oMath>"
+  },
+  {
+   "latex": "A\\xrightarrow{\\textit{t}}B",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>A</m:r><m:r><m:rPr><m:lit/></m:rPr>\\</m:r><m:r><m:rPr><m:lit/></m:rPr>xri</m:r><m:r><m:rPr><m:lit/></m:rPr>ght</m:r><m:r><m:rPr><m:lit/></m:rPr>arr</m:r><m:r><m:rPr><m:lit/></m:rPr>ow</m:r><m:r><m:rPr><m:lit/></m:rPr>{\\</m:r><m:r><m:rPr><m:lit/></m:rPr>tex</m:r><m:r><m:rPr><m:lit/></m:rPr>tit</m:r><m:r><m:rPr><m:lit/></m:rPr>{</m:r><m:r><m:rPr><m:lit/></m:rPr>t</m:r><m:r><m:rPr><m:lit/></m:rPr>}}</m:r><m:r><m:rPr><m:lit/></m:rPr>B</m:r></m:oMath>"
+  },
+  {
+   "latex": "\\alpha +x^{2}\\le \\beta",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>α+</m:r><m:r><m:rPr><m:lit/></m:rPr>x</m:r><m:r><m:rPr><m:lit/></m:rPr>^{2}≤β</m:r></m:oMath>"
+  },
+  {
+   "latex": "a\\le b\\ge c",
+   "word": "<m:oMath><m:r><m:rPr><m:lit/></m:rPr>a</m:r><m:r><m:rPr><m:lit/></m:rPr>≤</m:r><m:r><m:rPr><m:lit/></m:rPr>b</m:r><m:r><m:rPr><m:lit/></m:rPr>≥</m:r><m:r><m:rPr><m:lit/></m:rPr>c</m:r></m:oMath>"
+  }
+ ]
+}

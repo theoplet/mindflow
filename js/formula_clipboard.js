@@ -1,5 +1,7 @@
 // Google Docs drops MathML and keeps only its letters, so a formula also needs
 // a picture. A copy event cannot wait, hence KaTeX's own layout is painted here.
+import { letterMarks } from './latex_parts.js';
+
 const formulaSource = 'data-mindflow-tex';
 const layoutSize = 64; // Lay out large: the picture stays sharp when printed.
 const shownSize = 16;
@@ -158,7 +160,27 @@ export function formulaMarkup(rendered, { asLatex = false, ...look } = {}) {
   math.querySelectorAll('annotation,annotation-xml').forEach(el => el.remove());
   const semantics = math.querySelector('semantics');
   if (semantics) semantics.replaceWith(...semantics.childNodes);
+  joinWords(math);
   return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered, look), tex, display) };
+}
+
+/** Put the marks of letters such as ế back on them, so that Word gets whole words. */
+function joinWords(math) {
+  const words = node => {
+    if (node?.localName === 'mtext') return node.textContent;
+    if (node?.localName !== 'mover') return null;
+    const mark = letterMarks[node.lastElementChild.textContent.trim()], letter = words(node.firstElementChild);
+    return mark && letter ? (letter + mark).normalize('NFC') : null;
+  };
+  for (const node of math.querySelectorAll('mover,mtext')) {
+    if (!math.contains(node)) continue;
+    let text = words(node);
+    if (text === null) continue;
+    for (let more; (more = words(node.nextElementSibling)) !== null; node.nextElementSibling.remove()) text += more;
+    const whole = document.createElementNS(math.namespaceURI, 'mtext');
+    whole.textContent = text;
+    node.replaceWith(whole);
+  }
 }
 
 /** Give the formulas in HTML from the editor, where they are LaTeX, a form for other apps. */

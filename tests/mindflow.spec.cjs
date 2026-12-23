@@ -1957,7 +1957,7 @@ test('pasting a Word selection reads pictures from RTF and equations from Office
   await expect(field.locator('img')).toHaveAttribute('src', /^data:image\//);
   await expect(field.locator('img')).toHaveCSS('width', '120px');
   await expect(field.locator('table')).toHaveCount(0);
-  expect(await field.evaluate(el => el.textContent)).toBe('Một đoạn\\({x}_{n}\\frac{1}{2}\\)');
+  expect(await field.evaluate(el => el.textContent)).toBe('Một đoạn\\(x_{n}\\frac{1}{2}\\)');
 });
 
 test('an unreadable picture leaves a visible note and prose with a final line break is not a table', async ({ page }) => {
@@ -2398,6 +2398,43 @@ test('a copied branch keeps text formats and links, with formulas as pictures or
   expect(await page.evaluate(() => window.app.formulasAsLatex())).toBe(true);
 });
 
+// The markup which Word 16 made from word-equations-in.html, rebuilt from a listing. The
+// one-line forms are its LaTeX and UnicodeMath views of an equation.
+test('equations pasted from Word keep rows, columns and brackets in each of its views', async ({page}) => {
+  const equations = require('./fixtures/word-equations-out.json');
+  for (const [view, list] of Object.entries(equations)) {
+    const results = await page.evaluate(async list => {
+      const { readDocument } = await import('/js/document_paste.js');
+      return list.map(({ word }) => {
+        const html = '<html xmlns:w="urn:schemas-microsoft-com:office:word"><body><p class=MsoNormal>So <!--[if gte msEquation 12]>' + word +
+          '<![endif]--><![if !msEquation]><img width=73 height=55 src="file:///C:/clip_image002.png"><![endif]> end</p></body></html>';
+        const { fragment } = readDocument(html), text = fragment.textContent;
+        const holder = document.createElement('div');
+        holder.innerHTML = window.app.renderer.formatNodeText(text.replaceAll('&', '&amp;').replaceAll('<', '&lt;'));
+        return { text, pictures:fragment.querySelectorAll('img').length, formulas:holder.querySelectorAll('.katex-mathml').length, errors:holder.querySelectorAll('.katex-error').length };
+      });
+    }, list);
+    results.forEach((result, i) => expect(result, `${view} ${i + 1}`).toEqual({ text:`So \\(${list[i].latex}\\) end`, pictures:0, formulas:1, errors:0 }));
+  }
+});
+
+test('equations from a web page keep matrices, and words in a formula reach Word whole', async ({page}) => {
+  const formulas = ['\\begin{cases}x+y=1 \\\\ x-y=0\\end{cases}', '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}', '\\begin{bmatrix}1 & \\frac{1}{2}\\end{bmatrix}+1',
+    '\\sum_{i=1}^{n}i^{2}', '\\boxed{x=1}', '\\underbrace{a+b}_{n}', '\\widehat{ABC}+\\bar{x}', '\\lim_{x\\to 0}\\frac{\\sin x}{x}', '\\text{vận tốc ếch}=5\\%'];
+  const results = await page.evaluate(async formulas => {
+    const { mathToLatex } = await import('/js/math_to_latex.js');
+    const { formulaMarkup } = await import('/js/formula_clipboard.js');
+    return formulas.map(tex => {
+      const holder = document.createElement('div');
+      holder.innerHTML = window.app.renderer.formatNodeText('$' + tex + '$');
+      const word = document.createElement('div');
+      word.innerHTML = formulaMarkup(holder).html.replace(/<!--\[if[^>]*>|<!\[endif\]-->[^]*$/g, '');
+      return mathToLatex(word.querySelector('math')).replace(/\s+/g, '');
+    });
+  }, formulas);
+  expect(results).toEqual(formulas.map(tex => tex.replace(/\s+/g, '')));
+});
+
 test('formulas selected in the editor are copied as pictures and return as LaTeX', async ({page}) => {
   const field = await openEmptyEditor(page);
   const copy = () => field.evaluate(async editor => {
@@ -2455,7 +2492,7 @@ test('a copied branch carries stored pictures and drawings, also from collapsed 
         Math.abs(copy.naturalWidth / copy.naturalHeight - image.getAttribute('width') / image.getAttribute('height')) < .1,
         !!image.closest('td')]);
     }
-    const { parseOutline } = await import('/js/outline.js?v=134.0');
+    const { parseOutline } = await import('/js/outline.js?v=135.0');
     return {images, outline:parseOutline('', html), plain:data.getData('text/plain')};
   });
   expect(result.images).toEqual([
@@ -2491,7 +2528,7 @@ test('a branch pasted into Google Docs has a wide table, formula pictures and in
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     let dark = 0;
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 100) dark++;
-    const { parseOutline } = await import('/js/outline.js?v=134.0');
+    const { parseOutline } = await import('/js/outline.js?v=135.0');
     const { readDocument } = await import('/js/document_paste.js');
     return {
       corner:[...pixels.slice(0, 4)], ink:dark / (canvas.width * canvas.height),

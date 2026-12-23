@@ -1,6 +1,7 @@
 // Paste from Word, Google Docs and similar documents. Such a clipboard mixes
 // paragraphs, tables and pictures, so it is rebuilt here from scratch: only
 // text, a few text styles, links, tables and pictures reach the map.
+import { closeMathElements, mathToLatex } from './math_to_latex.js';
 import { checkSize } from './table_clipboard.js';
 import { webURL } from './rich_content.js';
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
@@ -74,44 +75,6 @@ function hexBlob({ type, hex }) {
   const bytes = new Uint8Array(hex.length >> 1);
   for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
   return new Blob([bytes], { type });
-}
-
-const texText = text => text.normalize('NFKC').replace(/\s+/g, ' ')
-  .replace(/[\\{}$%&#_^~]/g, ch => ch === '\\' ? '\\backslash ' : ch === '^' || ch === '~' ? '\\' + ch + '{}' : '\\' + ch);
-
-/** LaTeX for MathML or for the Office math markup, which name the same shapes. */
-export function mathToLatex(root) {
-  const annotation = root.querySelector?.('annotation[encoding="application/x-tex"]');
-  if (annotation) return annotation.textContent.trim();
-  const name = el => el.localName.toLowerCase().replace(/^m:/, '');
-  function read(node) {
-    if (node.nodeType === 3) return texText(node.data);
-    if (node.nodeType !== 1) return '';
-    const tag = name(node);
-    if (/pr$/.test(tag) || tag.startsWith('annotation')) return '';
-    const kids = [...node.children].filter(el => !/pr$/.test(name(el)));
-    const arg = i => '{' + (kids[i] ? read(kids[i]).trim() : '') + '}';
-    const property = key => [...node.children].filter(el => /pr$/.test(name(el)))
-      .flatMap(el => [...el.children]).find(el => name(el) === key)?.getAttribute('m:val');
-    switch (tag) {
-      case 'ssub': case 'msub': return arg(0) + '_' + arg(1);
-      case 'ssup': case 'msup': return arg(0) + '^' + arg(1);
-      case 'ssubsup': case 'msubsup': case 'munderover': return arg(0) + '_' + arg(1) + '^' + arg(2);
-      case 'munder': case 'limlow': return arg(0) + '_' + arg(1);
-      case 'mover': case 'limupp': return arg(0) + '^' + arg(1);
-      case 'f': case 'mfrac': return '\\frac' + arg(0) + arg(1);
-      case 'msqrt': return '\\sqrt{' + kids.map(read).join('') + '}';
-      case 'mroot': return '\\sqrt[' + read(kids[1]) + ']' + arg(0);
-      case 'rad': {
-        const degree = kids.length > 1 ? read(kids[0]).trim() : '';
-        return '\\sqrt' + (degree ? '[' + degree + ']' : '') + arg(kids.length - 1);
-      }
-      case 'nary': return (property('chr') || '∫') + '_' + arg(0) + '^' + arg(1) + arg(2);
-      case 'd': return texText(property('begchr') ?? '(') + kids.map(read).join(',') + texText(property('endchr') ?? ')');
-      default: return [...node.childNodes].map(read).join('');
-    }
-  }
-  return read(root).trim();
 }
 
 const pixels = value => {
@@ -253,9 +216,9 @@ export function readDocument(html, rtf = '') {
     function comment(data) {
       // Word gives an equation as Office math in a comment, then as a picture.
       if (/^\[if gte msEquation/i.test(data)) {
-        const math = parse(data.replace(/^\[if[^\]]*\]>/i, '').replace(/<!\[endif\]$/i, ''));
+        const math = parse(closeMathElements(data.replace(/^\[if[^\]]*\]>/i, '').replace(/<!\[endif\]$/i, '')));
         const block = math.querySelector('m\\:omathpara');
-        const source = mathToLatex(block || math.querySelector('m\\:omath') || math);
+        const source = mathToLatex(math);
         formula(source, !!block);
         fallback = !!source;
       } else if (/^\[if !msEquation/i.test(data)) {
