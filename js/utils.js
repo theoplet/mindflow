@@ -355,3 +355,20 @@ export function bindTouchTap(button, action, enabled = () => true) {
     action();
   }, { passive: false });
 }
+
+let painter;
+/** A color as #rrggbb on white paper, or null. */
+export function paperColor(value) {
+  if (!value || /^(?:transparent|inherit|initial|currentcolor)$/i.test(value) || !CSS.supports('color', value)) return null;
+  painter ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  painter.clearRect(0, 0, 1, 1);
+  painter.fillStyle = value;
+  painter.fillRect(0, 0, 1, 1);
+  const alpha = painter.getImageData(0, 0, 1, 1).data[3];
+  if (!alpha) return null;
+  painter.fillStyle = '#fff';
+  painter.fillRect(0, 0, 1, 1);
+  painter.fillStyle = value;
+  painter.fillRect(0, 0, 1, 1);
+  return '#' + [...painter.getImageData(0, 0, 1, 1).data].slice(0, 3).map(part => part.toString(16).padStart(2, '0')).join('');
+}

@@ -1,11 +1,10 @@
 import { cellBorder } from './table_clipboard.js';
-import { docsSlice, paperColor } from './docs_slice.js';
 import { styleOf } from './document_paste.js';
 import { formulaMarkup, loadFormulaFonts, restoreFormulas } from './formula_clipboard.js';
 import { makeDrawingImage } from './drawing_svg.js';
 import { branchPictureHTML, branchPictures } from './editor_image_clipboard.js';
 import { listPrefix } from './list_lines.js';
-import { escapeNodeText, generateId, showToast } from './utils.js';
+import { escapeNodeText, generateId, paperColor, showToast } from './utils.js';
 
 const BULLET = /^(?:[\u2022\u25cf\u25cb\u25aa\u25e6\uf0b7\uf0a7\u00b7*-]|\(?\d+(?:\.\d+)*[.)]|[a-zA-Z][.)])\s+/;
 const normalizeLines = s => s.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
@@ -106,6 +105,12 @@ function textWidth(text) {
   return Math.round(textRuler.measureText(text.replace(/\s/g,'\u00a0')).width * 10) / 10;
 }
 
+// White text for a dark map cannot be read on paper.
+function readableColor(style) {
+  const color = paperColor(style.color);
+  return color && (paperColor(style.backgroundColor) || !/^#[ef].[ef].[ef].$/.test(color)) ? color : null;
+}
+
 // Text is kept as runs of {text, style}, {html} for formulas and pictures, or
 // {end} for the end of a line.
 function runHTML({html,text,style}) {
@@ -116,10 +121,8 @@ function runHTML({html,text,style}) {
   add('font-style',style.italic && 'italic');
   add('text-decoration',[style.underline && 'underline',style.strike && 'line-through'].filter(Boolean).join(' '));
   add('vertical-align',style.shift);
-  const background = paperColor(style.backgroundColor), color = paperColor(style.color);
-  // White text for a dark map cannot be read on paper.
-  add('color',color && (background || !/^#[ef].[ef].[ef].$/.test(color)) ? color : style.href && '#1155cc');
-  add('background-color',background);
+  add('color',readableColor(style) || style.href && '#1155cc');
+  add('background-color',paperColor(style.backgroundColor));
   const size = /^([\d.]+)px$/.exec(style.fontSize || '');
   add('font-size',size && Math.round(size[1] * 7.5) / 10+'pt');
   add('font-family',style.fontFamily?.replace(/["<>;]/g,"'"));
@@ -180,7 +183,7 @@ function paragraphs(runs, indent, align) {
 
 // Build Word paragraphs and tables from the rendered node, never from live
 // canvas elements. A collapsed descendant need not have a DOM element.
-function wordBlocks(root, depth, pictures, style, align, room = pageWidth - 36 * depth, inCell = false) {
+function wordBlocks(root, depth, copying, style, align, room = pageWidth - 36 * depth, inCell = false) {
   const indent = 36 * depth;
   const blocks = [], plain = [];
   let line = [];
@@ -210,7 +213,7 @@ function wordBlocks(root, depth, pictures, style, align, room = pageWidth - 36 *
       for (const cell of row.cells) {
         const tag = cell.localName === 'th' ? 'th' : 'td';
         const align = cell.style.textAlign || 'left';
-        const content = wordBlocks(cell, 0, pictures, styleOf(cell,style), align, cellRoom, true);
+        const content = wordBlocks(cell, 0, copying, styleOf(cell,style), align, cellRoom, true);
         cells.push('<'+tag+' style="border:'+cellBorder+';padding:3pt 6pt;vertical-align:top'+
           (width ? ';width:'+width / columns+'pt' : '')+
           ';text-align:'+align+'">'+
@@ -231,12 +234,13 @@ function wordBlocks(root, depth, pictures, style, align, room = pageWidth - 36 *
   }
 
   function formula(el, style, align) {
-    // Word and Google Docs get equations, others a picture. Keep TeX for plain text.
-    const {html,tex,display} = formulaMarkup(el);
-    if (!html) return text(tex, style);
+    // Word gets an equation, others a picture. Keep TeX for plain text.
+    const size = /^([\d.]+)px$/.exec(style.fontSize || '');
+    const {html,tex,display} = formulaMarkup(el, {asLatex:copying.latex, color:readableColor({color:style.color}) || undefined,
+      size:size ? size[1] * 16 / 14 : undefined});
     if (display) flush(align);
-    line.push({html});
-    plain.push(tex);
+    if (html) { line.push({html}); plain.push(tex); }
+    else text(tex, style);
     if (display) flush(align);
   }
 
@@ -246,7 +250,7 @@ function wordBlocks(root, depth, pictures, style, align, room = pageWidth - 36 *
     if (node.matches('.katex-rendered')) return formula(node, style, align);
     if (node.localName === 'table') return table(node, style, align);
     if (node.localName === 'img') {
-      const html = branchPictureHTML(node, pictures, room / .75);
+      const html = branchPictureHTML(node, copying.pictures, room / .75);
       if (!html) return text(node.alt || '▧', style);
       line.push({html});
       plain.push(node.alt || '▧');
@@ -290,13 +294,13 @@ function nodeContent(app,node) {
   return temp.content;
 }
 
-function branchRow({node,depth,content:source},pictures) {
+function branchRow({node,depth,content:source},copying) {
   // The format of the whole node, unless it is the default.
   const style = {own:true, bold:node.fontWeight === 'bold', italic:node.fontStyle === 'italic',
     underline:/underline/.test(node.textDecoration), strike:/line-through/.test(node.textDecoration), color:node.textColor,
     backgroundColor:node.highlightColor, fontFamily:node.fontFamily,
     fontSize:node.fontSize && Number(node.fontSize) !== 14 ? parseFloat(node.fontSize)+'px' : undefined};
-  const content = wordBlocks(source,depth,pictures,style,node.textAlign || 'left');
+  const content = wordBlocks(source,depth,copying,style,node.textAlign || 'left');
   return {depth, html:content.html, text:content.text || node.icon || '–'};
 }
 
@@ -346,16 +350,16 @@ export function initOutline(app) {
     return pictures.then(loaded=>app.clipboard===branch ? copyRows(items,loaded) : undefined);
   }
   function copyRows(items,pictures,event) {
-    const rows=items.map(item=>branchRow(item,pictures));
+    const copying={pictures,latex:app.formulasAsLatex()};
+    const rows=items.map(item=>branchRow(item,copying));
     const token=generateId();
     const data=outlineFormats(rows,token);
-    const docs=docsSlice(data['text/html']);
     last={token,plain:normalizeLines(data['text/plain']),branch:app.clipboard};
     const remember = () => app.clipboardActions.remember({plain:data['text/plain'],html:data['text/html']});
     const copied = () => showToast(app.i18n.t('toast.copied'),'success',2000);
-    if (write(event,{...data,...docs})) { remember(); return copied(); }
+    if (write(event,data)) { remember(); return copied(); }
     let ok=false;
-    const onCopy=e=>{ ok=write(e,{...data,...docs}); };
+    const onCopy=e=>{ ok=write(e,data); };
     window.addEventListener('copy',onCopy,true);
     try { document.execCommand('copy'); } catch {}
     finally { window.removeEventListener('copy',onCopy,true); }

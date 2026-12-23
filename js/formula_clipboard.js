@@ -99,12 +99,13 @@ function paintSteps(root, ctx) {
 }
 
 /** A PNG of a formula rendered by KaTeX, or null if it cannot be painted now. */
-export function formulaPicture(rendered) {
+export function formulaPicture(rendered, { color = '#000', size = shownSize } = {}) {
   const source = rendered.querySelector('.katex-html');
   if (!source) return null;
   const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:0;top:0;width:max-content;visibility:visible;color:#000;' +
+  host.style.cssText = 'position:fixed;left:0;top:0;width:max-content;visibility:visible;' +
     'opacity:0;pointer-events:none;white-space:nowrap;text-align:left;text-indent:0;letter-spacing:normal';
+  host.style.color = color;
   const katex = document.createElement('span');
   katex.className = 'katex';
   katex.style.fontSize = layoutSize + 'px';
@@ -128,7 +129,7 @@ export function formulaPicture(rendered) {
     steps.forEach(step => step.draw());
     const src = canvas.toDataURL('image/png');
     if (!src.startsWith('data:image/png')) return null; // Too large for a canvas.
-    const ratio = shownSize / layoutSize;
+    const ratio = size / layoutSize;
     return { src, width: Math.max(1, Math.round(canvas.width * ratio)), height: Math.max(1, Math.round(canvas.height * ratio)) };
   } catch {
     return null;
@@ -137,17 +138,27 @@ export function formulaPicture(rendered) {
   }
 }
 
-/** Clipboard HTML, source and display mode of a formula which KaTeX rendered. */
-export function formulaMarkup(rendered) {
+/** LaTeX with the marks by which MindFlow and most add-ons find a formula. */
+function delimited(tex, display) {
+  if (/[$\n]/.test(tex)) return display ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)';
+  return display ? '$$' + tex + '$$' : '$' + tex + '$';
+}
+
+/**
+ * Clipboard HTML, LaTeX and display mode of a formula which KaTeX rendered.
+ * Without HTML when it should be copied as LaTeX.
+ */
+export function formulaMarkup(rendered, { asLatex = false, ...look } = {}) {
   // KaTeX produces both presentation HTML and MathML for the same equation.
   const math = rendered.querySelector('.katex-mathml math')?.cloneNode(true);
   const tex = rendered.querySelector('annotation[encoding="application/x-tex"]')?.textContent || rendered.textContent;
   if (!math || math.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') return { tex };
   const display = math.getAttribute('display') === 'block';
+  if (asLatex) return { tex: delimited(tex, display), display };
   math.querySelectorAll('annotation,annotation-xml').forEach(el => el.remove());
   const semantics = math.querySelector('semantics');
   if (semantics) semantics.replaceWith(...semantics.childNodes);
-  return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered), tex, display) };
+  return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered, look), tex, display) };
 }
 
 /** Give the formulas in HTML from the editor, where they are LaTeX, a form for other apps. */
@@ -178,8 +189,6 @@ export function restoreFormulas(root) {
   for (const image of root.querySelectorAll(`img[${formulaSource}]`)) {
     const tex = image.getAttribute(formulaSource);
     for (let node = image.previousSibling; node?.nodeType === 8; node = image.previousSibling) node.remove();
-    const display = image.dataset.display === 'block';
-    image.replaceWith(/[$\n]/.test(tex) ? display ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)'
-      : display ? '$$' + tex + '$$' : '$' + tex + '$');
+    image.replaceWith(delimited(tex, image.dataset.display === 'block'));
   }
 }
