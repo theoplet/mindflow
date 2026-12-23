@@ -713,14 +713,14 @@ test('the formula dialog keeps command boundaries and inserts multiline TeX at t
   const source = ['\\begin{aligned}', 'a &= 1 \\\\', 'b &= 2', '\\end{aligned}'].join('\n');
   await input.fill(source);
   await activate(insert, hasTouch);
-  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT $${source.replaceAll('\n', ' ')}$RIGHT`);
   await expect(field.locator('div')).toHaveCount(0);
 
   await activate(page.locator('#btn-apply-right-editor'), hasTouch);
   const formula = page.locator('.root-node .node-text [data-math-mode="inline"]');
-  await expect(formula).toHaveAttribute('data-tex', source);
+  await expect(formula).toHaveAttribute('data-tex', source.replaceAll('\n', ' '));
   await openRootEditor(page, hasTouch);
-  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT $${source.replaceAll('\n', ' ')}$RIGHT`);
 });
 
 test('adding math from the toolbar preserves a formatted node label', async ({ page, hasTouch }) => {
@@ -740,7 +740,37 @@ test('adding math from the toolbar preserves a formatted node label', async ({ p
   await activate(page.locator('#btn-insert-math'), hasTouch);
   const node = page.locator('.root-node .node-text');
   await expect(node.locator('b')).toHaveText('Existing label');
-  await expect(node.locator('.katex-block')).toHaveText('rendered formula');
+  await expect(node.locator('span.katex-rendered')).toHaveText('rendered formula');
+  expect(await page.evaluate(() => window.mindflowApp.mindmap.root.text)).toBe('<b>Existing label</b>\n$a=b$');
+});
+
+test('new formulas are inline and render, also next to prices and with symbols that $ would leave as text', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const insert = async (before, source) => {
+    await field.fill(before);
+    await field.evaluate(editor => { editor.focus(); getSelection().selectAllChildren(editor); getSelection().collapseToEnd(); });
+    await page.evaluate(() => document.querySelector('#right-fmt-math-btn').click());
+    await page.locator('#math-input-latex').fill(source);
+    await activate(page.locator('#btn-insert-math'), hasTouch);
+    const text = await field.textContent();
+    const shown = await page.evaluate(() => {
+      const box = document.createElement('div');
+      const { renderer } = window.mindflowApp;
+      const html = document.querySelector('#right-editor-content').innerHTML;
+      box.innerHTML = renderer.formatNodeText(html);
+      return [renderer.containsRealMath(html), box.querySelectorAll('span.katex-rendered').length,
+        box.querySelectorAll('.katex-block, .katex-error').length];
+    });
+    expect(shown, source).toEqual([true, 1, 0]);
+    return text;
+  };
+  expect(await insert('', 'x^2')).toBe('$x^2$');
+  expect(await insert('Price $5 then ', 'a=b')).toBe('Price $5 then $a=b$');
+  expect(await insert('', '|x|')).toBe(String.raw`\(|x|\)`);
+  expect(await insert('', 'a<b')).toBe(String.raw`\(a<b\)`);
+  const prices = await page.evaluate(() => ['$5 và $10', 'Giá $5, bán $7+$2'].map(text => window.mindflowApp.renderer.formatNodeText(text)));
+  expect(prices).toEqual(['$5 và $10', 'Giá $5, bán $7+$2']);
 });
 
 test('image width steps by 10 px from a custom width', async ({ page, hasTouch }) => {
@@ -1438,6 +1468,7 @@ test('mixed rich text keeps inline media and links when changing list type and r
   await page.locator('#right-fmt-more').click();
   await page.locator('#right-fmt-table').click();
   await expect(field.locator('table th').first()).toBeVisible();
+  expect(await field.locator('table').evaluate(table => table.style.width)).toBe('1000px');
   await page.keyboard.type('Power');
   for (const type of ['bullet','numbered','numbered']) {
     await field.evaluate(editor => { editor.focus(); window.getSelection().selectAllChildren(editor); });
@@ -1449,6 +1480,8 @@ test('mixed rich text keeps inline media and links when changing list type and r
   }
   await page.locator('#btn-apply-right-editor').click();
   await expect(page.locator('.node-text table th').first()).toHaveText('Power');
+  // The map shows the new table at its full width, not cut to the 720 px node limit.
+  await expect.poll(() => page.locator('.node-text table').evaluate(table => table.offsetWidth)).toBe(1000);
   await expect(page.locator('.node-text a')).toHaveAttribute('href','https://www.youtube.com/watch?v=8RqtckfBsyE&start=6');
   await page.evaluate(() => window.app.startEditing(window.app.mindmap.root.id));
   await expect(field.locator('img[data-mindflow-drawing]')).toHaveCount(1);

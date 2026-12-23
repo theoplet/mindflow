@@ -19,6 +19,7 @@ export function safeRichHTML(html, editing = false) {
   for (const el of template.content.querySelectorAll('a,table,thead,tbody,tr,th,td')) {
     const href = webURL(el.getAttribute('href'));
     const width = el.style.width;
+    const fullWidth = 'fullWidth' in el.dataset;
     for (const attr of [...el.attributes]) el.removeAttribute(attr.name);
     if (el.localName === 'a') {
       if (href) setLink(el, href);
@@ -28,6 +29,7 @@ export function safeRichHTML(html, editing = false) {
       if (!editing) el.contentEditable = 'false';
       el.draggable = false;
       if (/^\d+px$/.test(width)) el.style.width = width;
+      if (fullWidth) el.dataset.fullWidth = '';
     }
   }
   return template.innerHTML;
