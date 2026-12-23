@@ -723,7 +723,7 @@ test('the formula dialog keeps command boundaries and inserts multiline TeX at t
   expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT $${source.replaceAll('\n', ' ')}$RIGHT`);
 });
 
-test('adding math from the toolbar preserves a formatted node label', async ({ page, hasTouch }) => {
+test('adding math from the properties panel preserves a formatted node label', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     window.katex = {
       render: (source, preview) => { preview.textContent = source; },
@@ -732,8 +732,9 @@ test('adding math from the toolbar preserves a formatted node label', async ({ p
     const map = window.mindflowApp.mindmap;
     map.updateNode(map.root.id, { text: '<b>Existing label</b>' });
     map.selectNode(map.root.id);
+    window.mindflowApp.showPropertiesPanel();
   });
-  await activate(page.locator('#btn-math-editor'), hasTouch);
+  await activate(page.locator('#props-add-math'), hasTouch);
   const input = page.locator('#math-input-latex');
   await expect(input).toHaveValue('');
   await input.fill('a=b');
@@ -2179,6 +2180,24 @@ test('hold a touch selection to move formatted text, and cancel without deleting
   }
 });
 
+test('the toolbar keeps the requested button order, and images can still be added from the node editor', async ({page, hasTouch})=>{
+  const ids = await page.locator('#toolbar .toolbar-btn').evaluateAll(buttons => buttons.map(button => button.id));
+  expect(ids.slice(0, 11)).toEqual(['btn-new-map', 'btn-open-map', 'btn-save-map', 'btn-gdrive',
+    'btn-add-sibling', 'btn-draw-free-line', 'btn-find', 'btn-export', 'btn-import',
+    'btn-add-central-topic', 'btn-bubble-settings']);
+  await expect(page.locator('#btn-math-editor, #btn-add-image')).toHaveCount(0);
+  await activate(page.locator('#btn-find'), hasTouch);
+  await expect(page.locator('#map-find')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openRootEditor(page, hasTouch);
+  await activate(page.locator('#right-fmt-more'), hasTouch);
+  const chooser = page.waitForEvent('filechooser');
+  await activate(page.locator('#right-fmt-image-btn'), hasTouch);
+  await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+  await expect(page.locator('#right-editor-content img')).toHaveCount(1);
+});
+
 test('the top toolbar slides left, stays accessible after scrolling, and remembers its state', async ({page, hasTouch})=>{
   const bar = page.locator('#toolbar');
   const toggle = page.locator('#toolbar-toggle');
@@ -2311,4 +2330,67 @@ test('the node menu starts with the colors and applies the picked one', async ({
 
   await page.evaluate(() => window.app.undo());
   await expect(node).toHaveAttribute('data-node-color', '#92400e');
+});
+
+test('wrapped text of a list item lines up with the text after its marker', async ({ page }) => {
+  const long = 'dsfdsff dsf ds dsd fdsf df dsf sdf dsfdsf dsf sdfsdfds '.repeat(4).trim();
+  const stored = [
+    'Đoạn thường ' + long,
+    '• ' + long,
+    '    • <b>' + long + '</b>',
+    '12. ' + long,
+    '<b>• ' + long,
+    '• đậm</b> ' + long,
+    '• công thức $x^2$ ' + long,
+    '',
+    '• ngắn<table class="mf-table"><tbody><tr><td>Ô</td></tr></tbody></table>',
+    '<div>• trong khối ' + long + '</div>cuối',
+  ].join('<br>');
+  const id = await page.evaluate(text => {
+    const { mindmap } = window.app;
+    mindmap.updateNode(mindmap.root.id, { text });
+    return mindmap.root.id;
+  }, stored);
+  const text = page.locator(`[data-node-id="${id}"] .node-text`);
+  await expect(text.locator('.list-line')).toHaveCount(8);
+
+  // The left edge of each visual row after the first equals that of the first word.
+  const offsets = () => text.evaluate(element => [...element.querySelectorAll('.list-line')].map(line => {
+    const scale = element.getBoundingClientRect().width / element.offsetWidth;
+    const marker = line.querySelector('.list-marker').getBoundingClientRect();
+    const rows = new Map();
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement.closest('.list-marker, .katex-rendered')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        const row = Math.round((rect.top + rect.height / 2 - marker.top) / scale / 12);
+        if (rect.width) rows.set(row, Math.min(rows.get(row) ?? Infinity, rect.left));
+      }
+    }
+    return { rows: rows.size, off: Math.max(...[...rows.values()].map(left => Math.abs(left - marker.right) / scale)) };
+  }));
+  const check = async () => {
+    const lines = await offsets();
+    expect(lines.filter(line => line.rows > 1)).toHaveLength(7);
+    for (const line of lines) expect(line.off).toBeLessThan(1);
+  };
+  await check();
+  // The indent follows the font size, and the stored text stays as it was written.
+  await page.evaluate(nodeId => window.app.mindmap.updateNode(nodeId, { fontSize: 28 }), id);
+  await expect(text).toHaveCSS('font-size', '28px');
+  await check();
+  expect(await page.evaluate(() => window.app.mindmap.root.text)).toBe(stored);
+  const plain = html => html.replace(/<[^>]*>/g, '');
+  const read = await text.evaluate(element => {
+    const { renderer } = window.app;
+    const copy = element.cloneNode(true);
+    copy.querySelectorAll('.katex-rendered').forEach(formula => formula.replaceWith('$x^2$'));
+    return renderer.getNodeTextHTML(copy);
+  });
+  expect(read).not.toContain('list-');
+  expect(plain(read)).toBe(plain(stored));
+  // A line that is not a list keeps its place.
+  await expect(text.locator('.list-line', { hasText: 'Đoạn thường' })).toHaveCount(0);
 });

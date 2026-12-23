@@ -3,6 +3,7 @@ import { safeRichHTML } from './rich_content.js';
 import { $, createElement, createBezierEasing, escapeNodeText } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
 import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
+import { measureListLines, unwrapListLines, wrapListLines } from './list_lines.js';
 import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
@@ -501,6 +502,8 @@ export class Renderer {
     element.style.transition = 'none';
     element.style.minHeight = '0';
     element.style.height = 'auto';
+    element.style.width = 'max-content';
+    measureListLines(element);
     // Measure the height at the exact width that layout will use.
     element.style.width = node.customWidth ? `${node.customWidth}px` : 'max-content';
     const automaticMinWidth = isRoot ? 0 : BASIC_NODE_MIN_WIDTH;
@@ -693,6 +696,7 @@ export class Renderer {
     this.renderedNodeText.set(element, markup);
     if (matchesCurrentText) return;
     element.innerHTML = markup;
+    wrapListLines(element);
 
     const occurrences = new Map();
     for (const image of element.querySelectorAll('img[src]')) {
@@ -746,9 +750,10 @@ export class Renderer {
   }
 
   getNodeTextHTML(element) {
-    if (!element.querySelector('.inline-image-frame,[data-cite]')) return element.innerHTML;
+    if (!element.querySelector('.inline-image-frame,[data-cite],.list-line,.list-marker')) return element.innerHTML;
     const copy = element.cloneNode(true);
     stripCitations(copy);
+    unwrapListLines(copy);
     copy.querySelectorAll('.inline-image-frame').forEach(frame => {
       const image = frame.querySelector('img');
       if (image) frame.replaceWith(image);
