@@ -14,7 +14,7 @@ function paintTint(el) {
 const get=id=>document.getElementById(id);
 const parentOf=node=>node?.nodeType===1 ? node : node?.parentElement;
 const topLevel=root=>[...root.querySelectorAll('span[data-cite]')].filter(el=>!el.parentElement?.closest('[data-cite]'));
-const sourceIds=text=>Array.from((text || '').matchAll(/<span\b[^>]*\bdata-cite="([^"]+)"/gi),m=>m[1]);
+export const sourceIds=text=>Array.from((text || '').matchAll(/<span\b[^>]*\bdata-cite="([^"]+)"/gi),m=>m[1]);
 
 export function wouldLoop(map,host,source) {
   const seen=new Set(), stack=[source];
