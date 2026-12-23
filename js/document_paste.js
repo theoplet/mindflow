@@ -39,7 +39,7 @@ export function clipboardKind(html) {
 
 /** Whether a document holds content which a plain outline would drop. */
 export function hasDocumentMedia(html) {
-  return clipboardKind(html) === 'document' && !!parse(html).querySelector('img,table');
+  return clipboardKind(html) === 'document' && !!parse(html).querySelector('img,table,math');
 }
 
 // Word lists its pictures in the RTF data, in the order of the HTML images,

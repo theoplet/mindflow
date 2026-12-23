@@ -4,6 +4,7 @@ import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
 import { initInlineTables, prepareTables } from './inline_table.js';
 import { clipboardKind, hasDocumentMedia, loadDocumentImages, readDocument } from './document_paste.js';
+import { clipboardHTML } from './google_docs_clipboard.js';
 import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js';
 /**
  * MindFlow — Main Application Controller
@@ -26,7 +27,7 @@ import { Storage } from './storage.js';
 import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
-import { I18n } from './i18n.js?v=96.0';
+import { I18n } from './i18n.js?v=97.0';
 import { AI } from './ai.js';
 import { GDrive } from './gdrive.js';
 import { parseDriveState, clearDriveState } from './drive_state.js';
@@ -1797,7 +1798,7 @@ export class App {
       if (e.defaultPrevented || !e.clipboardData || activeEl?.closest('dialog,select')) return;
       const files = this.clipboardImages(e);
       const copied = readEditorClipboardImage(e.clipboardData);
-      const html = e.clipboardData.getData('text/html');
+      const html = clipboardHTML(e.clipboardData);
       // An outline cannot hold tables and pictures, so put such a document in the node.
       if (!copied && !/data-mf-branch|mso-list|<(?:ol|ul)\b/i.test(html) && this.mindmap.getSelectedNode() &&
           (!files.length || e.clipboardData.getData('text/plain').trim()) && hasDocumentMedia(html)) {
@@ -1807,7 +1808,7 @@ export class App {
         const end = document.createRange();
         end.selectNodeContents(field);
         end.collapse(false);
-        await this.insertEditorDocument(e.clipboardData, end, field.hasChildNodes());
+        await this.insertEditorDocument(e.clipboardData, html, end, field.hasChildNodes());
         return;
       }
       if (!copied && (!files.length || /mso-list|MsoNormal|<(?:ol|ul)\b/i.test(html)) &&
@@ -3479,10 +3480,10 @@ export class App {
     this.insertEditorImageSources(field, range, images.map(src => ({ src, width: 160 })));
   }
 
-  insertEditorDocument(clipboard, selectionRange, newLine = false) {
+  insertEditorDocument(clipboard, html, selectionRange, newLine = false) {
     const session = this.imageSession;
     // Clipboard data can only be read during the paste event.
-    const job = this.placeEditorDocument(clipboard.getData('text/html'), clipboard.getData('text/rtf'), selectionRange, newLine, session);
+    const job = this.placeEditorDocument(html, clipboard.getData('text/rtf'), selectionRange, newLine, session);
     session.pending.add(job);
     return job.finally(() => session.pending.delete(job));
   }
@@ -3993,7 +3994,7 @@ export class App {
 
     contentEl?.addEventListener('paste', async e => {
       const files = this.clipboardImages(e);
-      const html = e.clipboardData?.getData('text/html') || '';
+      const html = clipboardHTML(e.clipboardData);
       const range = editorSelection() || this.savedRightRange;
       const start = range?.startContainer;
       const inCell = (start?.nodeType === 1 ? start : start?.parentElement)?.closest('.mf-table');
@@ -4003,7 +4004,7 @@ export class App {
         if (rich.paste(e)) return;
         e.preventDefault();
         e.stopPropagation();
-        await this.insertEditorDocument(e.clipboardData, range);
+        await this.insertEditorDocument(e.clipboardData, html, range);
         return;
       }
       if (inlineTables.paste(e) || rich.paste(e)) return;
