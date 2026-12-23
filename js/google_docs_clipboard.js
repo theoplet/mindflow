@@ -136,12 +136,17 @@ export function clipboardHTML(clipboard) {
 
   // Edit from the end, so that earlier places stay valid.
   const edits = equations.filter(item => item.to > item.from && readable(item.tex)).map(item => ({ at: item.from, item }));
-  if (!doc.querySelector('img')) {
-    const urls = unwrap(clipboard, imageClip)?.image_urls || {};
-    for (const { entity, offset } of pictures) {
+  // A normal picture is in the HTML already. One which Google Docs cannot
+  // supply is not, and has no address either.
+  const urls = unwrap(clipboard, imageClip)?.image_urls || {};
+  const address = entity => urls[entity.i_cid] || entity.i_src;
+  const present = doc.querySelectorAll('img').length;
+  const absent = present ? pictures.filter(({ entity }) => !address(entity)) : pictures;
+  if (present + absent.length === pictures.length) {
+    for (const { entity, offset } of absent) {
       if (offset === undefined) continue;
       const image = document.createElement('img');
-      const url = urls[entity.i_cid] || entity.i_src;
+      const url = address(entity);
       if (url) image.setAttribute('src', url);
       if (entity.i_wth) image.style.width = entity.i_wth + 'pt';
       const gap = gaps.find(gap => gap.at === offset && !gap.used);

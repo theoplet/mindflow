@@ -1494,6 +1494,30 @@ test('a Google Docs picture named only in its own clipboard data is stored, and 
   expect(same).toBe(true);
 });
 
+test('a Google Docs picture in the HTML is kept beside one without data', async ({ page }) => {
+  const data = googleDocsClipboard();
+  const type = 'application/x-vnd.google-docs-document-slice-clip+wrapped';
+  const wrapped = JSON.parse(data[type]), model = JSON.parse(wrapped.data);
+  const at = model.resolved.dsl_spacers.length + 1;
+  model.resolved.dsl_spacers += '\n*';
+  while (model.resolved.dsl_entitypositionmap.inline.length < at) model.resolved.dsl_entitypositionmap.inline.push(null);
+  model.resolved.dsl_entitypositionmap.inline.push(['kix.real']);
+  model.resolved.dsl_entitymap['kix.real'] = { ee_eo: { eo_type: 0, i_wth: 247.5, i_ht: 121.5, i_cid: 'real', i_src: '' } };
+  data[type] = JSON.stringify({ ...wrapped, data: JSON.stringify(model) });
+  data['application/x-vnd.google-docs-image-clip+wrapped'] = JSON.stringify({ data: JSON.stringify({ image_urls: { box: null, real: 'https://docs.google.com/u/0/docs-images-rt/a' } }) });
+  data['text/html'] = data['text/html'].replace('</b><br class', `<p dir="ltr"><span style="white-space:pre-wrap;"><img src="data:image/png;base64,${pngBase64}" width="330" height="162" style="border:none;" /></span></p></b><br class`);
+  const field = await openEmptyEditor(page);
+  await pasteInto(page, '#right-editor-content', data);
+  await expect(field.locator('img')).toHaveCount(1);
+  await expect(field.locator('img')).toHaveAttribute('src', /^data:image\//);
+  expect(await field.locator('img').evaluate(image => image.style.width)).toBe('330px');
+  const lines = await editorLines(field);
+  expect(lines[2]).toMatch(/^\[.+\]Beta$/);
+  expect(lines.at(-1)).toBe('<image>');
+  await page.locator('#btn-apply-right-editor').click();
+  await expect(page.locator('.root-node .node-text img')).toHaveCount(1);
+});
+
 test('pasting a Word selection reads pictures from RTF and equations from Office math', async ({ page }) => {
   const field = await openEmptyEditor(page);
   const hex = Buffer.from(pngBase64, 'base64').toString('hex');
