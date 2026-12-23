@@ -173,7 +173,9 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Even a tiny duration makes inherited visibility reach nested elements one
+       frame per level, so an opened editor could not take focus or input yet. */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

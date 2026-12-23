@@ -97,6 +97,20 @@ test('a pause after Space preserves the filename and does not open a node', asyn
   await expect(name).toHaveValue('Điện HVDC');
 });
 
+test('a new map is centered in its first frame and does not move afterwards', async ({ page }) => {
+  const [first, later] = await page.evaluate(async () => {
+    const { app } = window;
+    const transform = () => document.querySelector('#canvas-transform').style.transform;
+    app.canvas.centerOnPoint(500, 500);
+    app.createNewMap();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const first = transform();
+    await new Promise(resolve => setTimeout(resolve, 200));
+    return [first, transform()];
+  });
+  expect(first).toBe(later);
+});
+
 test('zoom and free-link controls work on the visible canvas', async ({ page, hasTouch }) => {
   const level = page.locator('#zoom-level');
   const startZoom = Number.parseInt(await level.textContent(), 10);
@@ -319,6 +333,8 @@ test('Client ID connects and saves searchable maps, including after token expiry
   await expect(page.locator('#gdrive-user-name')).toContainText('Test Drive');
   await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
   await expect.poll(() => uploads.length).toBe(1);
+  // The upload is counted when it leaves. Let the app store the result before expiring the session.
+  await expect.poll(() => page.evaluate(() => window.app.gdrive.getMapLink(window.app.currentMapId).fileId)).toBe('test-file');
   await page.evaluate(() => {
     const app = window.app;
     app.mindmap.updateNode(app.mindmap.root.id, { text: 'Central Topic updated' });

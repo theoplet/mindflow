@@ -1,4 +1,4 @@
-import { clamp, generateId } from './utils.js';
+import { bindTouchTap, clamp, generateId } from './utils.js';
 import {
   MAX_COORDINATE, MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, MAX_ERASER_WIDTH,
   drawingIntersects, drawingPath, fullyCovered, getDrawingBounds
@@ -84,22 +84,7 @@ export class Drawing {
   }
 
   bindTouchTap(button, action) {
-    let start = null;
-    button.addEventListener('touchstart', event => {
-      start = this.active && event.touches.length === 1 ? event.touches[0] : null;
-    }, { passive: true });
-    button.addEventListener('touchcancel', () => { start = null; });
-    button.addEventListener('touchend', event => {
-      const tap = start;
-      start = null;
-      const touch = event.changedTouches[0];
-      if (!tap || !this.active || button.disabled || event.touches.length || !event.cancelable || touch?.identifier !== tap.identifier) return;
-      const { clientX, clientY } = touch;
-      if (Math.hypot(clientX - tap.clientX, clientY - tap.clientY) > 10 || !button.contains(document.elementFromPoint(clientX, clientY))) return;
-      // A browser can suppress the synthesized click right after a drawing drag.
-      event.preventDefault();
-      action();
-    }, { passive: false });
+    bindTouchTap(button, action, () => this.active);
   }
 
   setActive(active, restoreFocus = false) {
