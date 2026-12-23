@@ -276,23 +276,32 @@
   transform: scale(1.15);
 }
 
-#color-picker .color-swatch:not([data-color=''], [data-color='#000000'], [data-color='#FFFFFF']) {
+.color-swatch[data-color] {
   background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--color-surface));
 }
 
+.color-swatch[data-color='#FFFFFF'] { background: #fff; }
+.color-swatch[data-color='#000000'] { background: #000; }
+
+/* A slash marks the swatch that removes the color. */
+.color-swatch[data-color=''] {
+  background: linear-gradient(to top right, transparent 46%, #EF4444 46% 54%, transparent 54%) var(--color-surface);
+}
+
 .color-swatch.active {
-  border-color: #FFFFFF;
-  box-shadow: 0 0 0 2px currentColor;
+  border-color: var(--color-surface);
+  box-shadow: 0 0 0 2px var(--color-primary);
 }
 
-.color-swatch[data-color="#000000"].active {
-  border-color: #FFFFFF !important;
-  box-shadow: 0 0 0 2px #38BDF8 !important;
+.context-colors {
+  padding: 6px 8px;
+  font-size: var(--text-sm);
 }
 
-.color-swatch[data-color=""].active {
-  border-color: #FFFFFF !important;
-  box-shadow: 0 0 0 2px #6C5CE7 !important;
+.context-colors .color-picker {
+  display: grid;
+  grid-template-columns: repeat(8, 28px);
+  margin-top: 6px;
 }
 
 /* 9. Icon picker */

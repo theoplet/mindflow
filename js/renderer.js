@@ -371,16 +371,19 @@ export class Renderer {
     let touchStartX = 0;
     let touchStartY = 0;
     let lastTapTime = 0;
+    let touchOpenedMenu = false;
 
     element.addEventListener('touchstart', (e) => {
       if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`) || textSpan.isContentEditable) return;
       
+      touchOpenedMenu = false;
       const touch = e.touches[0];
       touchStartX = touch.clientX;
       touchStartY = touch.clientY;
 
       this.dragState.timeout = setTimeout(() => {
         if (this.onNodeContextMenu) {
+          touchOpenedMenu = true;
           this.onNodeContextMenu(node.id, { clientX: touchStartX, clientY: touchStartY });
         }
       }, 1000);
@@ -403,6 +406,14 @@ export class Renderer {
 
     element.addEventListener('touchend', (e) => {
       if (e.target.closest(nodeToggleSelector)) return;
+      if (touchOpenedMenu) {
+        // The menu may open under the finger. Lifting must not close it or press an item.
+        touchOpenedMenu = false;
+        if (e.cancelable) e.preventDefault();
+        lastTapTime = 0;
+        this.handleMouseUp(e);
+        return;
+      }
       if (this.dragState.isDragging) {
         this.handleMouseUp(e);
         lastTapTime = 0;
@@ -457,6 +468,7 @@ export class Renderer {
       }
       this.dragState.dragNodeId = null;
       this.dragState.isDragging = false;
+      touchOpenedMenu = true;
       if (this.onNodeContextMenu) this.onNodeContextMenu(node.id, e);
     });
 
