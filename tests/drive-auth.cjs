@@ -356,3 +356,41 @@ test('a saved expiry from the desktop version is not extended on migration', t =
   assert.equal(drive.isConnected(), false);
   assert.equal(drive.needsReconnect, true);
 });
+
+test('a disabled Drive API is told apart from a missing permission', async t => {
+  const api = fixture(t);
+  const { drive } = api;
+  drive.setClientId(clientId);
+  for (const [error, code] of [
+    [{ code: 403, errors: [{ reason: 'accessNotConfigured' }] }, 'DRIVE_API_DISABLED'],
+    [{ code: 403, details: [{ reason: 'SERVICE_DISABLED' }] }, 'DRIVE_API_DISABLED'],
+    [{ code: 403, errors: [{ reason: 'insufficientPermissions' }] }, 'insufficient_scope']
+  ]) {
+    api.profile = () => Response.json({ error }, { status: 403 });
+    await assert.rejects(drive.authorize(), { code });
+    assert.equal(drive.isConnected(), false);
+  }
+  assert.equal(drive.apiPageUrl(), 'https://console.cloud.google.com/apis/library/drive.googleapis.com?project=123456789012');
+});
+
+test('a slow first sign-in still connects, and a later click replaces a lost popup', async t => {
+  const api = fixture(t);
+  const { drive } = api;
+  drive.setClientId(clientId);
+  const success = api.respond;
+  let complete;
+  api.respond = (config, token) => { complete = () => success(config, token); };
+  const slow = drive.authorize();
+  api.tick(5 * 60_000);
+  complete();
+  await slow;
+  assert.equal(drive.isConnected(), true);
+
+  drive.disconnect();
+  const lost = assert.rejects(drive.authorize(), { code: 'popup_closed' });
+  api.tick(3 * 60_000);
+  api.respond = success;
+  await drive.authorize();
+  await lost;
+  assert.equal(drive.isConnected(), true);
+});
