@@ -19,7 +19,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=92.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=94.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=101.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -466,19 +466,7 @@
       <!-- Color picker -->
       <div class="prop-group">
         <h4 id="props-color-title" data-i18n="props.color">Color</h4>
-        <div class="color-picker" id="color-picker" role="group" aria-labelledby="props-color-title">
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="" style="background: #1E1E3F; border: 1.5px solid #6C5CE7;" title="Màu ban đầu (Default #1E1E3F)"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#FFFFFF" style="background: #fff;" data-i18n-title="props.white" data-i18n-aria-label="props.white" title="White" aria-label="White"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#000000" style="background: #000000; border: 1.5px solid rgba(255, 255, 255, 0.25);" title="Black"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#6C5CE7" style="--custom-node-color: #6C5CE7;" title="Purple"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#3B82F6" style="--custom-node-color: #3B82F6;" title="Blue"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#14B8A6" style="--custom-node-color: #14B8A6;" title="Teal"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#22C55E" style="--custom-node-color: #22C55E;" title="Green"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EAB308" style="--custom-node-color: #EAB308;" title="Yellow"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#F97316" style="--custom-node-color: #F97316;" title="Orange"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EF4444" style="--custom-node-color: #EF4444;" title="Red"></button>
-          <button type="button" class="color-swatch" aria-pressed="false" data-color="#EC4899" style="--custom-node-color: #EC4899;" title="Pink"></button>
-        </div>
+        <div class="color-picker" id="color-picker" role="group" aria-labelledby="props-color-title"></div>
       </div>
 
       <!-- Icon picker -->
@@ -528,6 +516,11 @@
 
   <!-- ==================== CONTEXT MENU ==================== -->
   <div id="context-menu" class="toolbar-dropdown" style="position: fixed; z-index: 1000;">
+    <div class="context-colors">
+      <span id="context-color-title" data-i18n="context.color">Node color</span>
+      <div class="color-picker" id="context-color-picker" role="group" aria-labelledby="context-color-title"></div>
+    </div>
+    <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="addChild"><span>➕</span><span data-i18n="context.addChild">Add Child Node</span><span class="shortcut">Tab</span></div>
     <div class="dropdown-item" data-action="addSibling"><span>➕</span><span data-i18n="context.addSibling">Add Sibling Node</span><span class="shortcut">Enter</span></div>
     <div class="dropdown-item" data-action="connect"><span>🔗</span><span>Nối Node (Connect)</span></div>
@@ -1476,7 +1469,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=100.0"></script>
+  <script type="module" src="js/app.js?v=101.0"></script>
 </body>
 </html>
 

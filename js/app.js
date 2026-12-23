@@ -28,7 +28,8 @@ import { Storage } from './storage.js';
 import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
-import { I18n } from './i18n.js?v=98.0';
+import { buildColorPickers, markNodeColor } from './node_colors.js';
+import { I18n } from './i18n.js?v=101.0';
 import { AI } from './ai.js';
 import { GDrive } from './gdrive.js';
 import { parseDriveState, clearDriveState } from './drive_state.js';
@@ -108,6 +109,7 @@ export class App {
   async init() {
     // Initialize theme & i18n & gdrive
     this.theme.init();
+    buildColorPickers();
     this.i18n.init();
     this.refreshBubble = initActionBubble($('#action-bubble'), this);
     this.ai.init();
@@ -809,6 +811,7 @@ export class App {
 
   handleContextMenu(nodeId, e) {
     this.mindmap.selectNode(nodeId);
+    markNodeColor(this.mindmap.findNode(nodeId)?.color);
     const menu = $('#context-menu');
     $('#context-cited-count').textContent = this.citedBy.count(nodeId);
 
@@ -817,6 +820,7 @@ export class App {
     menu.style.top = `${e.clientY}px`;
     menu.classList.remove('hidden');
     menu.classList.add('open');
+    menu.scrollTop = 0;
 
     this.clampToViewport(menu);
   }
@@ -950,12 +954,7 @@ export class App {
       return;
     }
 
-    const color = typeof node.color === 'string' ? node.color.trim().toLowerCase() : '';
-    document.querySelectorAll('#color-picker .color-swatch').forEach(swatch => {
-      const active = swatch.dataset.color.toLowerCase() === color;
-      swatch.classList.toggle('active', active);
-      swatch.setAttribute('aria-pressed', String(active));
-    });
+    markNodeColor(node.color);
     document.querySelectorAll('#icon-picker .icon-option').forEach(option => {
       const active = option.dataset.icon === (node.icon || '');
       option.classList.toggle('active', active);
@@ -2096,8 +2095,9 @@ export class App {
 
   setupPropertiesPanelListeners() {
     // Color picker
-    document.querySelectorAll('#color-picker .color-swatch').forEach(swatch => {
+    document.querySelectorAll('.color-picker .color-swatch').forEach(swatch => {
       swatch.addEventListener('click', () => {
+        this.hideContextMenu();
         const color = swatch.dataset.color || null;
         const selected = this.mindmap.getSelectedNode();
         if (selected) {
