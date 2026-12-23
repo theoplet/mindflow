@@ -84,6 +84,12 @@ export class GDrive {
     return CLIENT_ID.test(this.clientId);
   }
 
+  // The leading number of a client ID is its Cloud project number.
+  apiPageUrl() {
+    const page = 'https://console.cloud.google.com/apis/library/drive.googleapis.com';
+    return this.hasClientId() ? `${page}?project=${this.clientId.match(/^\d+/)[0]}` : page;
+  }
+
   isConnected() {
     if (this.token && this.expiresAt && Date.now() >= this.expiresAt) this.clearSession(true);
     return Boolean(this.token);
@@ -126,7 +132,11 @@ export class GDrive {
 
   // Called synchronously by a user action, never by an autosave timer or page load.
   async authorize(loginHint = '') {
-    if (this.authorizing) return this.authorizing;
+    if (this.authorizing) {
+      // A first sign-in can be slow, but a lost popup must not block a later click.
+      if (Date.now() - this.authorizingSince < 120_000) return this.authorizing;
+      this.cancelPopup?.();
+    }
     if (!this.hasClientId()) throw driveError('DRIVE_CLIENT_ID', 'Missing Google OAuth Client ID.');
     const gis = window.google?.accounts?.oauth2;
     if (!gis?.initTokenClient) throw driveError('DRIVE_GIS', 'Google sign-in did not load.');
@@ -138,7 +148,7 @@ export class GDrive {
       const fail = type => reject(driveError(type, 'Google authorization failed: ' + type));
       this.cancelPopup = () => fail('popup_closed');
       // Some WebViews close the popup without invoking either GIS callback.
-      timeout = setTimeout(() => fail('popup_closed'), 120_000);
+      timeout = setTimeout(() => fail('popup_closed'), 600_000);
       timeout.unref?.();
       const client = gis.initTokenClient({
         client_id: this.clientId,
@@ -159,6 +169,7 @@ export class GDrive {
     }).finally(() => clearTimeout(timeout)).then(response =>
       this.activate(response.access_token, response.expires_in, version));
     this.authorizing = pending;
+    this.authorizingSince = Date.now();
     try {
       return await pending;
     } finally {
@@ -210,7 +221,14 @@ export class GDrive {
     const headers = { Authorization: 'Bearer ' + token };
     const res = await fetch('https://www.googleapis.com/drive/v3/about?fields=user', { headers });
     if (res.status === 401) throw reconnectError();
-    if (!res.ok) throw driveError('insufficient_scope', 'Check Drive API and drive.file permission.');
+    if (!res.ok) {
+      const { error } = await res.json().catch(() => ({}));
+      const reasons = [...(error?.errors || []), ...(error?.details || [])].map(item => item.reason);
+      if (reasons.includes('accessNotConfigured') || reasons.includes('SERVICE_DISABLED')) {
+        throw driveError('DRIVE_API_DISABLED', 'Google Drive API is not enabled for this project.');
+      }
+      throw driveError('insufficient_scope', 'Check the drive.file permission.');
+    }
     const { user } = await res.json();
     if (!user) throw driveError('invalid_token', 'Google Drive account could not be verified.');
     return { name: user.displayName, email: user.emailAddress, picture: user.photoLink, permissionId: user.permissionId };

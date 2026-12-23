@@ -2401,7 +2401,7 @@ test('each Drive connection guide is followed by its own input', async ({ page, 
     [1, 'cách 2 · OAuth Client ID', '#gdrive-client-id'],
   ]) {
     const method = methods.nth(index);
-    const guide = method.locator('.gdrive-guide');
+    const guide = method.locator('.gdrive-guide').first();
     await expect(guide.locator('summary')).toContainText(title);
     await expect(method.locator(input)).toBeVisible();
     await activate(guide.locator('summary'), hasTouch);
@@ -2473,4 +2473,28 @@ test('wrapped text of a list item lines up with the text after its marker', asyn
   expect(plain(read)).toBe(plain(stored));
   // A line that is not a list keeps its place.
   await expect(text.locator('.list-line', { hasText: 'Đoạn thường' })).toHaveCount(0);
+});
+
+test('a closed Google window points to the error list and a disabled Drive API to its page', async ({ page, hasTouch }) => {
+  await page.evaluate(() => {
+    window.google = { accounts: { oauth2: { initTokenClient: config => ({
+      requestAccessToken() {
+        if (window.grant) config.callback({ access_token: 'mock', scope: config.scope, expires_in: 3600 });
+        else config.error_callback({ type: 'popup_closed' });
+      }
+    }) } } };
+  });
+  await page.route('https://www.googleapis.com/**', route => route.fulfill({
+    status: 403, json: { error: { code: 403, errors: [{ reason: 'accessNotConfigured' }] } }
+  }));
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await page.locator('#gdrive-client-id').fill('123456-mock.apps.googleusercontent.com');
+  await activate(page.locator('#btn-gdrive-auth'), hasTouch);
+  await expect(page.locator('#gdrive-error')).toBeVisible();
+  await expect(page.locator('#gdrive-error-guide')).toContainText('origin_mismatch');
+  await expect(page.locator('#gdrive-error-guide dl')).toBeVisible();
+
+  await page.evaluate(() => { window.grant = true; });
+  await activate(page.locator('#btn-gdrive-auth'), hasTouch);
+  await expect(page.locator('#gdrive-error a')).toHaveAttribute('href', /drive\.googleapis\.com\?project=123456$/);
 });

@@ -544,6 +544,53 @@
   font-weight: 400;
 }
 
+.gdrive-guide-body h4 {
+  margin: 14px 0 4px;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.gdrive-guide-body ol + p,
+.gdrive-guide-body p + ol {
+  margin-top: 8px;
+}
+
+.gdrive-guide-body dt {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.gdrive-guide-body dd {
+  margin: 0;
+}
+
+.gdrive-guide-body dd + dt {
+  margin-top: 10px;
+}
+
+.gdrive-origin-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.gdrive-origin-row .gdrive-code-block {
+  margin-top: 0;
+}
+
+.gdrive-origin-row .btn {
+  min-height: 32px;
+  padding: 4px 10px;
+}
+
+#gdrive-error a {
+  color: var(--gdrive-guide-link);
+  text-decoration: underline;
+}
+
 .gdrive-guide-body ol {
   padding-inline-start: 1.4em;
   list-style: decimal;

@@ -30,9 +30,9 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=102.0';
+import { I18n } from './i18n.js?v=103.0';
 import { AI } from './ai.js';
-import { GDrive } from './gdrive.js';
+import { GDrive } from './gdrive.js?v=101.0';
 import { parseDriveState, clearDriveState } from './drive_state.js';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
@@ -2724,7 +2724,7 @@ export class App {
   // ==================== GOOGLE DRIVE ====================
 
   showGDriveModal() {
-    $('#gdrive-setup-origin').textContent = window.location.origin;
+    this.renderDriveOrigins();
     $('#gdrive-access-token').value = '';
     const clientIdInput = $('#gdrive-client-id');
     clientIdInput.value = this.gdrive.clientId;
@@ -2798,11 +2798,39 @@ export class App {
     this.showModal('gdrive-modal');
   }
 
+  // Google asks for http://localhost as well as the address with its port.
+  renderDriveOrigins() {
+    const { origin, hostname, port } = window.location;
+    const origins = hostname === 'localhost' && port ? ['http://localhost', origin] : [origin];
+    $('#gdrive-setup-origin').replaceChildren(...origins.map(address => {
+      const row = document.createElement('div');
+      row.className = 'gdrive-origin-row';
+      const code = document.createElement('code');
+      code.className = 'gdrive-code-block';
+      code.textContent = address;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'btn btn-secondary';
+      copy.textContent = this.i18n.t('gdrive.copy');
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(address);
+          showToast(this.i18n.t('gdrive.originCopied'), 'success');
+        } catch {
+          window.getSelection().selectAllChildren(code);
+        }
+      });
+      row.append(code, copy);
+      return row;
+    }));
+  }
+
   showDriveError(error) {
     const key = {
       DRIVE_CLIENT_ID: 'clientHelp',
       DRIVE_INVALID_ID: 'fileIdError',
       DRIVE_RECONNECT: this.gdrive.hasClientId() ? 'expired' : 'manualExpired',
+      DRIVE_API_DISABLED: 'apiDisabled',
       DRIVE_GIS: 'gisError',
       invalid_token: 'invalidToken',
       popup_failed_to_open: 'popup',
@@ -2818,7 +2846,18 @@ export class App {
     const message = key ? this.i18n.t('gdrive.' + key) : error.message || this.i18n.t('toast.error');
     const alert = $('#gdrive-error');
     alert.textContent = message;
+    // A manual token belongs to another project, so only a client ID can name the page to open.
+    if (error.code === 'DRIVE_API_DISABLED') {
+      const link = document.createElement('a');
+      link.href = this.gdrive.apiPageUrl();
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = this.i18n.t('gdrive.apiOpen');
+      alert.append(' ', link);
+    }
     alert.hidden = false;
+    // Google shows setup errors only in its own window, then reports a closed popup.
+    if (['cancelled', 'setupError', 'popup'].includes(key)) $('#gdrive-error-guide').open = true;
     showToast(message, 'error', 5500);
   }
 
@@ -2831,6 +2870,7 @@ export class App {
     btn.classList.toggle('btn-primary', !connected);
     btn.classList.toggle('btn-secondary', connected);
     $('#gdrive-error').hidden = true;
+    $('.gdrive-api-link').href = this.gdrive.apiPageUrl();
     if (connected) {
       btn.textContent = this.i18n.t('gdrive.disconnect');
       name.textContent = this.gdrive.user?.name
