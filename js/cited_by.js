@@ -5,13 +5,13 @@ const get=id=>document.getElementById(id);
 
 // Every node that cites the source directly, with its ancestors, how many
 // times it does so, and whether it can be seen on the map right now.
-export function findCitingNodes(map,sourceId) {
+export function findCitingNodes(map,sourceId,childrenOf=node=>node.children || []) {
   const found=[];
   function visit(node,path,visible) {
     const count=sourceIds(node.text).filter(id=>id===sourceId).length;
     if (count) found.push({node,path,visible,count});
     const childPath=path.concat(node);
-    for (const child of node.children || []) visit(child,childPath,visible && !node.collapsed && !child.hidden);
+    for (const child of childrenOf(node)) visit(child,childPath,visible && !node.collapsed && !child.hidden);
   }
   map.roots.forEach(root=>visit(root,[],true));
   // Follow the map from top to bottom. Hidden nodes have no place on it, so
@@ -76,7 +76,7 @@ export function initCitedBy(app) {
     if (box.hidden) return;
     const node=app.mindmap.findNode(sourceId);
     if (!node) return close();
-    const all=findCitingNodes(app.mindmap,sourceId);
+    const all=findCitingNodes(app.mindmap,sourceId,node=>app.childrenByHeight(node));
     const shown=all.filter(hit=>hit.visible ? visibleBox.checked : hiddenBox.checked);
     if (currentId!==sourceId && !shown.some(hit=>hit.node.id===currentId)) currentId=null;
     const rows=shown.map(row);
@@ -159,5 +159,5 @@ export function initCitedBy(app) {
     event.stopPropagation();
     close();
   },true);
-  return {open,close,paint,reveal,count:id=>findCitingNodes(app.mindmap,id).length};
+  return {open,close,paint,reveal,count:id=>findCitingNodes(app.mindmap,id,node=>app.childrenByHeight(node)).length};
 }

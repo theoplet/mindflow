@@ -299,6 +299,61 @@ test('the list of hidden nodes follows their order on the map', async ({ page, h
   await expect(node(parent).locator('.hidden-node-list button').first()).toHaveText('Moved');
 });
 
+test('branch copy, Markdown, Find and arrow keys follow the height of nodes on the map', async ({ page }) => {
+  const [parent, first, second, third] = await page.evaluate(async () => {
+    const { mindmap } = window.app;
+    const parent = mindmap.root.children[0];
+    const [first, second, third] = ['first item', 'second item', 'third item'].map(text => mindmap.addChild(parent.id, text));
+    mindmap.addChild(third.id, 'item below third');
+    return [parent, first, second, third].map(node => node.id);
+  });
+  const placed = () => page.evaluate(ids => window.app.lastLayoutData.filter(item => ids.includes(item.id))
+    .sort((a, b) => a.y - b.y).map(item => item.id), [first, second, third]);
+  await expect.poll(placed).toEqual([first, second, third]);
+
+  // Move the last created node to the top.
+  await page.evaluate(([parent, first, third]) => {
+    const { mindmap, lastLayoutData } = window.app;
+    const at = id => lastLayoutData.find(item => item.id === id);
+    mindmap.setNodePosition(third, at(first).x, at(first).y - 150, at(parent).x, at(parent).y);
+  }, [parent, first, third]);
+  await expect.poll(placed).toEqual([third, first, second]);
+
+  const texts = () => page.evaluate(parent => {
+    const { app } = window;
+    app.mindmap.selectNode(parent);
+    getSelection().removeAllRanges();
+    const data = new DataTransfer();
+    document.body.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }));
+    const html = new DOMParser().parseFromString(data.getData('text/html'), 'text/html');
+    const markdown = app.exporter._treeToMarkdown(app.mindmap.root, node => app.childrenByHeight(node));
+    const items = text => text.match(/(?:first|second|third) item|item below third/g);
+    return [data.getData('text/plain'), html.body.textContent, markdown].map(items);
+  }, parent);
+  const expected = ['third item', 'item below third', 'first item', 'second item'];
+  expect(await texts()).toEqual([expected, expected, expected]);
+
+  const selected = () => page.evaluate(() => window.app.mindmap.selectedNodeId);
+  await page.evaluate(id => { document.activeElement?.blur(); window.app.mindmap.selectNode(id); }, parent);
+  for (const [key, id] of [['ArrowRight', third], ['ArrowDown', first], ['ArrowDown', second], ['ArrowUp', first]]) {
+    await page.keyboard.press(key);
+    expect(await selected()).toBe(id);
+  }
+
+  // Nodes out of sight keep their place.
+  await page.evaluate(ids => {
+    ids.forEach(id => window.app.mindmap.toggleNodeVisibility(id));
+  }, [second, first]);
+  expect(await texts()).toEqual([expected, expected, expected]);
+  await page.evaluate(id => window.app.mindmap.toggleCollapse(id), parent);
+  expect(await texts()).toEqual([expected, expected, expected]);
+
+  await page.keyboard.press('Control+f');
+  await page.locator('#find-query').fill('item');
+  await expect(page.locator('#find-count')).toHaveText('1 / 4');
+  await expect(page.locator('.find-current')).toContainText('third item');
+});
+
 test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;

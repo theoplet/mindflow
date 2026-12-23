@@ -1141,6 +1141,11 @@ export class App {
     showToast(this.i18n.t('toast.pasted'), 'success', 2000);
   }
 
+  // A parent's children in the order they stand on the map, from top to bottom.
+  childrenByHeight(node) {
+    return node ? this.layout.orderChildren(node, this.mindmap.isRoot(node.id)) : [];
+  }
+
   navigateNode(direction) {
     const selected = this.mindmap.getSelectedNode();
     if (!selected) {
@@ -1151,11 +1156,11 @@ export class App {
     let target = null;
     switch (direction) {
       case 'up':
-        target = this.mindmap.getPreviousSibling(selected.id);
+      case 'down': {
+        const siblings = this.childrenByHeight(this.mindmap.getParent(selected.id)).filter(node => !node.hidden);
+        target = siblings[siblings.indexOf(selected) + (direction === 'up' ? -1 : 1)];
         break;
-      case 'down':
-        target = this.mindmap.getNextSibling(selected.id);
-        break;
+      }
       case 'left': {
         const parent = this.mindmap.getParent(selected.id);
         if (parent) {
@@ -1170,7 +1175,7 @@ export class App {
         if (selected.collapsed) {
           this.mindmap.toggleCollapse(selected.id);
         } else {
-          target = this.mindmap.getFirstChild(selected.id);
+          target = this.childrenByHeight(selected).find(node => !node.hidden);
         }
         break;
       }
@@ -2513,7 +2518,8 @@ export class App {
           await this.exporter.exportCompressed(this.mindmap.toJSON(true), name, `${name}.mindflow`);
           break;
         case 'markdown':
-          this.exporter.exportMarkdown(this.mindmap.roots && this.mindmap.roots.length > 1 ? this.mindmap.roots : this.mindmap.root, `${name}.md`);
+          this.exporter.exportMarkdown(this.mindmap.roots && this.mindmap.roots.length > 1 ? this.mindmap.roots : this.mindmap.root, `${name}.md`,
+            node => this.childrenByHeight(node));
           break;
       }
       showToast(this.i18n.t('toast.exported'), 'success');

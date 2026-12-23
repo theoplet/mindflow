@@ -88,7 +88,11 @@ export class Layout {
       };
       applyCustomPositions(rootNode);
 
-      nodeMap.forEach(data => { data.hiddenChildren = this.orderHiddenChildren(data); });
+      nodeMap.forEach(data => {
+        const { node, depth, y } = data;
+        const hiddenCount = node.children?.filter(child => child.hidden).length;
+        data.hiddenChildren = hiddenCount ? this.orderChildren(node, depth === 0, y).filter(child => child.hidden) : [];
+      });
 
       // Merge into allNodesMap
       nodeMap.forEach((val, key) => allNodesMap.set(key, val));
@@ -228,11 +232,12 @@ export class Layout {
     }
   }
 
-  // Hidden children from top to bottom, as they would appear if every child were shown.
-  orderHiddenChildren({ node: parent, y: parentY, height: parentHeight, depth }) {
+  // All children from top to bottom, as they would appear if every one were shown.
+  // The stored order still assigns the automatic slots, so sorting it would move nodes.
+  orderChildren(parent, isRoot = false, parentY = parent.y ?? 0) {
     const children = parent.children || [];
-    const hidden = children.filter(child => child.hidden);
-    if (hidden.length < 2) return hidden;
+    const moved = child => child.relativeY !== undefined || child.customY !== undefined;
+    if (children.length < 2 || !children.some(child => moved(child) || isRoot && child.side === 'left')) return [...children];
 
     const sizes = new Map();
     const measure = node => {
@@ -241,9 +246,10 @@ export class Layout {
     };
     children.forEach(measure);
 
+    const parentHeight = this.estimateNodeSize(parent, isRoot && parent.basicStyle !== true).height;
     // Vertical centers relative to the parent, following the same rules as computeLayout.
     const centers = new Map();
-    const { left, right } = depth === 0 ? this.balanceChildren(children) : { left: [], right: children };
+    const { left, right } = isRoot ? this.balanceChildren(children) : { left: [], right: children };
     for (const column of [left, right]) {
       const heights = column.map(child => this.getSubtreeHeight(child, sizes));
       const total = heights.reduce((sum, height) => sum + height + this.verticalGap, -this.verticalGap);
@@ -260,7 +266,7 @@ export class Layout {
         slotY += heights[index] + this.verticalGap;
       });
     }
-    return hidden.sort((a, b) => centers.get(a.id) - centers.get(b.id));
+    return [...children].sort((a, b) => centers.get(a.id) - centers.get(b.id));
   }
 
   getSubtreeHeight(node, nodeMap) {
