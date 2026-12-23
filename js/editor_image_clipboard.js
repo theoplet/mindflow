@@ -40,9 +40,22 @@ export function storedImageSource(image) {
 
 /** HTML of a selection with pictures for the clipboard, or null without any. */
 export function selectionClipboardHTML(range) {
+  return range.cloneContents().querySelector('img') ? selectionHTML(range) : null;
+}
+
+/** HTML of a selection which readDocument recognizes as MindFlow's own. */
+export function selectionHTML(range) {
   const box = document.createElement('div');
-  box.append(range.cloneContents());
-  if (!box.querySelector('img')) return null;
+  // Part of a bold or colored run is copied with that style.
+  let content = range.cloneContents();
+  const common = range.commonAncestorContainer;
+  let outer = common.nodeType === 1 ? common : common.parentElement;
+  for (; outer?.matches('b,strong,i,em,u,s,strike,sub,sup,mark,font,span,a'); outer = outer.parentElement) {
+    const wrapper = outer.cloneNode(false);
+    wrapper.append(content);
+    content = wrapper;
+  }
+  box.append(content);
   box.querySelectorAll('[data-cite],.cite-value').forEach(el => el.replaceWith(...el.childNodes));
   box.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
   box.querySelectorAll('[data-editor-image-selected]').forEach(el => el.removeAttribute('data-editor-image-selected'));
@@ -111,6 +124,7 @@ export function writeEditorClipboardImage(image) {
   }
   const markup = new Blob([editorImageClipboardHTML(image)], { type: 'text/html' });
   const png = imagePNG(image);
+  window.dispatchEvent(new Event('mindflow-clipboard-write'));
   // A denied write may leave the image representation unread.
   png.catch(() => {});
   return navigator.clipboard.write([new ClipboardItem({ 'image/png': png, 'text/html': markup })]);

@@ -806,7 +806,7 @@ test('quick actions toggle on tap and move without toggling or panning the map',
   const panel = page.locator('#canvas-clipboard');
   const transform = () => page.locator('#canvas-transform').evaluate(el => el.style.transform);
   await expect(panel).toBeHidden();
-  await expect(panel.locator('button')).toHaveCount(6);
+  await expect(panel.locator('button')).toHaveCount(7);
   await page.waitForFunction(() => !window.app.renderPending);
   const before = await transform();
   const moveTo = async (x, y) => {
@@ -841,6 +841,8 @@ test('action bubble copies and moves branches using the selected destination', a
   const copy = clipboard.locator('#btn-copy-branch');
   const paste = clipboard.locator('#btn-paste-branch');
   const cut = clipboard.locator('#btn-cut-branch');
+  await page.evaluate(() => window.app.mindmap.selectNode(null));
+  await expect(copy).toBeDisabled();
   await expect(paste).toBeDisabled();
   await expect(cut).toBeDisabled();
   const ids = await page.evaluate(() => {
@@ -876,8 +878,132 @@ test('action bubble copies and moves branches using the selected destination', a
     const map = window.mindflowApp.mindmap;
     return map.findNode(child).text === 'Nested topic' && map.connections.some(connection => connection.id === link);
   }, ids)).toBe(true);
-  await expect(paste).toBeDisabled();
   await expect(source).not.toHaveClass(/\bcut-pending\b/);
+});
+
+test('bubble copy, cut, paste and undo work on the text being edited', async ({ page, hasTouch }) => {
+  const nodes = () => page.evaluate(() => window.app.mindmap.nodeMap.size);
+  const before = await nodes();
+  await page.evaluate(() => {
+    const { mindmap } = window.app;
+    mindmap.updateNode(mindmap.root.id, { text: 'Alpha <b>Beta</b> Gamma' });
+    window.app.startEditing(mindmap.root.id);
+  });
+  const editor = page.locator('#right-editor-content');
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
+  await activate(page.locator('#btn-copy-branch'), hasTouch);
+  await expect(page.locator('#toast-container .toast.show')).toHaveCount(1);
+
+  await selectEditorText(editor, 'Beta');
+  const selected = () => page.evaluate(() => getSelection().toString());
+  await activate(page.locator('#btn-copy-branch'), hasTouch);
+  expect(await selected()).toBe('Beta');
+  await editor.press('End');
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  await expect(editor).toHaveText('Alpha Beta GammaBeta');
+  await expect(editor.locator('b, strong, span[style*="bold"], span[style*="700"]')).toHaveCount(2);
+  await activate(page.locator('#btn-undo'), hasTouch);
+  await expect(editor).toHaveText('Alpha Beta Gamma');
+  await selectEditorText(editor, 'Alpha ');
+  await activate(page.locator('#btn-cut-branch'), hasTouch);
+  await expect(editor).toHaveText('Beta Gamma');
+
+  // Other fields have the same buttons, and leaving the text returns them to the node.
+  await activate(page.locator('#btn-cancel-right-editor'), hasTouch);
+  const name = page.locator('#map-name');
+  await name.focus();
+  await name.selectText();
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  await expect(name).toHaveValue(/^Alpha ?$/);
+  expect(await nodes()).toBe(before);
+  // The open buttons can cover the node on a small screen.
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
+  await activate(page.locator('.root-node .node-text'), hasTouch);
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
+  await activate(page.locator('#btn-copy-branch'), hasTouch);
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  await expect.poll(nodes).toBeGreaterThan(before);
+});
+
+test('bubble paste reads what another program copied and explains a refusal', async ({ page, hasTouch, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can grant clipboard access to a test.');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { root, count } = await page.evaluate(() => {
+    const { mindmap } = window.app;
+    mindmap.selectNode(mindmap.root.id);
+    return { root: mindmap.root.id, count: mindmap.root.children.length };
+  });
+  const children = () => page.evaluate(id => window.app.mindmap.findNode(id).children.map(node => node.text), root);
+  const external = (html, plain) => page.evaluate(([html, plain]) => {
+    window.dispatchEvent(new Event('blur'));
+    return navigator.clipboard.write([new ClipboardItem({
+      'text/plain': new Blob([plain], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' })
+    })]);
+  }, [html, plain]);
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
+  await activate(page.locator('#btn-copy-branch'), hasTouch);
+  await external('<p>From Word</p>', 'From Word');
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  await expect.poll(children).toHaveLength(count + 1);
+  expect((await children()).at(-1)).toBe('From Word');
+
+  const editor = await openEmptyEditor(page);
+  await external('<p>One <b>two</b><img src="x" onerror="window.hacked=1"></p>', 'One two');
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  await expect(editor).toContainText('One two');
+  expect(await page.evaluate(() => window.hacked)).toBeUndefined();
+
+  await page.context().clearPermissions();
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'));
+    navigator.clipboard.read = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+    navigator.permissions.query = async () => ({ state: 'prompt' });
+  });
+  const text = await editor.textContent();
+  await activate(page.locator('#btn-paste-branch'), hasTouch);
+  await expect(page.locator('#toast-container .toast-info.show', { hasText: 'Ctrl+V' })).toBeVisible();
+  await expect(editor).toHaveText(text);
+});
+
+test('bubble size scales its buttons, survives a reload and can be cancelled', async ({ page, hasTouch }) => {
+  const bubble = page.locator('#btn-action-bubble');
+  const copy = page.locator('#btn-copy-branch');
+  await activate(bubble, hasTouch);
+  expect(await page.locator('#canvas-clipboard button').evaluateAll(all => all.map(el => el.id || el.dataset.action)))
+    .toEqual(['btn-copy-branch', 'btn-cut-branch', 'btn-add-child', 'btn-paste-branch', 'btn-undo', 'add-sibling', 'btn-delete-node']);
+  const sizes = async () => [(await bubble.boundingBox()).width, (await copy.boundingBox()).height];
+  const [width, height] = await sizes();
+  const slider = page.locator('#bubble-size');
+  const setSize = async value => {
+    await page.evaluate(() => document.getElementById('btn-bubble-settings').click());
+    await slider.fill(String(value));
+  };
+  await setSize(150);
+  await activate(page.locator('#bubble-dialog [data-cancel]'), hasTouch);
+  expect(await sizes()).toEqual([width, height]);
+  await setSize(150);
+  await activate(page.locator('#bubble-dialog [data-apply]'), hasTouch);
+  let now = await sizes();
+  expect(now[0]).toBeCloseTo(width * 1.5, 0);
+  expect(now[1]).toBeGreaterThan(height * 1.4);
+  await expect(page.locator('#canvas-clipboard')).toBeInViewport({ ratio: 1 });
+  await page.reload();
+  await activate(bubble, hasTouch);
+  now = await sizes();
+  expect(now[0]).toBeCloseTo(width * 1.5, 0);
+});
+
+test('bubble stays reachable beside or above an open editor', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const bubble = page.locator('#btn-action-bubble');
+  await activate(bubble, hasTouch);
+  await expect(page.locator('#canvas-clipboard')).toBeInViewport({ ratio: 1 });
+  await activate(bubble, hasTouch);
+  if (!hasTouch) {
+    const box = await bubble.boundingBox();
+    const drawer = await page.locator('#right-editor-panel').boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(drawer.x);
+  }
 });
 
 async function downloadMap(page, hasTouch, format) {
