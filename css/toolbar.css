@@ -1133,6 +1133,8 @@
   -webkit-user-select: none;
 }
 
+/* Above the text editor, below its dialogs. */
+#action-bubble.beside-editor { z-index: 955; }
 .bubble-area { position: relative; width: 100%; height: 100%; }
 #btn-action-bubble {
   position: absolute;
@@ -1140,8 +1142,8 @@
   left: 0;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: calc(52px * var(--bubble-scale, 1));
+  height: calc(52px * var(--bubble-scale, 1));
   border: 1px solid #ffffff55;
   border-radius: 50%;
   color: white;
@@ -1155,7 +1157,7 @@
 }
 
 #btn-action-bubble:active { cursor: grabbing; }
-#btn-action-bubble svg { width: 25px; height: 25px; fill: currentColor; pointer-events: none; }
+#btn-action-bubble svg { width: 48%; height: 48%; fill: currentColor; pointer-events: none; }
 #btn-action-bubble[aria-expanded="false"] .bubble-close,
 #btn-action-bubble[aria-expanded="true"] .bubble-grid { display: none; }
 #action-bubble button:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
@@ -1164,7 +1166,7 @@
   position: absolute;
   display: grid;
   grid-template-columns: repeat(var(--bubble-cols, 3), minmax(0, 1fr));
-  width: min(calc(74px * var(--bubble-cols, 3) + 16px), 100%);
+  width: min(calc(74px * var(--bubble-scale, 1) * var(--bubble-cols, 3) + 16px), 100%);
   padding: 7px;
   gap: 4px;
   overflow-y: auto;
@@ -1178,16 +1180,15 @@
 
 #canvas-clipboard .toolbar-btn {
   width: 100%;
-  height: 58px;
-  gap: 6px;
+  gap: calc(6px * var(--bubble-scale, 1));
   border-radius: 13px;
   flex-direction: column;
-  font: 600 11px/1.2 var(--font-family);
+  font: 600 max(9px, calc(11px * var(--bubble-scale, 1)))/1.2 var(--font-family);
   color: var(--color-text);
   touch-action: manipulation;
 }
 
-#canvas-clipboard .toolbar-btn svg { width: 20px; height: 20px; stroke-width: 1.8; }
+#canvas-clipboard .toolbar-btn svg { width: calc(20px * var(--bubble-scale, 1)); height: calc(20px * var(--bubble-scale, 1)); stroke-width: 1.8; }
 #canvas-clipboard #btn-add-child { color: #bba9ff; background: #9272ff21; }
 #canvas-clipboard #btn-delete-node { color: #ff848d; }
 [data-theme='light'] #canvas-clipboard #btn-add-child { color: #5733b6; }
@@ -2258,6 +2259,10 @@
 }
 .quick-add { display: flex; gap: 8px; margin-bottom: 14px; }
 .quick-add select { flex: 1; }
+.bubble-size { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13px; }
+.bubble-size input { flex: 1; min-width: 0; height: 28px; accent-color: #7653de; }
+.bubble-size output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.mf-dialog .bubble-size label { margin: 0; }
 #bubble-order {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2280,7 +2285,7 @@
 .quick-tile button:disabled { opacity: .22; cursor: default; }
 .quick-tile button:last-child { color: #ed657a; }
 .quick-tile button:enabled:hover { background: #917aff28; }
-#canvas-clipboard .toolbar-btn { white-space: normal; padding: 4px 1px; height: auto; min-height: 58px; }
+#canvas-clipboard .toolbar-btn { white-space: normal; padding: 4px 1px; height: auto; min-height: calc(58px * var(--bubble-scale, 1)); }
 #canvas-clipboard .toolbar-btn span { overflow-wrap: anywhere; }
 
 #right-editor-content .moving-table { opacity: .55; cursor: grabbing; }

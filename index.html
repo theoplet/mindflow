@@ -19,7 +19,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=92.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=93.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=100.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -1111,6 +1111,8 @@
     <p data-i18n="quick.help"></p>
     <div class="quick-add"><select class="input" id="bubble-choices" data-i18n-aria-label="quick.choose"></select>
       <button type="button" id="bubble-add" class="btn btn-secondary" data-i18n="quick.add"></button></div>
+    <div class="bubble-size"><label for="bubble-size" data-i18n="quick.size">Size</label>
+      <input id="bubble-size" type="range"><output id="bubble-size-value" for="bubble-size"></output></div>
     <div id="bubble-order"></div>
     <footer><button class="btn btn-ghost" id="bubble-reset" data-i18n="quick.reset"></button>
       <button class="btn btn-secondary" data-cancel data-i18n="general.cancel">Cancel</button>
@@ -1126,11 +1128,11 @@
         </svg>
       </button>
       <div id="canvas-clipboard" role="group" data-i18n-aria-label="bubble.name" hidden>
-        <button id="btn-copy-branch" type="button" class="toolbar-btn" data-i18n-title="context.copy" title="Copy Branch" disabled>
+        <button id="btn-copy-branch" type="button" class="toolbar-btn" data-i18n-title="bubble.copy" title="Copy (Ctrl+C)" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
           <span data-i18n="clipboard.copy">Copy</span>
         </button>
-        <button id="btn-cut-branch" type="button" class="toolbar-btn" data-i18n-title="context.cut" title="Cut Branch" disabled>
+        <button id="btn-cut-branch" type="button" class="toolbar-btn" data-i18n-title="bubble.cut" title="Cut (Ctrl+X)" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l12 12M8 16l12-12"/></svg>
           <span data-i18n="clipboard.cut">Cut</span>
         </button>
@@ -1138,7 +1140,7 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="2"/><path d="M6.5 9v6a2 2 0 0 0 2 2H12m5-4v8m-4-4h8"/></svg>
           <span data-i18n="bubble.child">Add child</span>
         </button>
-        <button id="btn-paste-branch" type="button" class="toolbar-btn" data-i18n-title="context.paste" title="Paste Branch" disabled>
+        <button id="btn-paste-branch" type="button" class="toolbar-btn" data-i18n-title="bubble.paste" title="Paste (Ctrl+V)" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M8 12h8m-8 4h6"/></svg>
           <span data-i18n="clipboard.paste">Paste</span>
         </button>
@@ -1462,7 +1464,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=99.0"></script>
+  <script type="module" src="js/app.js?v=100.0"></script>
 </body>
 </html>
 

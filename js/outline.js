@@ -208,13 +208,15 @@ export function initOutline(app) {
     const token=generateId();
     const data=outlineFormats(rows,token);
     last={token,plain:normalizeLines(data['text/plain']),branch:app.clipboard};
+    const remember = () => app.clipboardActions.remember({plain:data['text/plain'],html:data['text/html']});
     const copied = () => showToast(app.i18n.t('toast.copied'),'success',2000);
-    if (write(event,data)) return copied();
+    if (write(event,data)) { remember(); return copied(); }
     let ok=false;
     const onCopy=e=>{ ok=write(e,data); };
     window.addEventListener('copy',onCopy,true);
     try { document.execCommand('copy'); } catch {}
     finally { window.removeEventListener('copy',onCopy,true); }
+    remember();
     if (ok) return copied();
     return writeSystemClipboard(data).then(result => {
       if (result === 'rich' || result === 'plain' && !/<(?:table|math)\b/.test(data['text/html'])) copied();
