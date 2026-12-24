@@ -69,7 +69,7 @@ export class Theme {
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.content = this.currentTheme === 'dark' ? '#0F0F23' : '#F8F9FC';
+      meta.content = this.currentTheme === 'dark' ? '#0E0917' : '#F8F9FC';
     }
   }
 
