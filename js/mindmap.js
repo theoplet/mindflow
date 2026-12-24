@@ -420,10 +420,19 @@ export class MindMap {
     return true;
   }
 
-  resetPositions(nodeId = null) {
+  /**
+   * Put one node, or every node, back in its automatic place. Those places follow
+   * the stored order, so nodes are first stored in the order they stand on the map.
+   * @param {string|null} nodeId
+   * @param {Function} childrenOf - Returns a node's children from top to bottom.
+   * @param {Array} roots - The central topics from top to bottom.
+   */
+  resetPositions(nodeId = null, childrenOf = node => node.children, roots = this.roots) {
     if (nodeId) {
       const node = this.findNode(nodeId);
       if (node) {
+        const parent = this.getParent(nodeId);
+        if (parent) parent.children = childrenOf(parent);
         delete node.customX;
         delete node.customY;
         delete node.relativeX;
@@ -434,7 +443,12 @@ export class MindMap {
         delete node.measuredHeight;
       }
     } else {
+      this.roots = roots;
       this.roots.forEach(root => {
+        this._traverseTree(root, (node) => {
+          // Before the positions below it are cleared, because they give the order.
+          node.children = childrenOf(node);
+        });
         this._traverseTree(root, (node) => {
           delete node.customX;
           delete node.customY;

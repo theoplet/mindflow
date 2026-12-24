@@ -887,7 +887,7 @@ export class App {
       if (selectedIds.has(node.id)) nodes.push(node);
       if (nodes.length < selectedIds.size) this.childrenByHeight(node).forEach(visit);
     };
-    this.mindmap.roots.forEach(visit);
+    this.rootsByHeight().forEach(visit);
     return nodes;
   }
 
@@ -1470,6 +1470,17 @@ export class App {
     return node ? this.layout.orderChildren(node, this.mindmap.isRoot(node.id)) : [];
   }
 
+  // The central topics from top to bottom, and from left to right at one height.
+  rootsByHeight() {
+    return [...this.mindmap.roots].sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0));
+  }
+
+  /** Lay out one node, or the whole map, keeping the order from top to bottom. */
+  autoLayout(nodeId = null) {
+    this.mindmap.resetPositions(nodeId, node => this.childrenByHeight(node), this.rootsByHeight());
+    this.renderMap();
+  }
+
   navigateNode(direction) {
     const selected = this.mindmap.getSelectedNode();
     if (!selected) {
@@ -1658,8 +1669,7 @@ export class App {
     $('#btn-auto-layout').addEventListener('click', () => {
       this.mindmap.smartAutoLayout = !this.mindmap.smartAutoLayout;
       $('#btn-auto-layout').classList.toggle('active', this.mindmap.smartAutoLayout);
-      this.mindmap.resetPositions();
-      this.renderMap();
+      this.autoLayout();
       showToast(this.mindmap.smartAutoLayout ? 'Smart Auto-Layout Active' : 'Free Positioning Mode', 'info', 2000);
     });
     $('#btn-fit-view').addEventListener('click', () => this.canvas.fitToView(this.lastBounds));
@@ -2571,8 +2581,7 @@ export class App {
             break;
           case 'resetPosition':
             if (selected) {
-              this.mindmap.resetPositions(selected.id);
-              this.renderMap();
+              this.autoLayout(selected.id);
             }
             break;
         }
@@ -2857,7 +2866,7 @@ export class App {
           await this.exporter.exportCompressed(this.mindmap.toJSON(true), name, `${name}.mindflow`);
           break;
         case 'markdown':
-          this.exporter.exportMarkdown(this.mindmap.roots && this.mindmap.roots.length > 1 ? this.mindmap.roots : this.mindmap.root, `${name}.md`,
+          this.exporter.exportMarkdown(this.rootsByHeight(), `${name}.md`,
             node => this.childrenByHeight(node));
           break;
       }

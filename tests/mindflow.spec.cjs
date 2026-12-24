@@ -378,6 +378,86 @@ test('branch copy, Markdown, Find and arrow keys follow the height of nodes on t
   await expect(page.locator('.find-current')).toContainText('third item');
 });
 
+test('auto-layout keeps the order of nodes by height instead of by creation', async ({ page }) => {
+  const ids = await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const parent = mindmap.root.children[0];
+    const made = ['a', 'b', 'c', 'd'].map(text => mindmap.addChild(parent.id, text));
+    const inner = ['x', 'y'].map(text => mindmap.addChild(made[3].id, text));
+    return Object.fromEntries([['parent', parent], ...[...made, ...inner].map(node => [node.text, node])]
+      .map(([name, node]) => [name, node.id]));
+  });
+  const order = names => page.evaluate(([ids, names]) => {
+    const { app } = window;
+    const shown = app.lastLayoutData.filter(item => names.some(name => ids[name] === item.id));
+    return app.renderPending ? '' : shown.sort((a, b) => a.y + a.height / 2 - b.y - b.height / 2).map(item => item.node.text).join('');
+  }, [ids, names]);
+  const place = (name, parent, other, dy) => page.evaluate(([node, parent, other, dy]) => {
+    const { mindmap, lastLayoutData } = window.app;
+    const at = id => lastLayoutData.find(item => item.id === id);
+    mindmap.setNodePosition(node, at(other).x + 40, at(other).y + dy, at(parent).x, at(parent).y);
+  }, [ids[name], ids[parent], ids[other], dy]);
+  const all = ['a', 'b', 'c', 'd'];
+  await expect.poll(() => order(all)).toBe('abcd');
+
+  // The last created nodes go to the top, one of them inside a collapsed branch.
+  await place('d', 'parent', 'a', -200);
+  await expect.poll(() => order(all)).toBe('dabc');
+  await place('y', 'd', 'x', -120);
+  await expect.poll(() => order(['x', 'y'])).toBe('yx');
+  await page.evaluate(id => window.app.mindmap.toggleCollapse(id), ids.d);
+
+  const reset = () => page.evaluate(() => document.querySelector('#btn-auto-layout').click());
+  const moved = () => page.evaluate(() => window.app.mindmap.getAllNodes().filter(node => node.relativeY !== undefined).length);
+  await reset();
+  expect(await moved()).toBe(0);
+  await expect.poll(() => order(all)).toBe('dabc');
+  await reset();
+  await expect.poll(() => order(all)).toBe('dabc');
+  await page.evaluate(id => window.app.mindmap.toggleCollapse(id), ids.d);
+  await expect.poll(() => order(['x', 'y'])).toBe('yx');
+
+  // Laying out a single node takes the place at its height too.
+  await place('b', 'parent', 'd', -200);
+  await expect.poll(() => order(all)).toBe('bdac');
+  await page.evaluate(id => window.app.autoLayout(id), ids.b);
+  expect(await moved()).toBe(0);
+  await expect.poll(() => order(all)).toBe('bdac');
+
+  // Hidden siblings take no room, so they do not change the order of the visible ones.
+  await page.evaluate(ids => [ids.a, ids.d, ids.c].forEach(id => window.app.mindmap.toggleNodeVisibility(id)), ids);
+  ids.e = await page.evaluate(parent => {
+    const { mindmap } = window.app;
+    const added = Array.from({ length: 8 }, () => mindmap.addChild(parent, 'h'));
+    mindmap.batch(() => added.forEach(node => mindmap.toggleNodeVisibility(node.id)));
+    return mindmap.addChild(parent, 'e').id;
+  }, ids.parent);
+  await expect.poll(() => order(['b', 'e'])).toBe('be');
+  await place('e', 'parent', 'b', -70);
+  await expect.poll(() => order(['b', 'e'])).toBe('eb');
+  await reset();
+  expect(await moved()).toBe(0);
+  await expect.poll(() => order(['b', 'e'])).toBe('eb');
+});
+
+test('several central topics are listed and laid out by height', async ({ page }) => {
+  await page.evaluate(() => {
+    const { mindmap } = window.app;
+    mindmap.addCentralTopic('topic low', 0, 900);
+    mindmap.addCentralTopic('topic high', 0, -900);
+  });
+  await expect.poll(() => page.evaluate(() => window.app.lastLayoutData.filter(item => item.depth === 0).length)).toBe(3);
+  await expect.poll(() => page.evaluate(() => window.app.renderPending)).toBe(false);
+  const names = () => page.evaluate(() => window.app.rootsByHeight().map(node => node.text).filter(text => text.startsWith('topic')));
+  expect(await names()).toEqual(['topic high', 'topic low']);
+  await page.keyboard.press('Control+f');
+  await page.locator('#find-query').fill('topic ');
+  await expect(page.locator('.find-current')).toContainText('topic high');
+  await page.evaluate(() => window.app.autoLayout());
+  await expect.poll(() => page.evaluate(() => window.app.lastLayoutData.filter(item => item.depth === 0)
+    .sort((a, b) => a.x - b.x).map(item => item.node.text).filter(text => text.startsWith('topic')))).toEqual(['topic high', 'topic low']);
+});
+
 test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;
