@@ -417,6 +417,7 @@ export class Renderer {
     let touchStartY = 0;
     let lastTapTime = 0;
     let touchOpenedMenu = false;
+    let touchAdds = false; // Ctrl is held on the keyboard of a touchscreen computer.
 
     element.addEventListener('touchstart', (e) => {
       if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`) || textSpan.isContentEditable) return;
@@ -425,6 +426,8 @@ export class Renderer {
       const touch = e.touches[0];
       touchStartX = touch.clientX;
       touchStartY = touch.clientY;
+      touchAdds = addsToSelection(e);
+      if (touchAdds) return; // As with the mouse, this neither drags nor opens the menu.
 
       this.dragState.timeout = setTimeout(() => {
         if (this.onNodeContextMenu) {
@@ -446,6 +449,7 @@ export class Renderer {
       if (Math.abs(touch.clientX - touchStartX) > 10 || Math.abs(touch.clientY - touchStartY) > 10) {
         clearTimeout(this.dragState.timeout);
         this.dragState.timeout = null;
+        touchAdds &&= 'moved';
       }
     }, { passive: true });
 
@@ -457,6 +461,14 @@ export class Renderer {
         if (e.cancelable) e.preventDefault();
         lastTapTime = 0;
         this.handleMouseUp(e);
+        return;
+      }
+      if (touchAdds) {
+        // The browser would follow up with a click, which would take the node out again.
+        if (e.cancelable) e.preventDefault();
+        if (touchAdds !== 'moved') this.onNodeClick?.(node.id, true);
+        touchAdds = false;
+        lastTapTime = 0;
         return;
       }
       if (this.dragState.isDragging) {
