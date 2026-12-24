@@ -3704,6 +3704,7 @@ test('the node editor keeps one row of tools and opens text formatting below it'
   const row = await boxes(always);
   expect(new Set(row.map(box => Math.round(box.y + box.height / 2))).size).toBe(1);
   expect(row.every(inside)).toBe(true);
+  if (!hasTouch) expect(row.every(box => box.width >= 41 && box.height >= 41)).toBe(true);
   for (const name of formatting) await expect(page.locator(`#right-fmt-${name}`)).toBeHidden();
 
   await field.fill('Chữ cần in đậm');
