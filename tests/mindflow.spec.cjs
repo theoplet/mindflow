@@ -3732,11 +3732,28 @@ test('the node editor keeps one row of tools and opens text formatting below it'
   expect(await styleOf('in đậm')).toEqual(['in đậm', true, 'italic']);
   expect((await styleOf('Chữ cần'))?.slice(1)).toEqual([false, 'normal']);
 
-  await activate(expand, hasTouch);
-  await expect(page.locator('#right-text-tools')).toBeHidden();
-  await activate(expand, hasTouch);
-  await activate(page.locator('#btn-close-right-editor'), hasTouch);
-  await page.evaluate(() => window.app.openRightEditorPanel(window.app.mindmap.root.id));
-  await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('#right-text-tools')).toBeHidden();
+  // Open or closed, the row stays that way after saving, on another node, and after a reload.
+  const row2 = page.locator('#right-text-tools');
+  const edit = child => page.evaluate(other => {
+    const { root } = window.app.mindmap;
+    window.app.openRightEditorPanel(other ? root.children[0].id : root.id);
+  }, child);
+  for (const open of [true, false]) {
+    if (!open) await activate(expand, hasTouch);
+    const check = async () => {
+      await expect(page.locator('#right-editor-panel')).toHaveClass(/\bopen\b/);
+      await expect(row2).toBeVisible({ visible: open });
+      await expect(expand).toHaveAttribute('aria-expanded', String(open));
+    };
+    await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+    await edit(true);
+    await check();
+    await activate(page.locator('#btn-close-right-editor'), hasTouch);
+    await edit(false);
+    await check();
+    await page.reload();
+    await expect(page.locator('.root-node .node-text')).toBeVisible();
+    await edit(false);
+    await check();
+  }
 });
