@@ -1766,7 +1766,7 @@ test('max, min and branch templates render and survive a copy to Word and back',
       box.innerHTML = window.app.renderer.formatNodeText('\\[' + latex + '\\]');
       const word = document.createElement('div');
       word.innerHTML = formulaMarkup(box).html.replace(/<!--\[if[^>]*>|<!\[endif\]-->[^]*$/g, '');
-      const under = [...word.querySelectorAll('munder')].map(el => el.firstElementChild.textContent.replace('\u2061', ''));
+      const under = [...word.querySelectorAll('munder')].map(el => el.firstElementChild.textContent);
       return { latex, errors: box.querySelectorAll('.katex-error').length, under, back: mathToLatex(word.querySelector('math')) };
     });
   });
@@ -1776,6 +1776,21 @@ test('max, min and branch templates render and survive a copy to Word and back',
     expect(errors, latex).toBe(0);
     expect(tight(back)).toBe(tight(latex));
   }
+});
+
+test('a function with a condition reaches Word with its operand, so that a gap follows it', async ({ page }) => {
+  const operands = await page.evaluate(async () => {
+    const { formulaMarkup } = await import('/js/formula_clipboard.js');
+    return ['\\max_{x \\in S} f(x) + c', '\\max_{x} \\min_{y} f(x,y)', 'y = \\lim_{x \\to 0} (a+b) x = 1', '\\frac{\\max_{x}}{2}', '(\\max_x f)'].map(tex => {
+      const box = document.createElement('div');
+      box.innerHTML = window.app.renderer.formatNodeText('\\[' + tex + '\\]');
+      const word = document.createElement('div');
+      word.innerHTML = formulaMarkup(box).html.replace(/<!--\[if[^>]*>|<!\[endif\]-->[^]*$/g, '');
+      return [...word.querySelectorAll('mo')].filter(mo => mo.textContent === '\u2061' && /^m(?:under|sub)$/.test(mo.previousElementSibling?.localName))
+        .map(mo => mo.nextElementSibling.textContent.replaceAll('\u2061', ''));
+    });
+  });
+  expect(operands).toEqual([['f(x)'], ['minyf(x,y)', 'f(x,y)'], ['(a+b)x'], [], ['f']]);
 });
 
 test('image width steps by 10 px from a custom width', async ({ page, hasTouch }) => {
