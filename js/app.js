@@ -3413,7 +3413,6 @@ export class App {
 
     this.editorMoves?.reset();
     this.citations?.reset();
-    this.setTextTools(false);
     this.imageSession = { pending: new Set() };
     this.savedRightRange = null;
     this.selectRightEditorImage(null);
@@ -4109,13 +4108,18 @@ export class App {
     };
     this.closeInsertMenu = () => setMore(false);
     const expand = $('#right-fmt-expand'), textTools = $('#right-text-tools');
-    this.setTextTools = open => {
+    const setTextTools = open => {
       expand.setAttribute('aria-expanded', String(open));
       textTools.hidden = !open;
     };
+    // The row stays as the person left it, for every node and after a reload.
+    try { setTextTools(localStorage.getItem('mindflow_text_tools') === 'open'); } catch (err) {}
     // Keep the caret, and the phone keyboard, in the text while showing the tools.
     expand.addEventListener('mousedown', e => e.preventDefault());
-    expand.addEventListener('click', () => this.setTextTools(textTools.hidden));
+    expand.addEventListener('click', () => {
+      setTextTools(textTools.hidden);
+      try { localStorage.setItem('mindflow_text_tools', textTools.hidden ? 'closed' : 'open'); } catch (err) {}
+    });
     more.onclick = () => setMore(extra.hidden);
     extra.addEventListener('click', e => { if (e.target.closest('button')) setMore(false); });
     document.addEventListener('pointerdown', e => {
