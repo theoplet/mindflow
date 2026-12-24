@@ -19,6 +19,11 @@ const TOKEN_KEY = 'mindflow_gdrive_token';
 const EXPIRY_KEY = 'mindflow_gdrive_expires';
 const HINT_KEY = 'mindflow_gdrive_hint';
 
+/** A map's title is its Drive file name without the extension. */
+export function mapTitle(fileName) {
+  return (fileName || '').replace(/\.(mindflow|json)$/i, '');
+}
+
 function driveError(code, message) {
   return Object.assign(new Error(message), { code });
 }
@@ -56,6 +61,7 @@ export class GDrive {
     this.user = null;
     this.listeners = [];
     this.mapSaves = new Map();
+    this.folders = new Map();
     this.edits = 0;
     this.autoSaveMinutes = 0;
     this.autoSaveJobs = new Map();
@@ -442,8 +448,8 @@ export class GDrive {
       try {
         const { name, tree } = job;
         const content = JSON.stringify({ version: '1.0', name, savedAt: new Date().toISOString(), tree });
-        await this.saveLinkedMap(job.mapId, name, content, {});
-        this.onAutoSaved?.();
+        const result = await this.saveLinkedMap(job.mapId, name, content, {});
+        this.onAutoSaved?.(job.mapId, name, result.name);
       } catch (error) {
         if (error.code === 'DRIVE_RECONNECT' && this.needsReconnect && this.autoSaveMinutes && !this.autoSaveJobs.has(fileId)) {
           job.paused = true;
@@ -485,15 +491,18 @@ export class GDrive {
         // Persist before uploading so a lost response or reload can retry the same ID.
         this.setMapLink(mapId, link);
       }
-      if (link.fileId && link.md5 && !overwrite) {
-        const { md5Checksum } = await this.getFileMeta(link.fileId, link.resourceKey);
-        if (md5Checksum && md5Checksum !== link.md5) {
+      let fileName = name;
+      if (link.fileId && link.md5) {
+        const meta = await this.getFileMeta(link.fileId, link.resourceKey);
+        if (!overwrite && meta.md5Checksum && meta.md5Checksum !== link.md5) {
           throw driveError('DRIVE_CONFLICT', 'The Drive file was changed elsewhere.');
         }
+        // Renamed on Drive but not here: saving must not bring the old name back.
+        if (link.name && meta.name && meta.name !== link.name && mapTitle(link.name) === mapTitle(name)) fileName = meta.name;
       }
       const hints = await options;
       checkSession();
-      const result = await this.saveFile(name, content, link.fileId, {
+      const result = await this.saveFile(fileName, content, link.fileId, {
         ...hints, createId: link.reservedId, folderId: link.folderId, resourceKey: link.resourceKey
       });
       checkSession();
@@ -501,6 +510,7 @@ export class GDrive {
         fileId: link.fileId || requireDriveId(result.id),
         resourceKey: link.resourceKey,
         md5: result.md5Checksum,
+        name: result.name,
         account: this.loginHint || undefined,
         edited: this.edits !== edits || undefined
       });
@@ -625,16 +635,19 @@ export class GDrive {
    * With the whole Drive in reach, plain .json files are left out: most belong to other apps.
    */
   async listFiles() {
+    this.folders.clear();
     const maps = `(name contains '.mindflow' or mimeType = '${MINDFLOW_MIME}')`;
     const [files, shared] = await Promise.all([
-      this.queryFiles(maps),
+      this.queryFiles(`${maps} and mimeType != '${FOLDER_MIME}'`),
       this.listSharedFolders(maps).catch(error => {
         if (['DRIVE_RECONNECT', 'DRIVE_CHANGED'].includes(error.code)) throw error;
         console.warn('Could not read shared folders:', error);
         return [];
       })
     ]);
+    // Drive matches whole words of a name, so "mindflow" alone also finds folders and other documents.
     return [...new Map([...files, ...shared].map(file => [file.id, file])).values()]
+      .filter(({ name, mimeType }) => mimeType === MINDFLOW_MIME || (mimeType !== FOLDER_MIME && /\.mindflow$/i.test(name)))
       .sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''));
   }
 
@@ -656,13 +669,43 @@ export class GDrive {
     return found;
   }
 
+  /**
+   * The folders that lead to a listed file, outermost first.
+   * @returns {Promise<{names: string[], inMyDrive: boolean}>} names leaves out My Drive itself
+   */
+  async folderPath(file) {
+    const names = [];
+    let id = file.parents?.[0];
+    const rootId = id && (await this.readFolder('root'))?.id;
+    while (id && id !== rootId && names.length < 50) {
+      const folder = await this.readFolder(id);
+      if (!folder) break;
+      names.unshift(folder.name);
+      id = folder.parents?.[0];
+    }
+    return { names, inMyDrive: Boolean(id && id === rootId) };
+  }
+
+  /** Files of one folder share its lookup. A folder this account may not open gives null. */
+  readFolder(id) {
+    if (!this.folders.has(id)) {
+      this.folders.set(id, this.request(`https://www.googleapis.com/drive/v3/files/${requireDriveId(id)}?fields=id,name,parents`)
+        .then(res => {
+          if (res.ok) return res.json();
+          if (res.status === 404) return null;
+          throw new Error(`Failed to read folder: ${res.status}`);
+        }));
+    }
+    return this.folders.get(id);
+  }
+
   async queryFiles(query) {
     const files = [];
     let pageToken = '';
     do {
       const params = new URLSearchParams({
         q: `${query} and trashed = false`,
-        fields: 'nextPageToken,files(id,name,mimeType,modifiedTime,ownedByMe,owners(displayName),capabilities(canEdit))',
+        fields: 'nextPageToken,files(id,name,mimeType,parents,modifiedTime,ownedByMe,owners(displayName),capabilities(canEdit))',
         pageSize: 1000, orderBy: 'modifiedTime desc', ...(pageToken && { pageToken })
       });
       const res = await this.request(`https://www.googleapis.com/drive/v3/files?${params}`, { cache: 'no-store' });

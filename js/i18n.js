@@ -376,6 +376,8 @@ export class I18n {
         'gdrive.sharedBy': 'Shared by',
         'gdrive.canEdit': 'can edit',
         'gdrive.canView': 'view only',
+        'gdrive.myDrive': 'My Drive',
+        'gdrive.sharedWithMe': 'Shared with me',
         'gdrive.openedCopy': 'You can only view this file, so it opened as your own copy. Save to Drive to keep it as your file. The original stays as it is.',
 
         // Map management
@@ -771,6 +773,8 @@ export class I18n {
         'gdrive.sharedBy': 'Chia sẻ bởi',
         'gdrive.canEdit': 'được sửa',
         'gdrive.canView': 'chỉ xem',
+        'gdrive.myDrive': 'Drive của tôi',
+        'gdrive.sharedWithMe': 'Được chia sẻ với tôi',
         'gdrive.openedCopy': 'Bạn chỉ có quyền xem file này, nên nó mở thành bản sao của bạn. Bấm lưu lên Drive để giữ thành file của bạn. File gốc không đổi.',
 
         // Map management
