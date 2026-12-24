@@ -1047,6 +1047,26 @@ test('dark toolbars and the bubble are purple like uncolored nodes, while colore
   await expect(node).toHaveCSS('background-color', 'color(srgb 0.168824 0.294118 0.57)');
 });
 
+test('the collapse button and child count are deep pink in both themes', async ({ page, hasTouch }) => {
+  const id = await page.evaluate(() => {
+    const map = window.app.mindmap;
+    const parent = map.addChild(map.root.id, 'Parent');
+    map.addChild(parent.id, 'Child');
+    return parent.id;
+  });
+  const node = page.locator(`.mindmap-node[data-node-id="${id}"]`);
+  const toggle = node.locator('.collapse-toggle');
+  const pink = 'rgb(219, 39, 119)';
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate(value => window.app.theme.setTheme(value), theme);
+    await expect(toggle).toHaveCSS('background-color', pink);
+    await expect(toggle).toHaveCSS('opacity', '1');
+  }
+  await activate(toggle, hasTouch);
+  await expect(node.locator('.child-count')).toHaveText('1');
+  await expect(node.locator('.child-count')).toHaveCSS('background-color', pink);
+});
+
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
   await page.evaluate(() => window.app.theme.setTheme('light'));
   const select = page.locator('#canvas-palette');

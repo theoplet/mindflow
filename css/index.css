@@ -17,6 +17,9 @@
   --color-primary-hover: #7C6DF7;
   --color-secondary: #A855F7;
   --color-gradient: linear-gradient(135deg, #6C5CE7, #A855F7);
+  /* Expand/collapse buttons and their child counts */
+  --color-branch: #DB2777;
+  --color-branch-hover: #BE185D;
 
   /* Node Preset Colors */
   --node-color-purple: #9333EA;
