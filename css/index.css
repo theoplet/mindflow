@@ -71,6 +71,8 @@
   /* Z-index */
   --z-canvas: 1;
   --z-nodes: 10;
+  /* Inside the node layer: a node being edited, dragged or showing a list. Above any --node-stack. */
+  --z-node-active: 100000;
   --z-toolbar: 100;
   --z-modal: 1000;
   --z-tooltip: 1100;

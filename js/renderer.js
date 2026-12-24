@@ -159,6 +159,7 @@ export class Renderer {
       }
     });
 
+    this.updateStacking(layoutData);
     this.measureNodeBorders();
 
     // 3. Render SVG Connectors with synchronized animation
@@ -220,6 +221,28 @@ export class Renderer {
       };
 
       this.connectorAnimFrame = requestAnimationFrame(step);
+    }
+  }
+
+  /**
+   * Where nodes overlap, the one closer to its central topic is on top, whatever
+   * branch it is in. At equal depth the order of the branches decides, so the
+   * earlier node (or the child of the earlier parent, and so on) is on top.
+   */
+  updateStacking(layoutData) {
+    const levels = [];
+    // The layout lists nodes branch by branch, which already gives the order inside a level.
+    for (const { id, depth } of layoutData) (levels[depth] ??= []).push(id);
+    let stack = 0;
+    for (const ids of levels.reverse()) {
+      const top = stack + ids.length;
+      ids.forEach((id, index) => {
+        const { style } = this.nodeElements.get(id) || {};
+        style?.setProperty('--node-stack', top - index);
+        style?.setProperty('--node-level-top', top + 1);
+      });
+      // Leaves room for the hovered and the selected node of this level.
+      stack = top + 2;
     }
   }
 

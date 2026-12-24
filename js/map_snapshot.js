@@ -215,6 +215,9 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
     return { node, x:parseFloat(node.style.left), y:parseFloat(node.style.top),
       width:parseFloat(style.width), height:parseFloat(style.height) };
   });
+  // SVG has no z-index: draw the cards in the order in which the map stacks them.
+  const stack = ({node}) => Number(node.style.getPropertyValue('--node-stack'));
+  cards.sort((a, b) => stack(a) - stack(b));
   const links = cards.flatMap(cardLinks);
   const boxes = [...cards];
   const svg = svgEl ? svgEl.cloneNode(true) : svgElement('svg', {});
