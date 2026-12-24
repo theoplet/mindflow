@@ -564,7 +564,7 @@ test('Drive refresh replaces the file list and remembers the auto-save interval'
   await activate(page.locator('#btn-gdrive'), hasTouch);
   const files = page.locator('#gdrive-file-list .map-name');
   const interval = page.locator('#gdrive-auto-save-interval');
-  await expect(interval).toHaveValue('30');
+  await expect(interval).toHaveValue('5');
   await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
   await expect(files).toHaveText('📄 Tên cũ.mindflow');
   await activate(page.locator('#btn-gdrive-reload-files'), hasTouch);
@@ -732,7 +732,7 @@ test('the built-in Client ID signs in without any setup and keeps the error list
   await expect(page.locator('#gdrive-access-token')).toBeVisible();
 });
 
-test('a linked map saves itself to Drive after 30 seconds and clears the unsaved mark, unless turned off', async ({ page, hasTouch }) => {
+test('a linked map saves itself to Drive after 5 seconds and clears the unsaved mark, unless turned off', async ({ page, hasTouch }) => {
   const files = new Map();
   await useDrive(page, files);
   await activate(page.locator('#btn-gdrive'), hasTouch);
@@ -741,7 +741,7 @@ test('a linked map saves itself to Drive after 30 seconds and clears the unsaved
   await page.clock.install();
   await setRoot(page, 'Tự lưu');
   await expect(page.locator('#btn-gdrive')).toHaveClass(/drive-unsaved/);
-  await page.clock.fastForward(29_000);
+  await page.clock.fastForward(4_000);
   expect(files.get('file-1').body).not.toContain('Tự lưu');
   await page.clock.fastForward(1_000);
   await expect.poll(() => files.get('file-1').body).toContain('Tự lưu');

@@ -135,7 +135,7 @@ export class App {
     });
     this.gdrive.shareSession();
     this.gdrive.init();
-    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0.5));
+    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 5 / 60));
     this.gdrive.onAutoSaved = (mapId, savedName, fileName) => {
       this.adoptDriveName(mapId, savedName, fileName);
       this.updateDriveLink();
