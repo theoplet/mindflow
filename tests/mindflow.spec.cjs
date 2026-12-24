@@ -3501,10 +3501,30 @@ test('where nodes overlap, the one closer to the central topic is on top, in the
   expect(await front('b', 'a1')).toBe('b');
   expect(await front('a', 'b1', 'b1')).toBe('a');
   expect(await front('b1', 'a2', 'a2')).toBe('b1');
-  // Same level: the branch that comes first, unless the other node is selected.
+  // Same level: the higher branch, unless the other node is selected.
   expect(await front('a', 'b')).toBe('a');
   expect(await front('a1', 'b1')).toBe('a1');
   expect(await front('a1', 'b1', 'b1')).toBe('b1');
+
+  // Two children of one parent: the higher one, also when it was made last or moved there.
+  const stacked = () => page.evaluate(names => {
+    window.app._doRenderMap();
+    const stack = key => Number(window.app.renderer.nodeElements.get(names[key]).style.getPropertyValue('--node-stack'));
+    return Object.keys(names).sort((x, y) => stack(y) - stack(x)).join(' ');
+  }, ids);
+  expect(await stacked()).toBe('root a b a1 b1 a2');
+  const move = (key, y) => page.evaluate(([id, y]) => {
+    const { mindmap, lastLayoutData } = window.app;
+    const parent = lastLayoutData.find(info => info.id === mindmap.getParent(id).id);
+    mindmap.setNodePosition(id, parent.x + 200, parent.y + y, parent.x, parent.y);
+  }, [ids[key], y]);
+  await move('b', -300);
+  // The children of B follow it, although A1 itself is now higher than B1.
+  await move('b1', 900);
+  expect(await stacked()).toBe('root b a b1 a1 a2');
+  await move('b', 300);
+  await move('b1', 0);
+  expect(await stacked()).toBe('root a b a1 b1 a2');
 
   // The node being edited is in front of all.
   await page.evaluate(id => { window.app._doRenderMap(); window.app.renderer.startEditing(id); }, ids.a2);
