@@ -1495,6 +1495,11 @@
             <button class="math-sym-btn" data-latex="\sum_{i=1}^{n}" title="Tổng">$\sum$</button>
             <button class="math-sym-btn" data-latex="\int_{a}^{b}" title="Tích phân">$\int$</button>
             <button class="math-sym-btn" data-latex="\lim_{x \to 0}" title="Giới hạn">$\lim$</button>
+            <button class="math-sym-btn" data-latex="\max(a, b)" title="Số lớn nhất">max</button>
+            <button class="math-sym-btn" data-latex="\min(a, b)" title="Số nhỏ nhất">min</button>
+            <button class="math-sym-btn" data-latex="\max_{x \in S} f(x)" title="Lớn nhất, điều kiện viết bên dưới"><span>max<sub>x∈S</sub></span></button>
+            <button class="math-sym-btn" data-latex="\min_{x \in S} f(x)" title="Nhỏ nhất, điều kiện viết bên dưới"><span>min<sub>x∈S</sub></span></button>
+            <button class="math-sym-btn" data-latex="\max_{x \in X} \min_{y \in Y} f(x, y)" title="Max của min, mỗi toán tử có điều kiện riêng"><span>max<sub>x</sub> min<sub>y</sub></span></button>
             <button class="math-sym-btn" data-latex="\frac{d}{dx}" title="Đạo hàm">$\frac{d}{dx}$</button>
             <button class="math-sym-btn" data-latex="\sin(x)" title="Sin">$\sin$</button>
             <button class="math-sym-btn" data-latex="\cos(x)" title="Cos">$\cos$</button>
@@ -1507,6 +1512,7 @@
           <div class="math-symbol-grid" id="math-grid-advanced" style="display: none;">
             <button class="math-sym-btn" data-latex="\begin{matrix} a & b \\ c & d \end{matrix}" title="Ma trận 2x2">Ma trận 2x2</button>
             <button class="math-sym-btn" data-latex="\begin{cases} x + y = 1 \\ x - y = 0 \end{cases}" title="Hệ phương trình">Hệ phương trình</button>
+            <button class="math-sym-btn" data-latex="\begin{cases} x = 2, & \text{if } a > 0 \\ x = 5, & \text{if } a \le 0 \end{cases}" title="Ngoặc nhọn, mỗi dòng một điều kiện">Phân nhánh (if)</button>
             <button class="math-sym-btn" data-latex="\begin{aligned} x &amp;= 1 \\ y &amp;= 2 \end{aligned}" title="Căn các dấu bằng theo nhiều dòng">Nhiều dòng</button>
             <button class="math-sym-btn" data-latex="\vec{v}" title="Vector">$\vec{v}$</button>
             <button class="math-sym-btn" data-latex="\overline{AB}" title="Đoạn thẳng">$\overline{AB}$</button>
@@ -1548,7 +1554,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=173.0"></script>
+  <script type="module" src="js/app.js?v=174.0"></script>
 </body>
 </html>
 

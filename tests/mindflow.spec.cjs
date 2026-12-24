@@ -1694,14 +1694,14 @@ test('the formula dialog keeps command boundaries and inserts multiline TeX at t
   const source = ['\\begin{aligned}', 'a &= 1 \\\\', 'b &= 2', '\\end{aligned}'].join('\n');
   await input.fill(source);
   await activate(insert, hasTouch);
-  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT $${source.replaceAll('\n', ' ')}$RIGHT`);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
   await expect(field.locator('div')).toHaveCount(0);
 
   await activate(page.locator('#btn-apply-right-editor'), hasTouch);
   const formula = page.locator('.root-node .node-text [data-math-mode="inline"]');
-  await expect(formula).toHaveAttribute('data-tex', source.replaceAll('\n', ' '));
+  await expect(formula).toHaveAttribute('data-tex', source);
   await openRootEditor(page, hasTouch);
-  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT $${source.replaceAll('\n', ' ')}$RIGHT`);
+  expect(await field.evaluate(editor => editor.textContent)).toBe(`LEFT \\[${source}\\]RIGHT`);
 });
 
 test('adding math from the properties panel preserves a formatted node label', async ({ page, hasTouch }) => {
@@ -1722,11 +1722,11 @@ test('adding math from the properties panel preserves a formatted node label', a
   await activate(page.locator('#btn-insert-math'), hasTouch);
   const node = page.locator('.root-node .node-text');
   await expect(node.locator('b')).toHaveText('Existing label');
-  await expect(node.locator('span.katex-rendered')).toHaveText('rendered formula');
-  expect(await page.evaluate(() => window.mindflowApp.mindmap.root.text)).toBe('<b>Existing label</b>\n$a=b$');
+  await expect(node.locator('.katex-block')).toHaveText('rendered formula');
+  expect(await page.evaluate(() => window.mindflowApp.mindmap.root.text)).toBe('<b>Existing label</b>\n\\[a=b\\]');
 });
 
-test('new formulas are inline and render, also next to prices and with symbols that $ would leave as text', async ({ page, hasTouch }) => {
+test('new formulas are stored as \\[...\\]: large on a line of their own, inside the line next to text', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');
   const insert = async (before, source) => {
@@ -1735,24 +1735,62 @@ test('new formulas are inline and render, also next to prices and with symbols t
     await page.evaluate(() => document.querySelector('#right-fmt-math-btn').click());
     await page.locator('#math-input-latex').fill(source);
     await activate(page.locator('#btn-insert-math'), hasTouch);
-    const text = await field.textContent();
-    const shown = await page.evaluate(() => {
-      const box = document.createElement('div');
-      const { renderer } = window.mindflowApp;
-      const html = document.querySelector('#right-editor-content').innerHTML;
-      box.innerHTML = renderer.formatNodeText(html);
-      return [renderer.containsRealMath(html), box.querySelectorAll('span.katex-rendered').length,
-        box.querySelectorAll('.katex-block, .katex-error').length];
+    return page.evaluate(() => {
+      const box = document.createElement('div'), editor = document.querySelector('#right-editor-content');
+      box.innerHTML = window.mindflowApp.renderer.formatNodeText(editor.innerHTML);
+      const kind = [...box.querySelectorAll('.katex-rendered')].map(el => el.matches('.katex-block') ? 'block' : 'inline');
+      return [editor.textContent, ...kind, ...box.querySelectorAll('.katex-error')];
     });
-    expect(shown, source).toEqual([true, 1, 0]);
-    return text;
   };
-  expect(await insert('', 'x^2')).toBe('$x^2$');
-  expect(await insert('Price $5 then ', 'a=b')).toBe('Price $5 then $a=b$');
-  expect(await insert('', '|x|')).toBe(String.raw`\(|x|\)`);
-  expect(await insert('', 'a<b')).toBe(String.raw`\(a<b\)`);
-  const prices = await page.evaluate(() => ['$5 và $10', 'Giá $5, bán $7+$2'].map(text => window.mindflowApp.renderer.formatNodeText(text)));
-  expect(prices).toEqual(['$5 và $10', 'Giá $5, bán $7+$2']);
+  expect(await insert('', 'x^2')).toEqual([String.raw`\[x^2\]`, 'block']);
+  expect(await insert('Price $5 then ', 'a=b')).toEqual([String.raw`Price $5 then \[a=b\]`, 'inline']);
+  expect(await insert('', '|x|')).toEqual([String.raw`\[|x|\]`, 'block']);
+  expect(await insert('', 'a<b')).toEqual([String.raw`\[a<b\]`, 'block']);
+  // A formula typed with its own marks keeps them.
+  expect(await insert('', '$x^2$')).toEqual(['$x^2$', 'inline']);
+  const prices = await page.evaluate(() => ['$5 và $10', 'Giá $5, bán $7+$2', 'Giá $5 rồi $x^2$'].map(text => {
+    const box = document.createElement('div');
+    box.innerHTML = window.mindflowApp.renderer.formatNodeText(text);
+    return box.querySelectorAll('.katex-rendered').length;
+  }));
+  expect(prices).toEqual([0, 0, 1]);
+});
+
+test('max, min and branch templates render and survive a copy to Word and back', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { formulaMarkup } = await import('/js/formula_clipboard.js');
+    const { mathToLatex } = await import('/js/math_to_latex.js');
+    const buttons = [...document.querySelectorAll('.math-sym-btn')].filter(b => /\\(?:max|min|text)/.test(b.dataset.latex));
+    return buttons.map(({ dataset: { latex } }) => {
+      const box = document.createElement('div');
+      box.innerHTML = window.app.renderer.formatNodeText('\\[' + latex + '\\]');
+      const word = document.createElement('div');
+      word.innerHTML = formulaMarkup(box).html.replace(/<!--\[if[^>]*>|<!\[endif\]-->[^]*$/g, '');
+      const under = [...word.querySelectorAll('munder')].map(el => el.firstElementChild.textContent);
+      return { latex, errors: box.querySelectorAll('.katex-error').length, under, back: mathToLatex(word.querySelector('math')) };
+    });
+  });
+  const tight = tex => tex.replace(/\s+/g, '');
+  expect(results.map(r => r.under)).toEqual([[], [], ['max'], ['min'], ['max', 'min'], []]);
+  for (const { latex, errors, back } of results) {
+    expect(errors, latex).toBe(0);
+    expect(tight(back)).toBe(tight(latex));
+  }
+});
+
+test('a function with a condition reaches Word with its operand, so that a gap follows it', async ({ page }) => {
+  const operands = await page.evaluate(async () => {
+    const { formulaMarkup } = await import('/js/formula_clipboard.js');
+    return ['\\max_{x \\in S} f(x) + c', '\\max_{x} \\min_{y} f(x,y)', 'y = \\lim_{x \\to 0} (a+b) x = 1', '\\frac{\\max_{x}}{2}', '(\\max_x f)'].map(tex => {
+      const box = document.createElement('div');
+      box.innerHTML = window.app.renderer.formatNodeText('\\[' + tex + '\\]');
+      const word = document.createElement('div');
+      word.innerHTML = formulaMarkup(box).html.replace(/<!--\[if[^>]*>|<!\[endif\]-->[^]*$/g, '');
+      return [...word.querySelectorAll('mo')].filter(mo => mo.textContent === '\u2061' && /^m(?:under|sub)$/.test(mo.previousElementSibling?.localName))
+        .map(mo => mo.nextElementSibling.textContent.replaceAll('\u2061', ''));
+    });
+  });
+  expect(operands).toEqual([['f(x)'], ['minyf(x,y)', 'f(x,y)'], ['(a+b)x'], [], ['f']]);
 });
 
 test('image width steps by 10 px from a custom width', async ({ page, hasTouch }) => {

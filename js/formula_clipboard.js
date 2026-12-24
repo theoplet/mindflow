@@ -161,7 +161,34 @@ export function formulaMarkup(rendered, { asLatex = false, ...look } = {}) {
   const semantics = math.querySelector('semantics');
   if (semantics) semantics.replaceWith(...semantics.childNodes);
   joinWords(math);
+  giveOperands(math);
   return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered, look), tex, display) };
+}
+
+const applies = '\u2061'; // The invisible sign between a function and its operand.
+const insideOperand = /^[\u2061()[\]{}|∣‖∥⟨⟩⌊⌋⌈⌉·⋅×∗/!′∑∏∫]?$/;
+
+/**
+ * KaTeX puts the sign for a function under the limits of max, min or lim, where
+ * Word does not see it and sets "max f(x)" as "maxf(x)". Move it behind them,
+ * before the operand, which ends at the next + or = outside of brackets.
+ */
+function giveOperands(math) {
+  // From the right, so that max min f(x) nests.
+  for (const node of [...math.querySelectorAll('munder,mover,munderover,msub,msup,msubsup')].reverse()) {
+    const sign = node.firstElementChild?.lastElementChild;
+    if (sign?.localName !== 'mo' || sign.textContent !== applies) continue;
+    if (!/^(?:math|mrow|mstyle|mpadded|mtd|msqrt)$/.test(node.parentElement.localName)) continue;
+    const operand = document.createElementNS(math.namespaceURI, 'mrow');
+    for (let next = node.nextElementSibling, depth = 0; next; next = node.nextElementSibling) {
+      const text = next.localName === 'mo' ? next.textContent.trim() : '';
+      if (/^[([{⟨⌊⌈]$/.test(text)) depth++;
+      if (/^[)\]}⟩⌋⌉]$/.test(text) && --depth < 0) break;
+      if (!depth && !insideOperand.test(text)) break;
+      operand.append(next);
+    }
+    if (operand.childElementCount) node.after(sign, operand);
+  }
 }
 
 /** Put the marks of letters such as ế back on them, so that Word gets whole words. */
