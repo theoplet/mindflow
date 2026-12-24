@@ -7,6 +7,10 @@ export const defaultActions = [
   'delete-node'
 ];
 export const bubbleSize = { min: 10, max: 200, step: 10, normal: 100 };
+// Percent of see-through. It stops short of 100 so the bubble can be found again.
+export const bubbleTransparency = { min: 0, max: 90, step: 5, normal: 0 };
+// Under this size the captions of the buttons no longer fit.
+export const captionSize = 50;
 export const extraActions = {
   'add-sibling':'bubble.sibling', 'edit-text':'context.edit', 'note':'node.notes',
   'redo':'toolbar.redo', 'save-map':'toolbar.save', 'drawing':'drawing.toggle',
@@ -29,7 +33,8 @@ export function normalizeBubble(input) {
   const pos = input?.position;
   const position = pos && [pos.x, pos.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)
     ? { x: pos.x, y: pos.y } : null;
-  const { min, max, normal } = bubbleSize;
-  const size = Number.isFinite(input?.size) ? Math.round(Math.min(max, Math.max(min, input.size))) : normal;
-  return { actions, position, size };
+  const percent = (value, { min, max, normal }) =>
+    Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value))) : normal;
+  return { actions, position, size: percent(input?.size, bubbleSize),
+    transparency: percent(input?.transparency, bubbleTransparency) };
 }

@@ -1613,12 +1613,33 @@ test('bubble shrinks to 10% and can still be opened and dragged', async ({ page,
   if (hasTouch) await page.touchscreen.tap(near.x, near.y);
   else await page.mouse.click(near.x, near.y);
   await expect(panel).toBeInViewport({ ratio: 1 });
-  // The captions stay inside their buttons.
-  expect(await panel.locator('.toolbar-btn').evaluateAll(all => all.every(el => el.scrollWidth <= el.clientWidth && el.offsetWidth > 30))).toBe(true);
+  // The buttons shrink too, and are icons alone with a tooltip.
+  expect((await panel.boundingBox()).width).toBeLessThan(25);
+  await expect(panel.locator('.toolbar-btn span').first()).toBeHidden();
+  await expect(panel.locator('.toolbar-btn svg').first()).toBeVisible();
+  expect(await panel.locator('.toolbar-btn').evaluateAll(all => all.every(el => el.title))).toBe(true);
   await drawGesture(page, touch, [near, { x: near.x - 60, y: near.y - 80 }]);
   const moved = await bubble.boundingBox();
   expect(moved.x).toBeCloseTo(box.x - 60, 0);
   expect(moved.y).toBeCloseTo(box.y - 80, 0);
+});
+
+test('bubble transparency covers its buttons, survives a reload and can be cancelled', async ({ page, hasTouch }) => {
+  const area = page.locator('.bubble-area');
+  const set = async (value, button) => {
+    await page.evaluate(() => document.getElementById('btn-bubble-settings').click());
+    await page.locator('#bubble-transparency').fill(String(value));
+    await expect(area).toHaveCSS('opacity', String(1 - value / 100));
+    await activate(page.locator('#bubble-dialog ' + button), hasTouch);
+  };
+  await set(60, '[data-cancel]');
+  await expect(area).toHaveCSS('opacity', '1');
+  await set(60, '[data-apply]');
+  await page.reload();
+  await expect(area).toHaveCSS('opacity', '0.4');
+  await expect(area.locator('#btn-action-bubble, #canvas-clipboard')).toHaveCount(2);
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
+  await expect(page.locator('#canvas-clipboard')).toBeVisible();
 });
 
 test('bubble stays reachable beside or above an open editor', async ({ page, hasTouch }) => {

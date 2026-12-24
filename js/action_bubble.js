@@ -1,4 +1,4 @@
-import { builtInActions, bubbleSize, extraActions, normalizeBubble } from './bubble_config.js';
+import { builtInActions, bubbleSize, bubbleTransparency, captionSize, extraActions, normalizeBubble } from './bubble_config.js';
 import { bindTouchTap, clamp } from './utils.js';
 
 // Prefer opening vertically, then to either side on short landscape screens.
@@ -138,11 +138,13 @@ export function initActionBubble(root, app) {
   window.visualViewport?.addEventListener('scroll', resize);
   new MutationObserver(resize).observe(drawer, { attributes: true, attributeFilter: ['class', 'style'] });
   new ResizeObserver(resize).observe(drawer);
-  function setSize(percent) {
+  function setLook({ size: percent, transparency }) {
     root.style.setProperty('--bubble-scale', percent / 100);
+    root.style.setProperty('--bubble-opacity', 1 - transparency / 100);
+    root.classList.toggle('icons-only', percent < captionSize);
     resize();
   }
-  const refresh = configureActions(panel, app, () => expand(false), setSize);
+  const refresh = configureActions(panel, app, () => expand(false), setLook);
   let previous;
   return () => {
     const config = app.mindmap.bubble;
@@ -150,13 +152,13 @@ export function initActionBubble(root, app) {
     previous = config;
     position = config.position;
     refresh(config.actions);
-    setSize(config.size);
+    setLook(config);
     root.classList.add('positioned');
   };
 }
 
 // Preserve the original buttons and listeners, including their disabled states.
-function configureActions(panel, app, collapse, setSize) {
+function configureActions(panel, app, collapse, setLook) {
   const byId = id => document.getElementById(id);
   const t = key => app.i18n.t(key);
   const buttons = new Map(builtInActions.map(key => [key, byId('btn-' + key)]));
@@ -181,6 +183,8 @@ function configureActions(panel, app, collapse, setSize) {
     button.type = 'button';
     button.className = 'toolbar-btn';
     button.dataset.action = key;
+    button.dataset.i18nTitle = label;
+    button.title = t(label);
     const icon = source?.querySelector('svg')?.cloneNode(true) || document.createElement('strong');
     if (icon.localName === 'strong') icon.textContent = symbols[key] || source?.textContent.trim() || '+';
     icon.setAttribute('aria-hidden', 'true');
@@ -198,14 +202,20 @@ function configureActions(panel, app, collapse, setSize) {
   const label = key => buttons.get(key).querySelector('span').textContent;
   let draft;
   const slider = byId('bubble-size');
-  Object.assign(slider, { min: bubbleSize.min, max: bubbleSize.max, step: bubbleSize.step });
+  const fade = byId('bubble-transparency');
+  for (const [input, { min, max, step }] of [[slider, bubbleSize], [fade, bubbleTransparency]]) {
+    Object.assign(input, { min, max, step });
+  }
   // The bubble itself is the preview, also of the open buttons.
-  function showSize() {
+  function showLook() {
     slider.value = draft.size;
     byId('bubble-size-value').textContent = draft.size + '%';
-    setSize(draft.size);
+    fade.value = draft.transparency;
+    byId('bubble-transparency-value').textContent = draft.transparency + '%';
+    setLook(draft);
   }
-  slider.oninput = () => { draft.size = slider.valueAsNumber; showSize(); };
+  slider.oninput = () => { draft.size = slider.valueAsNumber; showLook(); };
+  fade.oninput = () => { draft.transparency = fade.valueAsNumber; showLook(); };
   function applyOrder(order) {
     parking.append(...[...buttons].filter(([key]) => !order.includes(key)).map(([,button]) => button));
     panel.replaceChildren(...order.map(key => buttons.get(key)));
@@ -215,7 +225,10 @@ function configureActions(panel, app, collapse, setSize) {
       collapse();
       const setup = document.createElement('button');
       setup.className = 'toolbar-btn';
-      setup.textContent = t('quick.customize');
+      setup.title = t('quick.customize');
+      const caption = document.createElement('span');
+      caption.textContent = setup.title;
+      setup.append(byId('btn-bubble-settings').querySelector('svg').cloneNode(true), caption);
       setup.onclick = () => byId('btn-bubble-settings').click();
       panel.append(setup);
     }
@@ -270,7 +283,7 @@ function configureActions(panel, app, collapse, setSize) {
   byId('btn-bubble-settings').onclick = () => {
     draft = normalizeBubble(app.mindmap.bubble);
     draw();
-    showSize();
+    showLook();
     dialog.showModal();
   };
   byId('bubble-add').onclick = () => {
@@ -278,7 +291,7 @@ function configureActions(panel, app, collapse, setSize) {
     draw();
     grid.scrollTop = grid.scrollHeight;
   };
-  byId('bubble-reset').onclick = () => { draft = normalizeBubble(); draw(); showSize(); };
+  byId('bubble-reset').onclick = () => { draft = normalizeBubble(); draw(); showLook(); };
   dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
   dialog.querySelector('[data-apply]').onclick = () => {
     app.mindmap.bubble = normalizeBubble(draft);
@@ -288,7 +301,7 @@ function configureActions(panel, app, collapse, setSize) {
     app.triggerAutoSave();
     dialog.close();
   };
-  dialog.addEventListener('close', () => setSize(app.mindmap.bubble.size));
+  dialog.addEventListener('close', () => setLook(app.mindmap.bubble));
   dialog.addEventListener('keydown', e => e.stopPropagation());
   return applyOrder;
 }
