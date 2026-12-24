@@ -4370,6 +4370,18 @@ export class App {
 
     // Smart text editor integration (bullet lists, numbered lists, Tab indentation)
     if (contentEl) {
+      // Phone keyboards report Shift on Enter when they are about to write a
+      // capital. Only a keyboard with a Shift key also sends that key itself.
+      let hasShiftKey = false;
+      document.addEventListener('keydown', e => { if (e.key === 'Shift') hasShiftKey = true; }, true);
+      contentEl.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || !e.shiftKey || !hasShiftKey) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.applyRightEditorToNode(false);
+      }, true);
+
       attachSmartEditor(contentEl, {
         onSave: () => this.saveRightEditorLocalState()
       });
