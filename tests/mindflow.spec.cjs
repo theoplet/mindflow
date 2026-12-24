@@ -4240,3 +4240,74 @@ test('tapping nodes with a finger while Ctrl is held selects several of them', a
   await expect(page.locator('#context-menu')).toHaveClass(/\bopen\b/);
   expect(await picked()).toBe('1 2');
 });
+
+test('Delete removes the selected line, never a node', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  const free = page.locator('path.free-connector-path');
+  const branches = page.locator('path.connector-path');
+  const selected = page.locator('path.selected-connector');
+  const nodes = page.locator('.mindmap-node');
+  const selectedNodes = () => page.evaluate(() => window.app.mindmap.selectedIds.size);
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+  await expect(free).toHaveCount(1);
+
+  // The node that was selected before the line is let go, so it is not deleted.
+  await activate(children.nth(2), hasTouch);
+  await activateLine(page, free, hasTouch);
+  expect(await selectedNodes()).toBe(0);
+  await page.locator('#line-text-input').fill('ab');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#line-text-input')).toHaveValue('a');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Delete');
+  await expect(free).toHaveCount(0);
+  await expect(nodes).toHaveCount(4);
+  await expect(page.locator('#line-context-box')).toBeHidden();
+  await page.keyboard.press('Control+z');
+  await expect(free).toHaveCount(1);
+
+  // A double click, on the line or on its text, and moving the map keep the line selected.
+  await activateLine(page, free, hasTouch);
+  await page.evaluate(() => { window.app.canvas.translateY += 10; window.app.canvas.applyTransform(); });
+  for (const target of [free, page.locator('.connector-label-group')]) await target.dispatchEvent('dblclick');
+  await expect(selected).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await expect(free).toHaveCount(0);
+  // An empty area lets it go.
+  await activateLine(page, branches.first(), hasTouch);
+  await page.evaluate(() => document.querySelector('#mindmap-canvas').click());
+  await expect(selected).toHaveCount(0);
+
+  // A branch line sets its node free with everything below it, also while the key is held.
+  const child = await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const { id } = mindmap.root.children.at(-1);
+    mindmap.addChild(id, 'below');
+    return id;
+  });
+  await expect(nodes).toHaveCount(5);
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const line = await page.evaluateHandle(id => window.app.renderer.connectorElements
+    .get(`${window.app.mindmap.root.id}-${id}`), child);
+  await line.evaluate(path => path.setAttribute('data-tested', ''));
+  await activateLine(page, page.locator('path[data-tested]'), hasTouch);
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Delete');
+  await expect(nodes).toHaveCount(5);
+  expect(await page.evaluate(id => {
+    const { mindmap } = window.app;
+    return mindmap.isRoot(id) && mindmap.findNode(id).children.length;
+  }, child)).toBe(1);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => page.evaluate(id => window.app.mindmap.isRoot(id), child)).toBe(false);
+
+  // Selecting a node lets go of the line, so Delete goes back to deleting nodes.
+  await activateLine(page, branches.first(), hasTouch);
+  await page.evaluate(id => window.app.mindmap.selectNode(id, true), child);
+  await expect(selected).toHaveCount(0);
+  await page.keyboard.press('Delete');
+  await expect(nodes).toHaveCount(3);
+});
