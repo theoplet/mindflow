@@ -1321,7 +1321,7 @@
 
 /* Above the text editor, below its dialogs. */
 #action-bubble.beside-editor { z-index: 955; }
-.bubble-area { position: relative; width: 100%; height: 100%; }
+.bubble-area { position: relative; width: 100%; height: 100%; opacity: var(--bubble-opacity, 1); }
 #btn-action-bubble {
   position: absolute;
   top: 0;
@@ -1342,6 +1342,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* A small bubble keeps a 32px area to press and drag. */
+#btn-action-bubble::before {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((52px * var(--bubble-scale, 1) - 32px) / 2));
+  border-radius: 50%;
+}
 #btn-action-bubble:active { cursor: grabbing; }
 #btn-action-bubble svg { width: 48%; height: 48%; fill: currentColor; pointer-events: none; }
 #btn-action-bubble[aria-expanded="false"] .bubble-close,
@@ -1375,6 +1382,21 @@
 }
 
 #canvas-clipboard .toolbar-btn svg { width: calc(20px * var(--bubble-scale, 1)); height: calc(20px * var(--bubble-scale, 1)); stroke-width: 1.8; }
+/* Captions no longer fit: larger icons alone, and spacing that shrinks with them. */
+.icons-only #canvas-clipboard:not([hidden]) {
+  width: min(calc(56px * var(--bubble-scale) * var(--bubble-cols, 3) + 2px), 100%);
+  padding: calc(6px * var(--bubble-scale));
+  gap: calc(4px * var(--bubble-scale));
+  border-radius: calc(20px * var(--bubble-scale));
+}
+.icons-only #canvas-clipboard .toolbar-btn {
+  min-height: calc(48px * var(--bubble-scale));
+  padding: 0;
+  border-radius: calc(13px * var(--bubble-scale));
+}
+.icons-only #canvas-clipboard .toolbar-btn span { display: none; }
+.icons-only #canvas-clipboard .toolbar-btn svg { width: calc(32px * var(--bubble-scale)); height: calc(32px * var(--bubble-scale)); }
+.icons-only #canvas-clipboard .toolbar-btn strong { font-size: calc(26px * var(--bubble-scale)); line-height: 1; }
 #canvas-clipboard #btn-add-child { color: #bba9ff; background: #9272ff21; }
 #canvas-clipboard #btn-delete-node { color: #ff848d; }
 [data-theme='light'] #canvas-clipboard #btn-add-child { color: #5733b6; }
@@ -2446,7 +2468,7 @@
 .bubble-size { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13px; }
 .bubble-size input { flex: 1; min-width: 0; height: 28px; accent-color: #7653de; }
 .bubble-size output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
-.mf-dialog .bubble-size label { margin: 0; }
+.mf-dialog .bubble-size label { margin: 0; min-width: 84px; }
 #bubble-order {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

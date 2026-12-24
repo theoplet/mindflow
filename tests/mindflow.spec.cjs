@@ -1616,6 +1616,61 @@ test('bubble size scales its buttons, survives a reload and can be cancelled', a
   expect(now[0]).toBeCloseTo(width * 1.5, 0);
 });
 
+test('bubble shrinks to 10% and can still be opened and dragged', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const bubble = page.locator('#btn-action-bubble');
+  const panel = page.locator('#canvas-clipboard');
+  const width = (await bubble.boundingBox()).width;
+  await page.evaluate(() => document.getElementById('btn-bubble-settings').click());
+  await expect(page.locator('#bubble-size')).toHaveAttribute('min', '10');
+  for (const id of ['#bubble-size', '#bubble-transparency']) {
+    const slider = page.locator(id);
+    await slider.fill('37');
+    await slider.press('ArrowRight');
+    await expect(page.locator(id + '-value')).toHaveText('38%');
+  }
+  await page.locator('#bubble-transparency').fill('0');
+  await page.locator('#bubble-size').fill('10');
+  await expect(page.locator('#bubble-size-value')).toHaveText('10%');
+  await activate(page.locator('#bubble-dialog [data-apply]'), hasTouch);
+  await page.reload();
+  await expect(bubble).toBeVisible();
+  const box = await bubble.boundingBox();
+  expect(box.width).toBeCloseTo(width * .1, 0);
+  // Press beside the visible dot, inside its larger press area.
+  const near = { x: box.x + box.width / 2 - 11, y: box.y + box.height / 2 };
+  if (hasTouch) await page.touchscreen.tap(near.x, near.y);
+  else await page.mouse.click(near.x, near.y);
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  // The buttons shrink too, and are icons alone with a tooltip.
+  expect((await panel.boundingBox()).width).toBeLessThan(25);
+  await expect(panel.locator('.toolbar-btn span').first()).toBeHidden();
+  await expect(panel.locator('.toolbar-btn svg').first()).toBeVisible();
+  expect(await panel.locator('.toolbar-btn').evaluateAll(all => all.every(el => el.title))).toBe(true);
+  await drawGesture(page, touch, [near, { x: near.x - 60, y: near.y - 80 }]);
+  const moved = await bubble.boundingBox();
+  expect(moved.x).toBeCloseTo(box.x - 60, 0);
+  expect(moved.y).toBeCloseTo(box.y - 80, 0);
+});
+
+test('bubble transparency covers its buttons, survives a reload and can be cancelled', async ({ page, hasTouch }) => {
+  const area = page.locator('.bubble-area');
+  const set = async (value, button) => {
+    await page.evaluate(() => document.getElementById('btn-bubble-settings').click());
+    await page.locator('#bubble-transparency').fill(String(value));
+    await expect(area).toHaveCSS('opacity', String(1 - value / 100));
+    await activate(page.locator('#bubble-dialog ' + button), hasTouch);
+  };
+  await set(60, '[data-cancel]');
+  await expect(area).toHaveCSS('opacity', '1');
+  await set(60, '[data-apply]');
+  await page.reload();
+  await expect(area).toHaveCSS('opacity', '0.4');
+  await expect(area.locator('#btn-action-bubble, #canvas-clipboard')).toHaveCount(2);
+  await activate(page.locator('#btn-action-bubble'), hasTouch);
+  await expect(page.locator('#canvas-clipboard')).toBeVisible();
+});
+
 test('bubble stays reachable beside or above an open editor', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const bubble = page.locator('#btn-action-bubble');
