@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=151.0">
   <link rel="stylesheet" href="css/canvas.css?v=155.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=153.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=154.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -612,8 +612,11 @@
           <button id="right-fmt-align-left" class="fmt-btn" title="Căn trái">⬅️</button>
           <button id="right-fmt-align-center" class="fmt-btn" title="Căn giữa">↔️</button>
           <button id="right-fmt-align-right" class="fmt-btn" title="Căn phải">➡️</button>
-          <button id="right-fmt-expand" type="button" class="fmt-btn" data-i18n-title="editor.textMenu" data-i18n-aria-label="editor.textMenu" title="Text formatting" aria-label="Text formatting" aria-expanded="false" aria-controls="right-text-tools">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          <button id="right-fmt-expand" type="button" class="fmt-btn fmt-expand" data-i18n-title="editor.textMenu" data-i18n-aria-label="editor.textMenu" title="Text formatting" aria-label="Text formatting" aria-expanded="false" aria-controls="right-text-tools">
+            <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M2 19 8 5l6 14M4.3 14h7.4"/><path class="fmt-chevron" d="m18 10 4 4 4-4"/></svg>
+          </button>
+          <button id="right-fmt-insert" type="button" class="fmt-btn fmt-expand" data-i18n-title="insert.all" data-i18n-aria-label="insert.all" title="Formula, drawing, notes and more" aria-label="Formula, drawing, notes and more" aria-expanded="false" aria-controls="right-insert-tools">
+            <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M8 6v12M2 12h12"/><path class="fmt-chevron" d="m18 10 4 4 4-4"/></svg>
           </button>
         </div>
 
@@ -652,6 +655,7 @@
           <button id="right-fmt-outdent" class="fmt-btn" title="Lùi lề nhanh (Shift+Tab)">⇤</button>
         </div>
 
+        <div id="right-insert-tools" hidden>
         <div class="fmt-row rich-insert insert-main">
           <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-math-btn">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6V4H5l8 8-8 8h14v-2"/></svg><span data-i18n="insert.math-btn">Formula</span>
@@ -681,6 +685,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6H4v7h4q0 4-4 5M20 6h-6v7h4q0 4-4 5"/></svg><span data-i18n="insert.cite">Cite</span>
           </button>
           <input type="file" id="right-image-input" accept="image/*" hidden multiple>
+        </div>
         </div>
 
         <!-- Color Swatch Palettes -->
@@ -1534,7 +1539,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=159.0"></script>
+  <script type="module" src="js/app.js?v=160.0"></script>
 </body>
 </html>
 

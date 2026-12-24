@@ -72,7 +72,7 @@ async function selectEditorText(editor, text) {
   }, text);
 }
 
-test.beforeEach(async ({ page, baseURL }) => {
+test.beforeEach(async ({ page, baseURL }, testInfo) => {
   // Exercise the local app and storage in a fresh browser context for each test.
   const origin = new URL(baseURL).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin
@@ -81,6 +81,12 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.route('**/js/drive_config.js*', route => route.fulfill({
     contentType: 'text/javascript', body: "export const DRIVE_CLIENT_ID = '';"
   }));
+  // The insert tools start closed; most tests use them as someone who has opened them.
+  if (!testInfo.tags.includes('@first-visit')) {
+    await page.addInitScript(() => {
+      try { localStorage.setItem('mindflow_insert_row', 'open'); } catch { /* a frame without storage */ }
+    });
+  }
   await page.goto('/');
   await expect(page.locator('.mindmap-node')).toHaveCount(4);
 });
@@ -3690,12 +3696,12 @@ test('dragging an empty area with the mouse moves the map, and Shift + wheel mov
   expect(await page.evaluate(() => window.app.mindmap.drawings.length)).toBe(1);
 });
 
-test('the node editor keeps one row of tools and opens text formatting below it', async ({ page, hasTouch }) => {
+test('the node editor keeps one row of tools and opens the other rows below it', { tag: '@first-visit' }, async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');
   const expand = page.locator('#right-fmt-expand');
   const formatting = ['font-family', 'font-size', 'font-grow', 'font-shrink', 'bold', 'italic', 'underline', 'strike', 'indent', 'outdent'];
-  const always = ['undo', 'redo', 'bullet-list', 'numbered-list', 'color-btn', 'highlight-btn', 'align-left', 'align-center', 'align-right', 'expand'];
+  const always = ['undo', 'redo', 'bullet-list', 'numbered-list', 'color-btn', 'highlight-btn', 'align-left', 'align-center', 'align-right', 'expand', 'insert'];
   const insert = ['math-btn', 'drawing-btn', 'note', 'more'];
   const boxes = names => Promise.all(names.map(name => page.locator(`#right-fmt-${name}`).boundingBox()));
   const bar = await page.locator('#right-formatting-toolbar').boundingBox();
@@ -3705,7 +3711,7 @@ test('the node editor keeps one row of tools and opens text formatting below it'
   expect(new Set(row.map(box => Math.round(box.y + box.height / 2))).size).toBe(1);
   expect(row.every(inside)).toBe(true);
   if (!hasTouch) expect(row.every(box => box.width >= 41 && box.height >= 41)).toBe(true);
-  for (const name of formatting) await expect(page.locator(`#right-fmt-${name}`)).toBeHidden();
+  for (const name of [...formatting, ...insert]) await expect(page.locator(`#right-fmt-${name}`)).toBeHidden();
 
   await field.fill('Chữ cần in đậm');
   await selectEditorText(field, 'in đậm');
@@ -3714,8 +3720,12 @@ test('the node editor keeps one row of tools and opens text formatting below it'
   await expect(field).toBeFocused();
   const tools = await boxes(formatting);
   const [first] = await boxes(['undo']);
-  const [below] = await boxes(insert);
-  expect(tools.every(box => inside(box) && box.y >= first.y + first.height && box.y + box.height <= below.y)).toBe(true);
+  const insertAll = page.locator('#right-fmt-insert');
+  await activate(insertAll, hasTouch);
+  await expect(field).toBeFocused();
+  const lower = await boxes(insert);
+  expect(lower.every(inside)).toBe(true);
+  expect(tools.every(box => inside(box) && box.y >= first.y + first.height && box.y + box.height <= lower[0].y)).toBe(true);
 
   // The selected words are still the ones formatted, and the row stays for the next tool.
   await activate(page.locator('#right-fmt-bold'), hasTouch);
@@ -3754,10 +3764,11 @@ test('the node editor keeps one row of tools and opens text formatting below it'
     if (!open) {
       await activate(expand, hasTouch);
       await activate(more, hasTouch);
+      await activate(insertAll, hasTouch);
     }
     const check = async () => {
       await expect(page.locator('#right-editor-panel')).toHaveClass(/\bopen\b/);
-      for (const [button, row] of [[expand, '#right-text-tools'], [more, '#right-more-tools']]) {
+      for (const [button, row] of [[expand, '#right-text-tools'], [insertAll, '#right-insert-tools'], [more, '#right-more-tools']]) {
         await expect(page.locator(row)).toBeVisible({ visible: open });
         await expect(button).toHaveAttribute('aria-expanded', String(open));
       }
@@ -3774,7 +3785,16 @@ test('the node editor keeps one row of tools and opens text formatting below it'
     await check();
   }
 
-  // With the phone keyboard up and both rows open, the text being typed is still in view.
+  // Closing the lower part hides both of its rows, and opening it again brings both back.
+  await activate(insertAll, hasTouch);
+  await activate(more, hasTouch);
+  await activate(insertAll, hasTouch);
+  for (const name of [...insert, ...extra]) await expect(page.locator(`#right-fmt-${name}`)).toBeHidden();
+  await activate(insertAll, hasTouch);
+  for (const name of [...insert, ...extra]) await expect(page.locator(`#right-fmt-${name}`)).toBeVisible();
+  await activate(more, hasTouch);
+
+  // With the phone keyboard up and all rows open, the text being typed is still in view.
   if (!hasTouch) return;
   await activate(expand, hasTouch);
   await activate(more, hasTouch);
