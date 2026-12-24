@@ -949,9 +949,10 @@
   position: fixed;
   bottom: calc(var(--status-bar-height) + 12px);
   left: max(16px, env(safe-area-inset-left, 0px));
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 44px 44px;
+  justify-items: center;
+  gap: 2px 4px;
   background: rgba(30, 30, 63, 0.85);
   backdrop-filter: blur(20px) saturate(1.8);
   -webkit-backdrop-filter: blur(20px) saturate(1.8);
@@ -966,11 +967,51 @@
   opacity: 0.55;
 }
 
+#zoom-level {
+  grid-column: 1 / -1;
+  padding-top: 4px;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
 #zoom-controls .toolbar-btn {
-  flex: 0 0 44px;
   width: 44px;
   height: 44px;
   touch-action: manipulation;
+}
+
+#zoom-controls #btn-fit-zoom {
+  grid-column: 1 / -1;
+  width: 28px;
+  height: 28px;
+}
+
+#btn-fit-zoom svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The button looks small; a finger can still press the rest of its row. */
+#btn-fit-zoom::before {
+  content: '';
+  position: absolute;
+  inset: 0 -32px -4px;
+}
+
+/* Beside the group, so a label never covers the row below it. */
+#zoom-controls .toolbar-btn[data-tooltip]:hover::after {
+  top: 50%;
+  left: calc(100% + 12px);
+  transform: translateY(-50%);
+}
+
+#zoom-controls #btn-zoom-out[data-tooltip]:hover::after {
+  left: calc(100% + 60px);
+}
+
+#zoom-controls #btn-fit-zoom[data-tooltip]:hover::after {
+  left: calc(100% + 44px);
 }
 
 #drawing-tools:not([hidden]) {
@@ -1037,7 +1078,7 @@
 
 @media (max-width: 700px) and (pointer: fine) {
   #drawing-tools:not([hidden]) {
-    bottom: calc(var(--status-bar-height) + 72px);
+    bottom: calc(var(--status-bar-height) + 130px);
   }
 }
 

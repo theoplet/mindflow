@@ -138,6 +138,19 @@ test('zoom and free-link controls work on the visible canvas', async ({ page, ha
   await expect(page.locator('path.connector-path')).toHaveCount(3);
 });
 
+test('the zoom group has the percentage, minus and plus, and a small fit button in three rows', async ({ page }) => {
+  const [group, level, minus, plus, fit] = await Promise.all(
+    ['#zoom-controls', '#zoom-level', '#btn-zoom-out', '#btn-zoom-in', '#btn-fit-zoom'].map(id => page.locator(id).boundingBox()));
+  expect(level.y + level.height).toBeLessThanOrEqual(minus.y);
+  expect(minus.y).toBe(plus.y);
+  expect(minus.x + minus.width).toBeLessThanOrEqual(plus.x);
+  expect(minus.y + minus.height).toBeLessThanOrEqual(fit.y);
+  expect(fit.width).toBeLessThan(minus.width);
+  for (const box of [level, fit]) {
+    expect(Math.abs(box.x + box.width / 2 - group.x - group.width / 2)).toBeLessThan(1);
+  }
+});
+
 test('the line and both arrows keep the saved color when reselected', async ({ page, hasTouch }) => {
   await activate(page.locator('#btn-fit-zoom'), hasTouch);
   const children = page.locator('.mindmap-node:not(.root-node) .node-text');
