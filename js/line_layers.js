@@ -1,13 +1,11 @@
-// Lines belong to the level of the node they start from. A branch line lies over
-// the nodes below that level, except the direct children of its own start node.
-// Free lines lie under everything.
+// Lines belong to the level of the node they lead to. A branch line lies over the
+// nodes below that level and under the nodes of that level, so all children of one
+// parent lie over the lines between them. Free lines lie under everything.
 //
-// All lines are drawn under the nodes. Where a branch line has to lie over a
-// node, a copy of it, cut to that node, is drawn between the two levels. No
-// single drawing order could do this: of two overlapping branches, the lines of
-// each one would have to be over the nodes of the other and under its own.
+// All lines are drawn under the nodes and the pen drawings. Where a branch line
+// has to lie over a node, a copy of it, cut to that node, is drawn between the levels.
 const NS = 'http://www.w3.org/2000/svg';
-let maskId = 0;
+let clipId = 0;
 
 function svgElement(name, attrs) {
   const element = document.createElementNS(NS, name);
@@ -19,8 +17,8 @@ function svgElement(name, attrs) {
 export function orderLines(svg, elements, treeLines, freeLines, stack) {
   const rank = id => stack.get(id) ?? 0;
   const sorted = [
-    ...[...freeLines].sort((a, b) => rank(a.from) - rank(b.from)),
-    ...[...treeLines].sort((a, b) => rank(a.from) - rank(b.from) || rank(a.to) - rank(b.to))
+    ...[...freeLines].sort((a, b) => rank(a.to) - rank(b.to)),
+    ...[...treeLines].sort((a, b) => rank(a.to) - rank(b.to))
   ].flatMap(({ key }) => [key, key + '-hit', key + '-label'].map(id => elements.get(id)).filter(Boolean));
   const own = new Set(sorted);
   const current = [...svg.children].filter(element => own.has(element));
@@ -74,14 +72,13 @@ export class LineLayers {
     const contents = new Map();
     const parents = [...byParent].sort(([a], [b]) => stack.get(a) - stack.get(b));
     for (const [parent, ownLines] of parents) {
-      const depth = depths.get(parent);
+      const depth = depths.get(parent) + 1;
       if (changed && !changed.has(parent)) {
         const kept = before.get(parent);
         if (kept) this.keep(contents, parent, depth, kept);
         continue;
       }
-      const children = new Set(ownLines.map(line => line.to));
-      const lower = nodes.filter(info => info.depth > depth && !children.has(info.id));
+      const lower = nodes.filter(info => info.depth > depth);
       if (!lower.length) continue;
       const covered = new Set();
       const crossing = [];
@@ -97,24 +94,15 @@ export class LineLayers {
       }
       if (!crossing.length) continue;
 
-      const left = Math.min(...[...covered].map(info => info.x));
-      const top = Math.min(...[...covered].map(info => info.y));
-      const width = Math.max(...[...covered].map(info => info.x + info.width)) - left;
-      const height = Math.max(...[...covered].map(info => info.y + info.height)) - top;
-      const mask = svgElement('mask', { id: 'mf-line-' + (++maskId), maskUnits: 'userSpaceOnUse', x: left, y: top, width, height });
-      // Painted in stacking order, so the node seen at a point decides whether the line shows there.
-      for (const info of nodes.filter(node => covered.has(node) || children.has(node.id))
-        .sort((a, b) => stack.get(a.id) - stack.get(b.id))) {
-        mask.append(svgElement('rect', { x: info.x, y: info.y, width: info.width, height: info.height,
-          fill: covered.has(info) ? '#fff' : '#000' }));
-      }
-      const group = svgElement('g', { mask: `url(#${mask.id})` });
+      const clip = svgElement('clipPath', { id: 'mf-line-' + (++clipId) });
+      for (const { x, y, width, height } of covered) clip.append(svgElement('rect', { x, y, width, height }));
+      const group = svgElement('g', { 'clip-path': `url(#${clip.id})` });
       crossing.sort((a, b) => stack.get(a.to) - stack.get(b.to));
       for (const { path, label } of crossing) {
         group.append(copyLine(path));
         if (label) group.append(copyLine(label));
       }
-      this.keep(contents, parent, depth, [mask, group]);
+      this.keep(contents, parent, depth, [clip, group]);
     }
 
     for (const [depth, layer] of this.layers) {
