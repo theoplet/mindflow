@@ -241,26 +241,24 @@ export class Renderer {
     const levels = [];
     let level = byHeight(layoutData.filter(info => info.depth === 0));
     while (level.length) {
-      levels.push(level.map(info => info.id));
-      level = level.flatMap(({ node }) => node.collapsed ? []
-        : byHeight((node.children || []).map(child => layout.get(child.id)).filter(Boolean)));
+      levels.push(level);
+      level = level.flatMap(({ id, node }) => node.collapsed ? []
+        : byHeight((node.children || []).map(child => layout.get(child.id)).filter(Boolean)
+          .map(info => ({ ...info, parent: id }))));
     }
     let stack = 0;
     this.nodeStack = new Map();
     this.lineLevels = new Map();
-    for (let depth = levels.length - 1; depth >= 0; depth--) {
-      const ids = levels[depth];
-      // Above every deeper node and below this level: the lines that lead to it.
-      this.lineLevels.set(depth, ++stack);
-      const top = stack + ids.length;
-      ids.forEach((id, index) => {
-        this.nodeStack.set(id, top - index);
-        const { style } = this.nodeElements.get(id) || {};
-        style?.setProperty('--node-stack', top - index);
-        style?.setProperty('--node-level-top', top + 1);
-      });
+    for (const infos of levels.reverse()) {
+      for (const { id, parent } of infos.reverse()) {
+        // The lines from one parent go right below its lowest child, over all that the children cover.
+        if (parent && !this.lineLevels.has(parent)) this.lineLevels.set(parent, ++stack);
+        this.nodeStack.set(id, ++stack);
+        this.nodeElements.get(id)?.style.setProperty('--node-stack', stack);
+      }
       // Leaves room for the hovered and the selected node of this level.
-      stack = top + 2;
+      for (const { id } of infos) this.nodeElements.get(id)?.style.setProperty('--node-level-top', stack + 1);
+      stack += 2;
     }
   }
 
