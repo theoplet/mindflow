@@ -887,7 +887,6 @@
   position:absolute; left:0; top:0; pointer-events:none;
   border-radius:50%; z-index:1;
 }
-.line-contact[hidden] { display:none; }
 
 .mf-cite {
   --cite-tint: #f472b6;
