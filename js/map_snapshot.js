@@ -256,7 +256,19 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   if (ink.childElementCount) svg.append(ink);
   const nodesLayer = svgElement('g', {class: 'mindmap-nodes-layer'});
   svg.append(nodesLayer);
+  // Branch lines that lie over the nodes of lower levels go between those levels.
+  const lineLayers = svgEl ? [...canvasEl.querySelectorAll('.line-layer')].map(layer => ({ layer, z: Number(layer.style.zIndex) }))
+    .sort((a, b) => a.z - b.z) : [];
+  const addLinesBelow = z => {
+    while (lineLayers.length && lineLayers[0].z <= z) {
+      const group = svgElement('g', {});
+      group.append(...lineLayers.shift().layer.cloneNode(true).children);
+      group.querySelectorAll('.selected-connector').forEach(el => el.classList.remove('selected-connector'));
+      nodesLayer.append(group);
+    }
+  };
   for (const {node,x,y,width,height} of cards) {
+    addLinesBelow(stack({node}));
     const frame = svgElement('foreignObject', {x:x-16, y:y-16, width:width+32, height:height+32});
     frame.append(copyCard(node, width, height));
     nodesLayer.append(frame);

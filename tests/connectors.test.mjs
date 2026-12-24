@@ -171,6 +171,7 @@ test('dragged branches, free links, hit targets and labels match a render at the
     label: attributes()
   }));
   const node = { style: {} };
+  r.lineLayers = { update() {} };
   r.dragGeometry = { moving: new Map([[to.id, { el: node }]]), edges, internalLines: attributes() };
   for (const [dx, dy] of [[4, -2], [-30, 90], [-300, 50]]) {
     r.updateLiveConnectors(dx, dy);

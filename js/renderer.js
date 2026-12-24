@@ -8,6 +8,7 @@ import { measureListLines, unwrapListLines, wrapListLines } from './list_lines.j
 import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
+import { LineLayers, orderLines } from './line_layers.js';
 
 let gapId = 0;
 // On a Mac, Control + click is a right click, and Command + click adds to the selection.
@@ -67,6 +68,10 @@ export class Renderer {
     this.renderedNodeText = new WeakMap();
     this.renderedNodeDrawings = new WeakMap();
     this.connectorElements = new Map();
+    this.lineLayers = new LineLayers(this.nodesContainer);
+    this.nodeStack = new Map();
+    this.lineLevels = new Map();
+    this.treeLines = [];
     this.nodeBorders = new WeakMap();
     this.arrowMarkerCache = new Map();
     
@@ -241,9 +246,15 @@ export class Renderer {
         : byHeight((node.children || []).map(child => layout.get(child.id)).filter(Boolean)));
     }
     let stack = 0;
-    for (const ids of levels.reverse()) {
+    this.nodeStack = new Map();
+    this.lineLevels = new Map();
+    for (let depth = levels.length - 1; depth >= 0; depth--) {
+      const ids = levels[depth];
+      // Above every deeper node and below this level: the lines that start here.
+      this.lineLevels.set(depth, ++stack);
       const top = stack + ids.length;
       ids.forEach((id, index) => {
+        this.nodeStack.set(id, top - index);
         const { style } = this.nodeElements.get(id) || {};
         style?.setProperty('--node-stack', top - index);
         style?.setProperty('--node-level-top', top + 1);
@@ -1092,6 +1103,7 @@ export class Renderer {
 
   renderConnectors(rootNode, layoutData, connections = null) {
     const activePaths = new Set();
+    const treeLines = [];
     const layoutMap = new Map();
     layoutData.forEach(info => layoutMap.set(info.id, info));
 
@@ -1112,6 +1124,7 @@ export class Renderer {
         const hitPathId = `${pathId}-hit`;
         activePaths.add(pathId);
         activePaths.add(hitPathId);
+        treeLines.push({ from: node.id, to: child.id, key: pathId });
         
         const connectorInfo = this.getConnectorPath(parentInfo, childInfo);
         const pathData = connectorInfo.d;
@@ -1200,6 +1213,20 @@ export class Renderer {
         this.connectorElements.delete(pathId);
       }
     }
+
+    this.treeLines = treeLines;
+    // While nodes are dragged, the lines between them are grouped to move together.
+    if (!this.dragGeometry) {
+      const freeLines = (conns || []).map(conn => ({ from: conn.fromId, key: `free-${conn.id}` }));
+      orderLines(this.svg, this.connectorElements, treeLines, freeLines, this.nodeStack);
+    }
+    this.updateLineLayers(layoutData);
+  }
+
+  /** Show branch lines over the nodes of lower levels that they cross. */
+  updateLineLayers(layoutData, changed) {
+    this.lineLayers.update({ lines: this.treeLines, layoutData, elements: this.connectorElements,
+      stack: this.nodeStack, levels: this.lineLevels, moving: this.dragGeometry?.moving, changed });
   }
 
   /**
@@ -1549,6 +1576,9 @@ export class Renderer {
       edge.gap?.setAttribute('transform', 'translate(' + midX + ' ' + midY + ')');
       edge.label?.setAttribute('transform', `translate(${midX} ${midY})`);
     }
+    // The first frame takes the dragged nodes out. After that only the lines that follow them change.
+    this.updateLineLayers(this.currentLayoutData, this.dragGeometry.layered && new Set(edges.map(edge => edge.from.id)));
+    this.dragGeometry.layered = true;
   }
 
   finishDragGeometry(dx = 0, dy = 0) {
@@ -1568,8 +1598,8 @@ export class Renderer {
     void this.nodesContainer.offsetWidth;
     for (const { el } of moving.values()) el.classList.remove('dragging', 'drag-root', 'drag-subtree');
     internalLines.replaceWith(...Array.from(internalLines.children));
-    this.renderConnectors(this.currentRootNode, dropLayout, this.currentConnections);
     this.dragGeometry = null;
+    this.renderConnectors(this.currentRootNode, dropLayout, this.currentConnections);
   }
 
   handleMouseUp(e) {

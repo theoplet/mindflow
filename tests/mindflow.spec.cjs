@@ -202,7 +202,8 @@ test('a detached basic node keeps its appearance and can be colored white', asyn
     const { backgroundColor, color } = getComputedStyle(el);
     return { backgroundColor, color };
   });
-  await activateLine(page, page.locator('path.connector-path').last(), hasTouch);
+  // Lines are drawn from the lowest node up, so the first one leads to the last child.
+  await activateLine(page, page.locator('path.connector-path').first(), hasTouch);
   await activate(page.locator('#btn-delete-line'), hasTouch);
   await expect(node).toHaveClass(/\broot-node\b/);
   await expect(node).toHaveCSS('background-color', before.backgroundColor);
@@ -366,7 +367,7 @@ test('connector labels are centered and arrow dimensions can be applied across t
     mindmap.addConnection(a.id, b.id, { lineArrow: 'both', lineWidth: 8 });
   });
   await activate(page.locator('#btn-fit-zoom'), hasTouch);
-  const branch = page.locator('path.connector-path').last();
+  const branch = page.locator('path.connector-path').first();
   const free = page.locator('path.free-connector-path');
   const label = page.locator('.connector-label-group');
   await expect(label.locator('text')).toHaveText('Nhãn Đường Nối');
@@ -3538,4 +3539,91 @@ test('where nodes overlap, the one closer to the central topic is on top, in the
     return [...svg.querySelectorAll('.mindmap-nodes-layer .node-text')].map(el => el.textContent.trim());
   });
   expect(drawn.slice(0, 5)).toEqual(['Cháu A2', 'Con B1', 'Con A1', 'Nhánh B', 'Nhánh A']);
+});
+
+test('a branch line lies over lower nodes except the children of its own node, and free lines lie under all', async ({ page, hasTouch }) => {
+  const ids = await page.evaluate(() => {
+    const { mindmap, canvas, renderer } = window.app;
+    const root = mindmap.root;
+    root.children = [];
+    mindmap._rebuildNodeMap();
+    const add = (parent, text) => mindmap.addChild(parent, text).id;
+    const a = add(root.id, 'A'), b = add(root.id, 'B'), c = add(root.id, 'C');
+    const a1 = add(a, 'A1'), a2 = add(a, 'A2'), b1 = add(b, 'B1'), b2 = add(b, 'B2');
+    // A line of A runs from A to A1 through B1 (lower), A2 (its own child) and C (same level).
+    const row = { a: [200, 0], b1: [340, 0], a2: [480, 0], c: [620, 0], a1: [780, 0], b: [200, 300], b2: [500, 300] };
+    const names = { a, b, c, a1, a2, b1, b2 };
+    for (const [key, [x, y]] of Object.entries(row)) {
+      const node = mindmap.findNode(names[key]);
+      delete node.relativeX; delete node.relativeY;
+      Object.assign(node, { customX: x, customY: y, customWidth: 80, customHeight: 52 });
+    }
+    mindmap.updateNode(a1, { lineColor: '#ff0000', lineWidth: 8 });
+    mindmap.addConnection(b1, a1);
+    mindmap.addConnection(a, b2);
+    mindmap.selectNode(root.id);
+    window.app._doRenderMap();
+    canvas.fitToView(window.app.lastBounds, 40, false);
+    return { root: root.id, ...names };
+  });
+  await page.mouse.move(0, 0);
+  const settle = () => page.waitForFunction(() => !window.app.renderPending && !window.app.renderer.connectorAnimFrame);
+  // Red at the point of the node through which the line runs: the line is in front.
+  const seen = async () => {
+    await settle();
+    const shot = (await page.screenshot()).toString('base64');
+    return page.evaluate(async ([shot, ids]) => {
+      const read = async (source, place) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = source.width; canvas.height = source.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(source, 0, 0);
+        return ['b1', 'a2', 'c'].filter(key => {
+          const [x, y] = place(key);
+          const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+          return r > 180 && g < 90 && b < 90;
+        }).join(' ');
+      };
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + shot;
+      await image.decode();
+      const ratio = image.width / innerWidth;
+      const path = window.app.renderer.connectorElements.get(ids.a + '-' + ids.a1);
+      const y = path.getPointAtLength(0).y;
+      // Near the left edge, away from the text.
+      const point = key => [window.app.lastLayoutData.find(info => info.id === ids[key]).x + 6, y];
+      const matrix = path.getScreenCTM();
+      const screen = await read(image, key => {
+        const at = new DOMPoint(...point(key)).matrixTransform(matrix);
+        return [at.x * ratio, at.y * ratio];
+      });
+      const { createMapSVG, renderMapToCanvas } = await import('/js/map_snapshot.js');
+      const options = { canvasEl: document.getElementById('canvas-transform'), svgEl: document.getElementById('svg-connectors'), scale: 1, background: '#ffffff' };
+      const { bounds } = await createMapSVG(options);
+      const picture = await renderMapToCanvas(options);
+      const scale = picture.width / bounds.width;
+      const exported = await read(picture, key => { const [x, y] = point(key); return [(x - bounds.x) * scale, (y - bounds.y) * scale]; });
+      return { screen, exported };
+    }, [shot, ids]);
+  };
+  expect(await seen()).toEqual({ screen: 'b1', exported: 'b1' });
+
+  // Free lines come first, then branch lines; in each group the higher level is last.
+  expect(await page.evaluate(ids => {
+    const { connectorElements, svg } = window.app.renderer;
+    const [low, high] = window.app.mindmap.connections.map(conn => connectorElements.get('free-' + conn.id));
+    const line = (from, to) => connectorElements.get(ids[from] + '-' + ids[to]);
+    const order = [low, high, line('b', 'b1'), line('a', 'a1'), line('root', 'b'), line('root', 'a')].map(path => [...svg.children].indexOf(path));
+    return order.every((place, index) => !index || place > order[index - 1]);
+  }, ids)).toBe(true);
+
+  // The part of the line over a node leaves clicks to the node.
+  const under = await page.locator(`.mindmap-node[data-node-id="${ids.b1}"]`).boundingBox();
+  await activate({ click: () => page.mouse.click(under.x + 4, under.y + under.height / 2), tap: () => page.touchscreen.tap(under.x + 4, under.y + under.height / 2) }, hasTouch);
+  expect(await page.evaluate(() => window.app.mindmap.selectedNodeId)).toBe(ids.b1);
+
+  // Nothing is left of the red line once it crosses no lower node.
+  await page.evaluate(id => { window.app.mindmap.findNode(id).customY = -250; window.app._doRenderMap(); }, ids.b1);
+  await settle();
+  await expect(page.locator('.line-layer .line-over-node[stroke-width="8"]')).toHaveCount(0);
 });
