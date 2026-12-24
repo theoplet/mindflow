@@ -20,8 +20,8 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
-  <link rel="stylesheet" href="css/canvas.css?v=93.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=144.0">
+  <link rel="stylesheet" href="css/canvas.css?v=150.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=150.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -507,6 +507,7 @@
   <!-- ==================== CONTEXT MENU ==================== -->
   <div id="context-menu" class="toolbar-dropdown" style="position: fixed; z-index: 1000;">
     <div class="context-colors">
+      <div id="context-group" hidden><strong></strong><span data-i18n="context.groupHelp"></span></div>
       <span id="context-color-title" data-i18n="context.color">Node color</span>
       <div class="color-picker" id="context-color-picker" role="group" aria-labelledby="context-color-title"></div>
     </div>
@@ -1142,6 +1143,7 @@
         <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Insert newline in text</td></tr>
         <tr><td><kbd>Space</kbd> / <kbd>F2</kbd></td><td>Edit node text</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>Delete selected node</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Click</kbd></td><td data-i18n="shortcuts.selectSeveral">Select several nodes (⌘ on a Mac)</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Redo</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / Paste branch & Images</td></tr>
@@ -1526,7 +1528,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=149.0"></script>
+  <script type="module" src="js/app.js?v=150.0"></script>
 </body>
 </html>
 

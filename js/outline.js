@@ -334,13 +334,13 @@ export function initOutline(app) {
     event.stopImmediatePropagation();
     return true;
   };
-  function copy(node,event) {
+  function copy(nodes,event) {
     const items=[];
     function visit(item,depth) {
       items.push({node:item,depth,content:nodeContent(app,item)});
       app.childrenByHeight(item).forEach(child=>visit(child,depth+1));
     }
-    visit(node,0);
+    for (const node of nodes) visit(node,0);
     const pictures=branchPictures(items.flatMap(item=>[...item.content.querySelectorAll('img')]));
     if (!(pictures instanceof Promise)) return copyRows(items,pictures,event);
     // A copy event ends before they load, so start a copy of our own then.
@@ -356,7 +356,8 @@ export function initOutline(app) {
     const data=outlineFormats(rows,token);
     last={token,plain:normalizeLines(data['text/plain']),branch:app.clipboard};
     const remember = () => app.clipboardActions.remember({plain:data['text/plain'],html:data['text/html']});
-    const copied = () => showToast(app.i18n.t('toast.copied'),'success',2000);
+    const branches = items.filter(item=>!item.depth).length;
+    const copied = () => showToast(branches>1 ? app.i18n.t('toast.copiedGroup').replace('{count}',branches) : app.i18n.t('toast.copied'),'success',2000);
     if (write(event,data)) { remember(); return copied(); }
     let ok=false;
     const onCopy=e=>{ ok=write(e,data); };

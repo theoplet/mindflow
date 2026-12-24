@@ -165,6 +165,11 @@
   z-index: calc(var(--z-nodes) + 10);
 }
 
+/* The other nodes of a group. The last picked one keeps the full glow. */
+.mindmap-node.selected.also-selected {
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.45) !important;
+}
+
 .mindmap-node.editing {
   border-color: var(--color-secondary);
   cursor: text;
@@ -350,7 +355,7 @@
 }
 
 .mindmap-node:hover .resize-handle,
-.mindmap-node.selected .resize-handle {
+.mindmap-node.selected:not(.also-selected) .resize-handle {
   opacity: 0.8;
 }
 
