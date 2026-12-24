@@ -1083,6 +1083,7 @@ test('selected font and literal characters survive saving and reopening a format
     window.getSelection().addRange(range);
   });
   if (hasTouch) await revealEditorFormatting(page);
+  await activate(page.locator('#right-fmt-expand'), hasTouch);
   await page.locator('#right-fmt-font-family').selectOption('Courier New');
   const styled = field.locator('span').filter({ hasText: 'Phần riêng' });
   await expect(styled).toHaveCSS('font-family', /Courier New/);
@@ -3687,4 +3688,54 @@ test('dragging an empty area with the mouse moves the map, and Shift + wheel mov
   await drawGesture(page, null, [{ x: 300, y: 500 }, { x: 340, y: 480 }, { x: 380, y: 500 }]);
   expect(await view()).toEqual(still);
   expect(await page.evaluate(() => window.app.mindmap.drawings.length)).toBe(1);
+});
+
+test('the node editor keeps one row of tools and opens text formatting below it', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const expand = page.locator('#right-fmt-expand');
+  const formatting = ['font-family', 'font-size', 'font-grow', 'font-shrink', 'bold', 'italic', 'underline', 'strike', 'indent', 'outdent'];
+  const always = ['undo', 'redo', 'bullet-list', 'numbered-list', 'color-btn', 'highlight-btn', 'align-left', 'align-center', 'align-right', 'expand'];
+  const insert = ['math-btn', 'drawing-btn', 'note', 'more'];
+  const boxes = names => Promise.all(names.map(name => page.locator(`#right-fmt-${name}`).boundingBox()));
+  const bar = await page.locator('#right-formatting-toolbar').boundingBox();
+  const inside = box => box.x >= bar.x && box.x + box.width <= bar.x + bar.width;
+
+  const row = await boxes(always);
+  expect(new Set(row.map(box => Math.round(box.y + box.height / 2))).size).toBe(1);
+  expect(row.every(inside)).toBe(true);
+  for (const name of formatting) await expect(page.locator(`#right-fmt-${name}`)).toBeHidden();
+
+  await field.fill('Chữ cần in đậm');
+  await selectEditorText(field, 'in đậm');
+  await activate(expand, hasTouch);
+  await expect(expand).toHaveAttribute('aria-expanded', 'true');
+  await expect(field).toBeFocused();
+  const tools = await boxes(formatting);
+  const [first] = await boxes(['undo']);
+  const [below] = await boxes(insert);
+  expect(tools.every(box => inside(box) && box.y >= first.y + first.height && box.y + box.height <= below.y)).toBe(true);
+
+  // The selected words are still the ones formatted, and the row stays for the next tool.
+  await activate(page.locator('#right-fmt-bold'), hasTouch);
+  await activate(page.locator('#right-fmt-italic'), hasTouch);
+  const styleOf = text => field.evaluate((editor, value) => {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.data.includes(value)) continue;
+      const { fontWeight, fontStyle } = getComputedStyle(node.parentElement);
+      return [node.data, Number(fontWeight) >= 600, fontStyle];
+    }
+    return null;
+  }, text);
+  expect(await styleOf('in đậm')).toEqual(['in đậm', true, 'italic']);
+  expect((await styleOf('Chữ cần'))?.slice(1)).toEqual([false, 'normal']);
+
+  await activate(expand, hasTouch);
+  await expect(page.locator('#right-text-tools')).toBeHidden();
+  await activate(expand, hasTouch);
+  await activate(page.locator('#btn-close-right-editor'), hasTouch);
+  await page.evaluate(() => window.app.openRightEditorPanel(window.app.mindmap.root.id));
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#right-text-tools')).toBeHidden();
 });
