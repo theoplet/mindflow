@@ -738,7 +738,7 @@
 #drive-link-bar:not([hidden]) {
   position: fixed;
   left: 50%;
-  bottom: 48px;
+  bottom: calc(var(--status-bar-height) + 8px);
   transform: translateX(-50%);
   z-index: var(--z-toolbar);
   display: flex;
@@ -895,7 +895,8 @@
 }
 
 :root {
-  --status-bar-height: calc(30px + env(safe-area-inset-bottom, 0px));
+  --status-bar-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  --status-bar-height: calc(var(--status-bar-size, 32px) + var(--status-bar-bottom));
 }
 
 /* 16. Toast notifications */
@@ -952,7 +953,7 @@
 /* 17. Zoom controls */
 #zoom-controls {
   position: fixed;
-  bottom: calc(var(--status-bar-height) + 12px);
+  bottom: var(--status-bar-bottom);
   left: max(16px, env(safe-area-inset-left, 0px));
   display: grid;
   grid-template-columns: 44px 44px;
@@ -1242,53 +1243,104 @@
   }
 }
 
-/* 18. Status bar / bottom info */
+/* 18. Status button, and the bar it opens */
 #status-bar {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  min-height: var(--status-bar-height);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "save stats";
-  align-items: center;
-  gap: 2px 8px;
-  padding: 2px max(8px, env(safe-area-inset-right, 0px)) calc(2px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  font-size: var(--text-xs);
-  line-height: 16px;
-  color: var(--color-text-muted);
-  z-index: var(--z-toolbar);
-  box-shadow: var(--shadow-md);
-  user-select: none;
-}
-
-#status-bar :is(.status-stats, .status-item) {
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: var(--status-bar-bottom);
+  /* Stop short of the zoom group in the other corner. */
+  max-width: calc(100vw - 150px);
   display: flex;
   align-items: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--color-text-secondary);
+  z-index: var(--z-toolbar);
+  box-shadow: var(--shadow-md);
 }
 
-#status-bar .status-item {
-  gap: 4px;
-}
-
-.status-save {
-  grid-area: save;
+#status-details:not([hidden]) {
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 6px 4px 6px 14px;
 }
 
-#save-status {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.status-item {
   white-space: nowrap;
 }
 
+.status-place {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  white-space: normal;
+}
+
+#status-drive-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: inherit;
+  text-decoration: none;
+}
+
+#status-drive-path[href] {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+#btn-status-bar {
+  position: relative;
+  flex: 0 0 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#btn-status-bar:hover {
+  background: var(--color-surface-hover);
+}
+
+/* The button looks small; a finger can still press a little around it. */
+#btn-status-bar::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+#btn-status-bar svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#status-bar:not(.open) .status-icon-close,
+#status-bar.open .status-icon-info {
+  display: none;
+}
+
 .save-indicator {
-  flex: 0 0 6px;
-  height: 6px;
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #22C55E;
 }
@@ -1297,11 +1349,11 @@
   background: #EAB308;
 }
 
-.status-stats {
-  grid-area: stats;
-  justify-self: end;
-  gap: 12px;
-  white-space: nowrap;
+@media (any-pointer: coarse) {
+  /* The zoom group is at the top here. */
+  #status-bar {
+    max-width: calc(100vw - 20px);
+  }
 }
 
 /* Floating quick actions. Only the handle and open buttons intercept the map. */

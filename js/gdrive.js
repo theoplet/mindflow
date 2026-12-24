@@ -324,7 +324,7 @@ export class GDrive {
    */
   async getFileMeta(fileId, resourceKey) {
     const headers = this._headers(fileId, resourceKey);
-    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime,md5Checksum,capabilities(canEdit)`, {
+    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime,md5Checksum,ownedByMe,capabilities(canEdit)`, {
       headers
     });
 
@@ -703,6 +703,13 @@ export class GDrive {
       id = folder.parents?.[0];
     }
     return { names, inMyDrive: Boolean(id && id === rootId) };
+  }
+
+  /** Where a file is in Drive now, read again so a move or rename shows. */
+  async fileLocation(fileId, resourceKey) {
+    this.folders.clear();
+    const file = await this.getFileMeta(fileId, resourceKey);
+    return { name: file.name, folderId: file.parents?.[0], ownedByMe: file.ownedByMe, ...await this.folderPath(file) };
   }
 
   /** Files of one folder share its lookup. A folder this account may not open gives null. */

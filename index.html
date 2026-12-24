@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=167.0">
   <link rel="stylesheet" href="css/canvas.css?v=167.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=167.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=168.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -1241,18 +1241,17 @@
 
   <!-- ==================== STATUS BAR ==================== -->
   <div id="status-bar">
-    <div class="status-item status-save">
+    <div id="status-details" hidden>
+      <span id="save-status" class="status-item">Auto-saved</span>
+      <span class="status-item status-place"><span aria-hidden="true">📁</span><a id="status-drive-path" target="_blank" rel="noopener"></a></span>
+      <span class="status-item"><span id="node-count">0</span>&nbsp;<span data-i18n="status.nodes">nodes</span></span>
+      <span class="status-item"><span data-i18n="status.zoom">Zoom</span>:&nbsp;<span id="status-zoom">100%</span></span>
+    </div>
+    <button id="btn-status-bar" type="button" aria-expanded="false" aria-controls="status-details">
+      <svg class="status-icon-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>
+      <svg class="status-icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
       <span class="save-indicator" id="save-indicator"></span>
-      <span id="save-status" data-i18n="status.autoSaved">Auto-saved</span>
-    </div>
-    <div class="status-stats">
-      <div class="status-item">
-        <span id="node-count">0</span>&nbsp;<span data-i18n="status.nodes">nodes</span>
-      </div>
-      <div class="status-item">
-        <span data-i18n="status.zoom">Zoom</span>:&nbsp;<span id="status-zoom">100%</span>
-      </div>
-    </div>
+    </button>
   </div>
 
   <!-- ==================== FLOATING NODE FORMATTING BAR (MS WORD STYLE) ==================== -->
@@ -1547,7 +1546,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=167.0"></script>
+  <script type="module" src="js/app.js?v=168.0"></script>
 </body>
 </html>
 
