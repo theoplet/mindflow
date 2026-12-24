@@ -305,7 +305,7 @@
   transform: translateX(calc(100% + 8px));
   min-width: 200px;
   max-width: 320px;
-  background: rgba(15, 23, 42, 0.95) !important;
+  background: rgba(17, 11, 28, 0.95) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1.5px solid var(--color-primary) !important;
@@ -827,6 +827,17 @@
   --canvas-background: #191c25;
   --canvas-grid: #2a303e;
   --canvas-connector: #6d778f;
+}
+/* Nodes on the map keep their own colors, apart from the purple toolbars and panels. */
+[data-theme='dark'] :is(#mindmap-canvas, .background-preview, .color-swatch) { --color-surface: #1E1E3F; }
+[data-theme='dark'] :is(#mindmap-canvas, .background-preview) {
+  --color-surface-hover: #2A2A52;
+  --color-border: #2D2D5E;
+}
+[data-theme='dark'] .hidden-node-list {
+  --color-surface: #1B122D;
+  --color-surface-hover: #2C1F48;
+  --color-border: #3E2D60;
 }
 [data-theme='dark'][data-palette='paper'] {
   --canvas-background: #242125;

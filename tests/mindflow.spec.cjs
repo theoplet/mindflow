@@ -1025,6 +1025,22 @@ test('a link opens the copy on this device at once, then updates after sign-in',
   await expect(tab.locator('.toast-error')).toBeVisible();
 });
 
+test('dark toolbars and the bubble are purple while nodes and their color swatches keep their colors', async ({ page }) => {
+  await page.evaluate(() => {
+    window.app.theme.setTheme('dark');
+    document.querySelector('#canvas-clipboard').hidden = false;
+  });
+  const purple = 'rgb(27, 18, 45)';
+  for (const id of ['#canvas-clipboard', '#context-menu', '#properties-panel', '#right-editor-panel', '#bubble-dialog']) {
+    await expect(page.locator(id)).toHaveCSS('background-color', purple);
+  }
+  await expect(page.locator('#toolbar')).toHaveCSS('background-color', 'rgba(27, 18, 45, 0.85)');
+
+  const surface = selector => page.locator(selector).first().evaluate(el => getComputedStyle(el).getPropertyValue('--color-surface').trim());
+  expect(await surface('.mindmap-node')).toBe('#1E1E3F');
+  expect(await surface('#color-picker .color-swatch')).toBe('#1E1E3F');
+});
+
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
   await page.evaluate(() => window.app.theme.setTheme('light'));
   const select = page.locator('#canvas-palette');
