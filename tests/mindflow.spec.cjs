@@ -3862,3 +3862,49 @@ test('the dot of a line shows on the parent also where a child is tucked under i
   }, ids);
   expect(dot).toEqual({ overlap: true, onEdge: true, seen: true });
 });
+
+test('tapping nodes with a finger while Ctrl is held selects several of them', async ({ page, hasTouch, browserName }) => {
+  test.skip(!hasTouch || browserName !== 'chromium', 'Uses the Chromium touchscreen input session.');
+  const ids = await page.evaluate(() => {
+    const { mindmap, canvas } = window.app;
+    const ids = ['Một', 'Hai', 'Ba'].map(text => mindmap.addChild(mindmap.root.id, text).id);
+    window.app._doRenderMap();
+    canvas.fitToView(window.app.lastBounds, 80, false);
+    return ids;
+  });
+  await page.waitForFunction(() => !window.app.renderPending && !window.app.renderer.connectorAnimFrame);
+  const touch = await page.context().newCDPSession(page);
+  const press = async (id, { ctrl = true, slip = 0, hold = 0 } = {}) => {
+    const box = await page.locator(`.mindmap-node[data-node-id="${id}"]`).boundingBox();
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const modifiers = ctrl ? 2 : 0;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point], modifiers });
+    if (slip) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: point.x + slip, y: point.y }], modifiers });
+    if (hold) await page.waitForTimeout(hold);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], modifiers });
+    // The browser may send a click after the tap. It must not undo the choice.
+    await page.waitForTimeout(400);
+  };
+  const picked = () => page.evaluate(list => [...window.app.mindmap.selectedIds].map(id => list.indexOf(id)).join(' '), ids);
+  const [one, two, three] = ids;
+
+  await press(one);
+  expect(await picked()).toBe('0');
+  await press(two);
+  await press(three, { slip: 6 });
+  expect(await picked()).toBe('0 1 2');
+  await press(two);
+  expect(await picked()).toBe('0 2');
+  await press(two, { slip: 60 });
+  expect(await picked()).toBe('0 2');
+  expect(await page.evaluate(() => window.app.mindmap.root.children.some(node => node.customX !== undefined || node.relativeX !== undefined))).toBe(false);
+  await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+
+  // Without Ctrl a tap selects one node, and holding the finger still opens the menu.
+  await press(two, { ctrl: false });
+  expect(await picked()).toBe('1');
+  await press(three);
+  await press(three, { ctrl: false, hold: 1200 });
+  await expect(page.locator('#context-menu')).toHaveClass(/\bopen\b/);
+  expect(await picked()).toBe('1 2');
+});
