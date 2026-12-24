@@ -17,6 +17,7 @@ import { $, showToast, generateId, debounce, deepClone, compressImageFile, escap
 import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
 import { Renderer } from './renderer.js';
+import { safeHTML } from './safe_html.js';
 import { Canvas } from './canvas.js';
 import { initActionBubble } from './action_bubble.js?v=100.0';
 import { initClipboardActions } from './clipboard_actions.js';
@@ -30,11 +31,11 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=143.0';
+import { I18n } from './i18n.js?v=146.0';
 import { AI } from './ai.js';
-import { GDrive } from './gdrive.js?v=143.0';
-import { DRIVE_CLIENT_ID } from './drive_config.js?v=143.0';
-import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=143.0';
+import { GDrive } from './gdrive.js?v=146.0';
+import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
+import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=144.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
@@ -408,10 +409,20 @@ export class App {
     showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
     try {
       const meta = await this.gdrive.getFileMeta(fileId, resourceKey);
-      if (local && link.md5 && link.md5 === meta.md5Checksum) return showLocal();
+      if (local && link.md5 && link.md5 === meta.md5Checksum && meta.capabilities?.canEdit !== false) return showLocal();
 
       const text = await this.gdrive.downloadFileText(fileId, resourceKey);
       const saved = await this.parseDriveMap(text);
+      const title = (meta.name || name || '').replace(/\.(mindflow|json)$/i, '') || saved.name;
+      // Without the right to edit, the map opens as this person's own copy. Any local version stays, unlinked.
+      if (meta.capabilities?.canEdit === false) {
+        this.gdrive.cancelAutoSave(fileId);
+        if (local) this.gdrive.setMapLink(local.id, {});
+        this.pendingDriveEntry = null;
+        this.openMapData(generateId(), title, saved.tree);
+        showToast(this.i18n.t('gdrive.openedCopy'), 'info', 7000);
+        return true;
+      }
       // Both sides changed, or an old link cannot tell: keep this browser's version as its own map.
       if (local && (link.edited || !link.md5)) {
         const tree = this.currentMapId === local.id ? this.mindmap.toJSON() : local.tree;
@@ -420,7 +431,6 @@ export class App {
         showToast(this.i18n.t('gdrive.keptCopy'), 'info', 7000);
       }
       const mapId = local?.id || generateId();
-      const title = (meta.name || name || '').replace(/\.(mindflow|json)$/i, '') || saved.name;
       this.gdrive.cancelAutoSave(fileId);
       this.openMapData(mapId, title, saved.tree);
       this.gdrive.setMapLink(mapId, {
@@ -2545,15 +2555,18 @@ export class App {
           item.style.cursor = 'pointer';
           item.innerHTML = `
             <div class="map-info">
-              <div class="map-name">${map.name || this.i18n.t('map.untitled')} ${isActive ? '<span class="active-badge">● Đang mở</span>' : ''}</div>
+              <div class="map-name"><span></span> ${isActive ? '<span class="active-badge">● Đang mở</span>' : ''}</div>
               <div class="map-date">${dateStr}</div>
             </div>
             <div class="map-actions">
-              <button class="toolbar-btn btn-delete-map" data-map-id="${map.id}" title="${this.i18n.t('map.delete')}" style="width: 28px; height: 28px; color: #EF4444;">
+              <button class="toolbar-btn btn-delete-map" title="${this.i18n.t('map.delete')}" style="width: 28px; height: 28px; color: #EF4444;">
                 <svg viewBox="0 0 24 24" style="width: 14px; height: 14px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
               </button>
             </div>
           `;
+
+          // A name can come from someone else's file.
+          item.querySelector('.map-name span').textContent = map.name || this.i18n.t('map.untitled');
 
           item.addEventListener('click', async (e) => {
             if (e.target.closest('.btn-delete-map')) return;
@@ -3187,7 +3200,9 @@ export class App {
         name.textContent = `📄 ${file.name}`;
         const date = document.createElement('div');
         date.className = 'map-date';
-        date.textContent = dateStr;
+        const owner = file.ownedByMe === false && file.owners?.[0]?.displayName;
+        date.textContent = [dateStr, owner && `${this.i18n.t('gdrive.sharedBy')} ${owner}`,
+          owner && this.i18n.t(file.capabilities?.canEdit ? 'gdrive.canEdit' : 'gdrive.canView')].filter(Boolean).join(' · ');
         details.append(name, date);
         item.append(details);
         item.addEventListener('click', async () => {
@@ -3281,17 +3296,17 @@ export class App {
     if (content) {
       let rawText = node.text || '';
       if (rawText.includes('katex-rendered')) {
-        const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = rawText;
-        tempDiv.querySelectorAll('.katex-rendered').forEach(el => {
+        const template = document.createElement('template');
+        template.innerHTML = rawText;
+        template.content.querySelectorAll('.katex-rendered').forEach(el => {
           const tex = el.querySelector('annotation')?.textContent;
           if (tex) el.replaceWith(document.createTextNode('\\(' + tex + '\\)'));
         });
-        rawText = tempDiv.innerHTML;
+        rawText = template.innerHTML;
       }
       const hasHtml = /<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td)\b[^>]*>/i.test(rawText);
       if (hasHtml) {
-        content.innerHTML = safeRichHTML(rawText, true);
+        content.innerHTML = safeRichHTML(safeHTML(rawText), true);
         prepareTables(content);
       } else {
         content.innerHTML = escapeNodeText(rawText).replaceAll('<br>', '\n');

@@ -1,5 +1,6 @@
 import { stripCitations } from './citations.js';
 import { safeRichHTML } from './rich_content.js';
+import { safeHTML } from './safe_html.js';
 import { $, createElement, createBezierEasing, escapeNodeText } from './utils.js';
 import { handleSmartTab, handleSmartEnter, handleSmartSpace, handleSmartBackspace, handleSmartInput } from './smart_editor.js';
 import { BASIC_NODE_MIN_HEIGHT, BASIC_NODE_MIN_WIDTH } from './layout.js';
@@ -1749,7 +1750,12 @@ export class Renderer {
     return false;
   }
 
+  // Everything a node shows passes here, so this is where markup from a file is made safe.
   formatNodeText(rawText) {
+    return safeHTML(this.formatNodeMarkup(rawText));
+  }
+
+  formatNodeMarkup(rawText) {
     if (!rawText) return '';
     const text = String(rawText);
 

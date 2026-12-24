@@ -301,7 +301,8 @@ test('incomplete GIS grants cannot appear connected or initiate Drive requests',
   for (const [response, code] of [
     [{ error: 'access_denied' }, 'access_denied'],
     [{ scope: 'https://www.googleapis.com/auth/drive.file' }, 'invalid_token'],
-    [{ access_token: 'mock', scope: 'openid email' }, 'insufficient_scope']
+    [{ access_token: 'mock', scope: 'openid email' }, 'insufficient_scope'],
+    [{ access_token: 'mock', scope: 'https://www.googleapis.com/auth/drive.file' }, 'insufficient_scope']
   ]) {
     api.respond = config => config.callback(response);
     await assert.rejects(api.drive.authorize(), { code });

@@ -2,6 +2,8 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
+  <!-- Only this site's own files and Google sign-in may run code, never markup from a map. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src * data: blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="MindFlow — A beautiful, keyboard-first mind mapping web application. Create, organize, and visualize your ideas with ease.">
   <meta name="theme-color" content="#0F0F23">
@@ -19,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=93.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=143.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=144.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -1522,7 +1524,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=143.0"></script>
+  <script type="module" src="js/app.js?v=146.0"></script>
 </body>
 </html>
 

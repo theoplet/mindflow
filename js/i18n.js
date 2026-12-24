@@ -360,7 +360,7 @@ export class I18n {
         'gdrive.mapLink': 'Link to this map',
         'gdrive.copyLink': 'Copy link',
         'gdrive.linkCopied': 'Link copied',
-        'gdrive.mapLinkHelp': 'Bookmark it to reopen this map. Only Google accounts with access to the Drive file can open it. Press Save to update it.',
+        'gdrive.mapLinkHelp': 'Bookmark it to reopen this map. Only your Google account can open it. Press Save to update it.',
         'gdrive.linkTitle': 'Open this map',
         'gdrive.linkSignIn': 'Sign in to Google to open this map from your Drive.',
         'gdrive.signIn': 'Sign in to Google',
@@ -373,6 +373,10 @@ export class I18n {
         'gdrive.conflictKept': 'Not saved to Drive, because the file was changed elsewhere. Your version is still on this device. Reload the page to see the Drive version.',
         'gdrive.localCopy': '(copy on this device)',
         'gdrive.keptCopy': 'Drive had a newer version. Your unsaved version was kept as a separate map in Open.',
+        'gdrive.sharedBy': 'Shared by',
+        'gdrive.canEdit': 'can edit',
+        'gdrive.canView': 'view only',
+        'gdrive.openedCopy': 'You can only view this file, so it opened as your own copy. Save to Drive to keep it as your file. The original stays as it is.',
 
         // Map management
         'map.untitled': 'Untitled Map',
@@ -751,7 +755,7 @@ export class I18n {
         'gdrive.mapLink': 'Link của sơ đồ này',
         'gdrive.copyLink': 'Sao chép link',
         'gdrive.linkCopied': 'Đã sao chép link',
-        'gdrive.mapLinkHelp': 'Lưu link này lại để lần sau mở đúng sơ đồ. Chỉ tài khoản Google có quyền với file trên Drive mới mở được. Bấm Lưu để cập nhật.',
+        'gdrive.mapLinkHelp': 'Lưu link này lại để lần sau mở đúng sơ đồ. Chỉ tài khoản Google của bạn mở được. Bấm Lưu để cập nhật.',
         'gdrive.linkTitle': 'Mở sơ đồ này',
         'gdrive.linkSignIn': 'Đăng nhập Google để mở sơ đồ từ Drive của bạn.',
         'gdrive.signIn': 'Đăng nhập Google',
@@ -764,6 +768,10 @@ export class I18n {
         'gdrive.conflictKept': 'Chưa lưu lên Drive vì file đã được sửa ở nơi khác. Bản của bạn vẫn còn trên máy này. Tải lại trang để xem bản trên Drive.',
         'gdrive.localCopy': '(bản trên máy này)',
         'gdrive.keptCopy': 'Drive có bản mới hơn. Bản chưa lưu của bạn được giữ thành sơ đồ riêng trong mục Mở.',
+        'gdrive.sharedBy': 'Chia sẻ bởi',
+        'gdrive.canEdit': 'được sửa',
+        'gdrive.canView': 'chỉ xem',
+        'gdrive.openedCopy': 'Bạn chỉ có quyền xem file này, nên nó mở thành bản sao của bạn. Bấm lưu lên Drive để giữ thành file của bạn. File gốc không đổi.',
 
         // Map management
         'map.untitled': 'Bản đồ chưa đặt tên',

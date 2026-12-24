@@ -499,16 +499,26 @@ async function useDrive(page, files, { signIn = true } = {}) {
     const req = route.request(), url = new URL(req.url()), id = url.pathname.split('/').pop();
     if (id === 'about') return route.fulfill({ json: { user: { displayName: 'Test', emailAddress: 'qa@example.invalid' } } });
     if (id === 'generateIds') return route.fulfill({ json: { ids: ['file-' + (files.size + 1)] } });
+    if (id === 'files' && req.method() === 'GET') {
+      // As in Drive, only the top shared folder is marked, and its contents are found through their parent.
+      const q = url.searchParams.get('q');
+      const inside = [...q.matchAll(/'([\w-]+)' in parents/g)].map(match => match[1]);
+      const match = file => inside.length ? inside.includes(file.parent)
+        : q.startsWith('sharedWithMe') ? file.sharedWithMe : !file.parent && !file.sharedWithMe;
+      return route.fulfill({ json: {
+        files: [...files].filter(([, file]) => match(file)).map(([id, { body, parent, sharedWithMe, ...file }]) => ({ id, ...file }))
+      } });
+    }
     if (req.method() === 'GET') {
       const file = files.get(id);
       if (!file) return route.fulfill({ status: 404, json: {} });
       return url.searchParams.get('alt') ? route.fulfill({ body: file.body })
-        : route.fulfill({ json: { id, name: file.name, md5Checksum: file.md5 } });
+        : route.fulfill({ json: { id, name: file.name, md5Checksum: file.md5, capabilities: file.capabilities } });
     }
     const parts = req.postData().split('\r\n\r\n').slice(1).map(part => part.split('\r\n--')[0]);
     const meta = JSON.parse(parts[0]);
     const file = { name: meta.name, body: parts[1], md5: 'v' + (files.writes = (files.writes || 0) + 1) };
-    files.set(meta.id || id, file);
+    files.set(meta.id || id, { ...files.get(id), ...file });
     return route.fulfill({ json: { id: meta.id || id, name: file.name, md5Checksum: file.md5 } });
   });
   if (signIn) await page.goto('/');
@@ -516,6 +526,48 @@ async function useDrive(page, files, { signIn = true } = {}) {
 
 const rootText = page => page.evaluate(() => window.app.mindmap.root?.text);
 const setRoot = (page, text) => page.evaluate(value => window.app.mindmap.updateNode(window.app.mindmap.root.id, { text: value }), text);
+
+test('a map from someone else cannot run code or take over the app', async ({ page, hasTouch }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const attacks = [
+    '<img src="x" onerror="window.hacked=1">',
+    '<span onmouseover="window.hacked=1" onclick="window.hacked=1" id="btn-gdrive" style="position:fixed;inset:0">phủ</span>',
+    '<b><svg onload="window.hacked=1"></svg><iframe srcdoc="<script>parent.hacked=1</script>"></iframe></b>',
+    '<img title="$x_1$ onerror=window.hacked=1 " src="x"> $\\href{javascript:window.hacked=1}{x}$',
+    '<span class="katex-rendered"><img src="x" onerror="window.hacked=1"></span>'
+  ];
+  // First with the browser's own block lifted, so the app's cleaning is tested by itself.
+  await page.route('**/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '') });
+  });
+  for (const blocked of [false, true]) {
+    if (blocked) await page.unroute('**/');
+    await page.goto('/');
+    await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(blocked ? 1 : 0);
+    await page.evaluate(async attacks => {
+      const app = window.app;
+      const evil = attacks[0];
+      const tree = { roots: [{ id: 'r', text: 'Gốc', icon: evil, notes: evil, children: [
+        ...attacks.map((text, i) => ({ id: 'n' + i, text, notes: evil, children: [] })),
+        { id: 'cite', text: '<span class="mf-cite" data-cite="n0" data-tint="none"></span> <b>trích</b>', children: [] }
+      ] }] };
+      const data = await app.parseDriveMap(JSON.stringify({ version: '1.0', name: evil, tree }));
+      app.openMapData('from-a-stranger', evil, data.tree);
+      app.saveCurrentMap(false);
+      for (let i = 0; i < attacks.length; i++) app.openRightEditorPanel('n' + i);
+      await app.showOpenMapModal();
+    }, attacks);
+    await expect(page.locator('#map-list .map-name').filter({ hasText: 'onerror' })).toHaveCount(1);
+    await expect(page.locator('.mindmap-node[data-node-id="cite"] b')).toHaveText('trích');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.hacked)).toBeUndefined();
+    expect(await page.locator('.mindmap-node [onerror], .mindmap-node [onclick], .mindmap-node [id="btn-gdrive"], .mindmap-node iframe, #right-editor-content [onerror]').count()).toBe(0);
+    expect(await page.locator('.node-text span', { hasText: 'phủ' }).evaluate(el => getComputedStyle(el).position)).not.toBe('fixed');
+  }
+  expect(errors).toEqual([]);
+});
 
 test('the built-in Client ID signs in without any setup and keeps the error list', async ({ page, hasTouch }) => {
   await page.unroute('**/js/drive_config.js*');
@@ -625,6 +677,56 @@ test('a map saved to Drive gets a link that reopens it on another computer and s
   const names = await page.evaluate(async () => (await window.app.storage.getMapListAsync()).length);
   expect(names).toBe(2);
   await context.close();
+});
+
+test('Open from Drive finds maps in shared folders and follows the rights set in Drive', async ({ page, hasTouch }) => {
+  const body = JSON.stringify({ version: '1.0', name: 'x', tree: { roots: [{ id: 'r', text: 'Bài của Lan', children: [] }] } });
+  const folder = { mimeType: 'application/vnd.google-apps.folder', ownedByMe: false };
+  const lan = {
+    md5: 'a', body, mimeType: 'application/octet-stream', ownedByMe: false, owners: [{ displayName: 'Lan' }]
+  };
+  const files = new Map([
+    ['top', { ...folder, name: 'Lớp 12', sharedWithMe: true }],
+    ['sub', { ...folder, name: 'Toán', parent: 'top' }],
+    ['edit', { ...lan, name: 'Được sửa.mindflow', parent: 'sub', modifiedTime: '2026-12-03T00:00:00Z', capabilities: { canEdit: true } }],
+    ['view', { ...lan, name: 'Chỉ xem.mindflow', parent: 'top', modifiedTime: '2026-12-02T00:00:00Z', capabilities: { canEdit: false } }],
+    ['mine', { name: 'Của tôi.json', mimeType: 'application/vnd.mindflow+json', md5: 'b', body, ownedByMe: true, modifiedTime: '2026-12-01T00:00:00Z' }]
+  ]);
+  await useDrive(page, files);
+  const openItem = async text => {
+    await activate(page.locator('#btn-gdrive'), hasTouch);
+    await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
+    await activate(page.locator('#gdrive-file-list .map-list-item').filter({ hasText: text }), hasTouch);
+    await expect.poll(() => rootText(page)).toBe('Bài của Lan');
+  };
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
+  await expect(page.locator('#gdrive-file-list .map-name')).toHaveText(['📄 Được sửa.mindflow', '📄 Chỉ xem.mindflow', '📄 Của tôi.json']);
+  await expect(page.locator('#gdrive-file-list .map-date')).toHaveText([/Shared by Lan · can edit$/, /Shared by Lan · view only$/, /^(?!.*Shared by)/]);
+  await page.evaluate(() => window.app.closeAllModals());
+
+  // View only: a separate copy, saved as this person's own file.
+  await openItem('Chỉ xem');
+  await expect(page).not.toHaveURL(/drive=/);
+  await setRoot(page, 'Bài của tôi');
+  await page.evaluate(() => window.app.handleGDriveSave());
+  await expect(page).toHaveURL(/drive=file-6$/);
+  expect(files.get('file-6').body).toContain('Bài của tôi');
+  expect(files.get('view').body).toBe(body);
+
+  // Can edit: the shared file itself changes.
+  await openItem('Được sửa');
+  await expect(page).toHaveURL(/drive=edit$/);
+  await setRoot(page, 'Cả nhóm sửa');
+  await page.evaluate(() => window.app.handleGDriveSave());
+  await expect.poll(() => files.get('edit').body).toContain('Cả nhóm sửa');
+
+  // The owner takes the edit right back: this device's version stays as a separate map.
+  files.set('edit', { ...files.get('edit'), body, capabilities: { canEdit: false } });
+  await page.reload();
+  await expect.poll(() => rootText(page)).toBe('Bài của Lan');
+  await expect(page).not.toHaveURL(/drive=/);
+  expect(await page.evaluate(async () => (await window.app.storage.getMapListAsync()).map(map => map.name))).toContain('Được sửa');
 });
 
 test('a link opens the copy on this device at once, then updates after sign-in', async ({ page, hasTouch }) => {
