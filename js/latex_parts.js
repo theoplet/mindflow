@@ -139,6 +139,23 @@ export function accent(name, base, bare) {
   return command([...bare.normalize('NFKC')].length > 1 && wide[name] || name, base);
 }
 
+/**
+ * The lines of a formula which was typed over several lines. TeX ignores line
+ * breaks, but a person who presses Enter expects one. Breaks inside of braces,
+ * of an environment such as cases or of \left...\right only lay out the source.
+ */
+export function formulaLines(tex) {
+  const lines = [''];
+  let depth = 0;
+  for (const [token] of tex.matchAll(/\\(?:begin|end)\{[^{}]*\}|\\[A-Za-z]+|\\[^]|%[^\n]*|[^]/g)) {
+    if (token === '{' || token === '\\left' || token.startsWith('\\begin{')) depth++;
+    else if (token === '}' || token === '\\right' || token.startsWith('\\end{')) depth--;
+    if (token === '\n' && !depth) lines.push('');
+    else lines[lines.length - 1] += token;
+  }
+  return lines.map(line => line.replace(/\\\\\s*$/, '').trim()).filter(line => line && !line.startsWith('%'));
+}
+
 /** A name such as sin or lim, which stands upright. */
 export function functionName(text) {
   const name = text.replace(invisible, '').replace(/\s+/g, ' ').trim();
