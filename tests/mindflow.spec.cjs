@@ -551,6 +551,8 @@ test('double-clicking a node shows the caret at the end of its text', async ({ p
     await page.keyboard.type('A');
     await expect(field).toHaveText(text + 'A');
   }
+  // Going to another node saved what was typed in the one before.
+  await expect(nodes.nth(0)).toHaveText('Topic 1A');
   // The same node keeps what is being typed.
   await nodes.nth(1).dblclick();
   await page.keyboard.type('B');
@@ -566,6 +568,51 @@ test('double-clicking a node shows the caret at the end of its text', async ({ p
   await nodes.nth(0).dblclick();
   await page.keyboard.type('C');
   await expect(field).toHaveText('Topic 1C');
+});
+
+test('switching nodes saves edits in the node that was open, and leaves an unedited one alone', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const [first, second] = app.mindmap.root.children;
+    const field = document.querySelector('#right-editor-content');
+    const picture = document.createElement('canvas').toDataURL();
+    const undoSteps = () => app.history.undoStack.length;
+    const result = { changed: [] };
+    const contents = {
+      plain: 'chữ', html: '<div>a <b>b</b></div>', math: 'cho $x^2$', table: '<table class="mf-table"><tbody><tr><td>1</td></tr></tbody></table>',
+      picture: `<div>x</div><img src="${picture}" style="width:50px">`, cite: `<div>xem <span data-cite="${second.id}"></span></div>`
+    };
+    for (const [name, text] of Object.entries(contents)) {
+      app.mindmap.updateNode(first.id, { text, images: name === 'plain' ? [{ src: picture, width: 160 }] : [] });
+      const steps = undoSteps();
+      app.startEditing(first.id);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      app.startEditing(second.id);
+      if (first.text !== text || undoSteps() !== steps) result.changed.push(name);
+      app.closeRightEditorPanel();
+    }
+    app.mindmap.updateNode(first.id, { text: 'cũ', images: [] });
+    // A picture that is still loading is waited for.
+    app.startEditing(first.id);
+    field.append(' mới');
+    let arrive;
+    const loading = new Promise(resolve => { arrive = resolve; }).then(() => { field.append(' ảnh'); app.imageSession.pending.delete(loading); });
+    app.imageSession.pending.add(loading);
+    const steps = undoSteps();
+    const switched = app.startEditing(second.id);
+    arrive();
+    await switched;
+    Object.assign(result, { saved: first.text, steps: undoSteps() - steps, open: field.textContent });
+    app.closeRightEditorPanel();
+    app.undo();
+    result.undone = app.mindmap.findNode(first.id).text;
+    // Closing without saving still drops the edits.
+    app.startEditing(second.id);
+    field.append(' bỏ');
+    app.closeRightEditorPanel();
+    result.closed = app.mindmap.findNode(second.id).text;
+    return result;
+  });
+  expect(result).toEqual({ changed: [], saved: 'cũ mới ảnh', steps: 1, open: 'Topic 2', undone: 'cũ', closed: 'Topic 2' });
 });
 
 test('undo and redo put the caret back at the edit', async ({ page, hasTouch }) => {

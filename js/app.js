@@ -1040,10 +1040,7 @@ export class App {
   // A new node opens with the caret in its text, ready to type.
   async editNewNode(node) {
     if (!node) return;
-    // Keep what was being typed in the node that was open before.
-    if (this.editingRightNodeId && this.getRightEditorSnapshot() !== this.openedEditorSnapshot) {
-      await this.applyRightEditorToNode();
-    }
+    if (this.hasUnsavedText(node.id)) await this.applyRightEditorToNode();
     this.mindmap.selectNode(node.id);
     // The editor takes its font size from the drawn node.
     this.renderPending = false;
@@ -1052,12 +1049,20 @@ export class App {
     $('#right-editor-content').focus({ preventScroll: true });
   }
 
-  startEditing(nodeId) {
+  /** Whether another node is open with text or pictures that are not saved in it yet. */
+  hasUnsavedText(nextId) {
+    return Boolean(this.editingRightNodeId && this.editingRightNodeId !== nextId &&
+      (this.imageSession?.pending.size || this.getRightEditorSnapshot() !== this.openedEditorSnapshot));
+  }
+
+  async startEditing(nodeId) {
     if (!nodeId) {
       const selected = this.mindmap.getSelectedNode();
       if (selected) nodeId = selected.id;
       else return;
     }
+    // Pictures still being pasted there have to arrive first.
+    if (this.imageSession?.pending.size && this.hasUnsavedText(nodeId)) await this.applyRightEditorToNode();
     this.openRightEditorPanel(nodeId);
     this.placeCaretAtEnd();
   }
@@ -3462,6 +3467,8 @@ export class App {
   openRightEditorPanel(nodeId) {
     const node = nodeId ? this.mindmap.findNode(nodeId) : this.mindmap.getSelectedNode();
     if (!node) return;
+    // Keep what was being typed in the node that was open before.
+    if (this.hasUnsavedText(node.id)) this.applyRightEditorToNode();
     this.drawing.setActive(false);
     this.nodeDrawingEditor.close(false);
 
