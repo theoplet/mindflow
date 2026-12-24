@@ -401,13 +401,16 @@
   text-indent: 0;
 }
 
-/* 7. Collapse toggle (Outset, Faded & Separated) */
-.collapse-toggle {
+/* 7. Collapse toggle, and the child count it turns into. Clear of the dots
+   where lines start on the edge, and grows away from the resize handle. */
+.collapse-toggle,
+.child-count {
   position: absolute;
-  right: -24px;
-  top: -10px;
-  width: 20px;
+  left: calc(100% + 4px);
+  bottom: -10px;
+  min-width: 20px;
   height: 20px;
+  padding: 0 4px;
   border-radius: var(--radius-full);
   background-color: var(--color-surface);
   border: 1.5px solid var(--color-border);
@@ -431,6 +434,17 @@
   color: #FFFFFF;
   border-color: var(--color-branch);
   transform: scale(1.25);
+}
+
+/* The count looks like a miniature node. Its colors stay out of the rule above
+   because exported pictures leave out hover rules. */
+.child-count {
+  min-width: 28px;
+  border-radius: 6px;
+  opacity: 1.0;
+  background-color: var(--color-branch);
+  color: #FFFFFF;
+  border-color: var(--color-branch);
 }
 
 .collapse-toggle:active {
@@ -527,25 +541,6 @@
 
 .hidden-node-list button:hover {
   background: var(--color-surface-hover);
-}
-
-/* 8. Child count badge */
-.child-count {
-  position: absolute;
-  right: -18px;
-  bottom: -10px;
-  background-color: var(--color-branch);
-  color: #FFFFFF;
-  font-size: 10px;
-  min-width: 18px;
-  height: 18px;
-  border-radius: var(--radius-full);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-  padding: 0 4px;
-  z-index: calc(var(--z-nodes) + 4);
 }
 
 /* 9. SVG Connectors & Path Customization */

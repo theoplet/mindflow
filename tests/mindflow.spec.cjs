@@ -1356,6 +1356,56 @@ test('the collapse button is faint until pointed at, then deep pink like the chi
   await expect(node.locator('.child-count')).toHaveCSS('background-color', pink);
 });
 
+test('the bottom right corner folds a branch, then its child count unfolds it', async ({ page, hasTouch }) => {
+  const ids = await page.evaluate(() => {
+    const map = window.app.mindmap;
+    const parent = map.addChild(map.root.id, 'Parent');
+    return [parent.id, ...['One', 'Two', 'Three'].map(text => map.addChild(parent.id, text).id)];
+  });
+  const node = page.locator(`.mindmap-node[data-node-id="${ids[0]}"]`);
+  const child = page.locator(`.mindmap-node[data-node-id="${ids[1]}"]`);
+  const button = node.locator('.collapse-toggle');
+  // Where the button sits from the corner of its node, without pan and zoom, and what a press on the resize handle hits.
+  const corner = () => button.evaluate(el => {
+    const card = el.parentElement;
+    const box = card.querySelector('.resize-handle').getBoundingClientRect();
+    const hits = [[.1, .1], [.5, .5], [.9, .9]].map(([x, y]) =>
+      document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)?.className);
+    return { left: el.offsetLeft - card.clientWidth, top: el.offsetTop + el.offsetHeight - card.clientHeight, hits };
+  });
+  await node.evaluate(el => window.app.canvas.centerOnPoint(
+    parseFloat(el.style.left) + el.offsetWidth, parseFloat(el.style.top) + el.offsetHeight));
+  await expect(button).toHaveText('▾');
+  await expect(node.locator('.child-count')).toHaveCount(0);
+  const open = await corner();
+  expect(open.left).toBeGreaterThanOrEqual(0);
+  expect(open.top).toBeGreaterThan(0);
+  expect(open.hits).toEqual(Array(3).fill('resize-handle'));
+
+  await activate(button, hasTouch);
+  await expect(child).toHaveCount(0);
+  await expect(node.locator('.child-count')).toHaveText('3');
+  await expect(node.locator('.child-count')).toHaveCSS('border-radius', '6px');
+  await expect(node.locator('.child-count')).toHaveCSS('width', '28px');
+  await expect(node.locator('button.collapse-toggle')).toHaveCount(1);
+  expect(await corner()).toEqual(open);
+
+  const svg = await downloadMap(page, hasTouch, 'svg');
+  expect(await page.evaluate(text => {
+    const xml = new DOMParser().parseFromString(text, 'image/svg+xml');
+    const found = [...xml.querySelectorAll('.child-count')].map(el => [el.localName, el.textContent]);
+    // The app's own styles would hide a rule missing from the picture, so look for it in the picture's.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(xml.querySelector('style').textContent);
+    const opacity = [...sheet.cssRules].filter(rule => rule.selectorText === '.child-count').map(rule => rule.style.opacity);
+    return { found, opacity };
+  }, svg.toString('utf8'))).toEqual({ found: [['span', '3']], opacity: ['1'] });
+
+  await activate(node.locator('.child-count'), hasTouch);
+  await expect(child).toBeVisible();
+  await expect(button).toHaveText('▾');
+});
+
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
   await page.evaluate(() => window.app.theme.setTheme('light'));
   const select = page.locator('#canvas-palette');
