@@ -249,17 +249,22 @@ export class App {
         customHeight: undefined
       });
     };
+    // Hitting a line while picking several nodes must not lose the others.
+    const picksNodes = e => addsToSelection(e) && this.mindmap.hasGroupSelection();
     this.renderer.onLineClick = (parentId, childId, pathEl, e) => {
+      if (picksNodes(e)) return;
       this.selectedConnectionId = null;
       if (this.renderer) this.renderer.selectedConnectionId = null;
       this.handleLineClick(parentId, childId, e);
     };
     this.renderer.onFreeLineClick = (connectionId, pathEl, e) => {
+      if (picksNodes(e)) return;
       this.handleFreeConnectionClick(connectionId, e);
     };
 
     // Set up mindmap event listeners
     this.mindmap.on('selectionChanged', ({ nodeId }) => {
+      if (nodeId && (this.selectedLineChildId || this.selectedConnectionId)) this.clearLineSelection();
       this.renderer.updateSelection(this.mindmap.selectedIds, nodeId);
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
@@ -295,7 +300,8 @@ export class App {
     this.canvas.on('change', ({ scale }) => {
       $('#zoom-level').textContent = `${Math.round(scale * 100)}%`;
       $('#status-zoom').textContent = `${Math.round(scale * 100)}%`;
-      this.hideAllContextBoxes();
+      // A selected line stays selected, as nodes do, so that it can still be deleted.
+      this.hideContextBoxes();
     });
 
     // Initialize keyboard shortcuts
@@ -577,7 +583,7 @@ export class App {
     this.createNewMap();
   }
 
-  hideAllContextBoxes() {
+  hideContextBoxes() {
     this.hideContextMenu();
     $('#node-formatting-bar')?.classList.add('hidden');
     $('#line-context-box')?.classList.add('hidden');
@@ -585,11 +591,58 @@ export class App {
     $('#line-menu')?.classList.remove('open');
     $('#fmt-highlight-palette')?.classList.add('hidden');
     $('#fmt-color-palette')?.classList.add('hidden');
+  }
+
+  hideAllContextBoxes() {
+    this.hideContextBoxes();
+    this.clearLineSelection();
+  }
+
+  clearLineSelection() {
+    const changed = this.allLinesSelected || this.selectedLineChildId || this.selectedConnectionId;
     this.allLinesSelected = false;
     this.selectedLineChildId = null;
     this.selectedConnectionId = null;
     if (this.renderer) this.renderer.selectedConnectionId = null;
     $('#btn-select-all-lines')?.classList.remove('active');
+    if (changed) this.renderMap();
+  }
+
+  /** Whether one line is selected and still shows on the map. */
+  hasSelectedLine() {
+    if (this.selectedConnectionId) {
+      const line = this.mindmap.connections.find(({ id }) => id === this.selectedConnectionId);
+      return Boolean(line) && this.mindmap.isNodeVisible(line.fromId) && this.mindmap.isNodeVisible(line.toId);
+    }
+    return Boolean(this.selectedLineChildId) && !this.mindmap.isRoot(this.selectedLineChildId) &&
+      this.mindmap.isNodeVisible(this.selectedLineChildId);
+  }
+
+  /**
+   * Delete the selected line. A branch line has no life of its own, so the node
+   * it leads to becomes a free central topic and keeps its branch.
+   */
+  deleteSelectedLine() {
+    if (!this.hasSelectedLine()) return false;
+    if (this.selectedConnectionId) {
+      this.mindmap.removeConnection(this.selectedConnectionId);
+      showToast('Đã xóa đường nối tự do!', 'success', 2000);
+    } else {
+      this.mindmap.detachNode(this.selectedLineChildId);
+      showToast('Tách Node thành công! Node đã trở thành Central Topic tự do.', 'success', 2500);
+    }
+    $('#line-context-box')?.classList.add('hidden');
+    this.clearLineSelection();
+    return true;
+  }
+
+  /** Nodes and a line are never selected together, or Delete could remove the wrong one. */
+  deselectNodes() {
+    // Before deselecting, so that it can find the node being edited.
+    if (this.isEditing) this.stopEditing();
+    if (this.mindmap?.getSelectedNode()) this.mindmap.selectNode(null);
+    this.savedTextRange = null;
+    try { window.getSelection().removeAllRanges(); } catch (err) {}
   }
 
   createNewMap() {
@@ -604,6 +657,7 @@ export class App {
 
     // Re-register events cleanly
     this.mindmap.on('selectionChanged', ({ nodeId }) => {
+      if (nodeId && (this.selectedLineChildId || this.selectedConnectionId)) this.clearLineSelection();
       this.renderer.updateSelection(this.mindmap.selectedIds, nodeId);
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
@@ -782,6 +836,8 @@ export class App {
         const stillVisible = prevSelectedIds.filter(id => this.mindmap.isNodeVisible(id));
         if (stillVisible.length) {
           this.mindmap.setSelection(stillVisible);
+        } else if (this.hasSelectedLine()) {
+          this.mindmap.selectNode(null);
         } else if (this.mindmap.root) {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
@@ -807,6 +863,8 @@ export class App {
         const stillVisible = prevSelectedIds.filter(id => this.mindmap.isNodeVisible(id));
         if (stillVisible.length) {
           this.mindmap.setSelection(stillVisible);
+        } else if (this.hasSelectedLine()) {
+          this.mindmap.selectNode(null);
         } else if (this.mindmap.root) {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
@@ -1142,6 +1200,7 @@ export class App {
   }
 
   handleLineClick(parentId, childId, e) {
+    this.deselectNodes();
     this.selectedLineChildId = childId;
     this.allLinesSelected = false;
     $('#btn-select-all-lines')?.classList.remove('active');
@@ -1193,6 +1252,7 @@ export class App {
   }
 
   handleFreeConnectionClick(connectionId, e) {
+    this.deselectNodes();
     this.selectedConnectionId = connectionId;
     if (this.renderer) this.renderer.selectedConnectionId = connectionId;
     this.selectedLineChildId = null;
@@ -1314,9 +1374,15 @@ export class App {
       },
       deleteNode: () => {
         if (this.deleteSelectedGroup()) return;
+        if (this.deleteSelectedLine()) {
+          // Holding the key down must not go on to delete the node set free.
+          this.mindmap.selectNode(null);
+          return;
+        }
         const selected = this.mindmap.getSelectedNode();
         if (!selected) {
-          showToast(this.i18n.t('toast.noSelection'), 'info', 2000);
+          showToast(this.allLinesSelected ? 'Vui lòng chọn 1 line cụ thể để xóa'
+            : this.i18n.t('toast.noSelection'), 'info', 2000);
           return;
         }
         if (selected.id === this.mindmap.root?.id) {
@@ -2168,12 +2234,7 @@ export class App {
 
     $('#line-box-close')?.addEventListener('click', () => {
       box.classList.add('hidden');
-      this.allLinesSelected = false;
-      this.selectedLineChildId = null;
-      this.selectedConnectionId = null;
-      if (this.renderer) this.renderer.selectedConnectionId = null;
-      $('#btn-select-all-lines')?.classList.remove('active');
-      this.renderMap();
+      this.clearLineSelection();
     });
 
     const bindLineStyle = (selector, setting, property, readValue) => {
@@ -2245,21 +2306,7 @@ export class App {
     }
 
     $('#btn-delete-line')?.addEventListener('click', () => {
-      if (this.selectedConnectionId) {
-        this.mindmap.removeConnection(this.selectedConnectionId);
-        this.selectedConnectionId = null;
-        if (this.renderer) this.renderer.selectedConnectionId = null;
-        box.classList.add('hidden');
-        showToast('Đã xóa đường nối tự do!', 'success', 2000);
-        this.renderMap();
-      } else if (this.selectedLineChildId) {
-        this.mindmap.detachNode(this.selectedLineChildId);
-        this.selectedLineChildId = null;
-        box.classList.add('hidden');
-        showToast('Tách Node thành công! Node đã trở thành Central Topic tự do.', 'success', 2500);
-      } else {
-        showToast('Vui lòng chọn 1 line cụ thể để tách node', 'info', 2000);
-      }
+      if (!this.deleteSelectedLine()) showToast('Vui lòng chọn 1 line cụ thể để tách node', 'info', 2000);
     });
   }
 
@@ -2601,18 +2648,12 @@ export class App {
   setupCanvasClickListener() {
     const deselectAndExitNode = (e) => {
       if (e && e.target && e.target.closest && e.target.closest('.mindmap-node')) return;
+      // The clicks of a double click on a line have selected it already.
+      if (e?.target?.closest?.('.connector-path, .connector-hit-area, .free-connector-path, .free-connector-hit-area, .connector-label-group')) return;
       // Missing a node while picking several must not lose the others.
       if (e && addsToSelection(e) && this.mindmap?.hasGroupSelection()) return;
 
-      // IMPORTANT: stopEditing FIRST (before deselect) so it can find the editing node
-      if (this.isEditing) {
-        this.stopEditing();
-      }
-      if (this.mindmap && this.mindmap.getSelectedNode()) {
-        this.mindmap.selectNode(null);
-      }
-      this.savedTextRange = null;
-      try { window.getSelection().removeAllRanges(); } catch (err) {}
+      this.deselectNodes();
       this.hideAllContextBoxes();
     };
 
