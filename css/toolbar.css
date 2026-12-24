@@ -302,7 +302,7 @@
 }
 
 .color-swatch[data-color] {
-  background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--color-surface));
+  background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--node-color-base, var(--color-surface)));
 }
 
 .color-swatch[data-color='#FFFFFF'] { background: #fff; }
