@@ -215,7 +215,7 @@
 
 .mindmap-node[data-node-color] {
   --node-text-base-color: var(--color-text);
-  background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--color-surface));
+  background: color-mix(in srgb, var(--custom-node-color) var(--node-color-strength), var(--node-color-base, var(--color-surface)));
   border-left: none;
 }
 
@@ -828,17 +828,8 @@
   --canvas-grid: #2a303e;
   --canvas-connector: #6d778f;
 }
-/* Nodes on the map keep their own colors, apart from the purple toolbars and panels. */
-[data-theme='dark'] :is(#mindmap-canvas, .background-preview, .color-swatch) { --color-surface: #1E1E3F; }
-[data-theme='dark'] :is(#mindmap-canvas, .background-preview) {
-  --color-surface-hover: #2A2A52;
-  --color-border: #2D2D5E;
-}
-[data-theme='dark'] .hidden-node-list {
-  --color-surface: #1B122D;
-  --color-surface-hover: #2C1F48;
-  --color-border: #3E2D60;
-}
+/* Colored nodes and their swatches are mixed with this, so their colors don't follow the purple surface. */
+[data-theme='dark'] { --node-color-base: #1E1E3F; }
 [data-theme='dark'][data-palette='paper'] {
   --canvas-background: #242125;
   --canvas-grid: #37323a;

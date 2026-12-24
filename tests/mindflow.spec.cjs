@@ -1025,7 +1025,7 @@ test('a link opens the copy on this device at once, then updates after sign-in',
   await expect(tab.locator('.toast-error')).toBeVisible();
 });
 
-test('dark toolbars and the bubble are purple while nodes and their color swatches keep their colors', async ({ page }) => {
+test('dark toolbars and the bubble are purple like uncolored nodes, while colored nodes keep their colors', async ({ page }) => {
   await page.evaluate(() => {
     window.app.theme.setTheme('dark');
     document.querySelector('#canvas-clipboard').hidden = false;
@@ -1036,9 +1036,15 @@ test('dark toolbars and the bubble are purple while nodes and their color swatch
   }
   await expect(page.locator('#toolbar')).toHaveCSS('background-color', 'rgba(27, 18, 45, 0.85)');
 
-  const surface = selector => page.locator(selector).first().evaluate(el => getComputedStyle(el).getPropertyValue('--color-surface').trim());
-  expect(await surface('.mindmap-node')).toBe('#1E1E3F');
-  expect(await surface('#color-picker .color-swatch')).toBe('#1E1E3F');
+  const node = page.locator('.mindmap-node:not(.root-node)').first();
+  await expect(node).toHaveCSS('background-color', purple);
+  await node.evaluate(el => {
+    el.style.transition = 'none';
+    el.dataset.nodeColor = '#3B82F6';
+    el.style.setProperty('--custom-node-color', '#3B82F6');
+  });
+  // 45% blue over the navy the mix has always used.
+  await expect(node).toHaveCSS('background-color', 'color(srgb 0.168824 0.294118 0.57)');
 });
 
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
