@@ -1793,6 +1793,65 @@ test('a function with a condition reaches Word with its operand, so that a gap f
   expect(operands).toEqual([['f(x)'], ['minyf(x,y)', 'f(x,y)'], ['(a+b)x'], [], ['f']]);
 });
 
+test('a formula next to text keeps the condition under max, and only then changes its look', async ({ page }) => {
+  const seen = await page.evaluate(async () => {
+    const { formulaMarkup } = await import('/js/formula_clipboard.js');
+    return ['Ta có \\[\\max_{x \\in S} f(x)\\] nhé', 'Ta có $\\max_{x \\in S} f(x)$ nhé', 'Ta có \\[x_n + \\frac{a}{b}\\] nhé'].map(text => {
+      const box = document.createElement('div');
+      box.innerHTML = window.app.renderer.formatNodeText(text);
+      const formula = box.querySelector('.katex-rendered');
+      return {
+        block: formula.matches('.katex-block'),
+        under: !!formula.querySelector('munder'),
+        tex: formula.querySelector('annotation').textContent,
+        latex: formulaMarkup(formula, { asLatex: true }).tex
+      };
+    });
+  });
+  expect(seen).toEqual([
+    { block: false, under: true, tex: '\\max_{x \\in S} f(x)', latex: '\\[\\max_{x \\in S} f(x)\\]' },
+    { block: false, under: false, tex: '\\max_{x \\in S} f(x)', latex: '$\\max_{x \\in S} f(x)$' },
+    { block: false, under: false, tex: 'x_n + \\frac{a}{b}', latex: '$x_n + \\frac{a}{b}$' }
+  ]);
+});
+
+test('Enter inside a formula starts a new line in the node and in the preview', async ({ page, hasTouch }) => {
+  const cases = '\\begin{cases} x = 2, & \\text{if } a > 0 \\\\\n x = 5, & \\text{if } a \\le 0 \\end{cases}';
+  const source = '\\max_{x \\in X} \\min_{y \\in Y} f(x, y)\n\n\nfgfg\ngf ' + cases;
+  const lines = await page.evaluate(([source, cases]) => {
+    const node = document.querySelector('.root-node .node-text');
+    const read = text => {
+      node.innerHTML = window.app.renderer.formatNodeText(text);
+      return [...node.querySelectorAll('.katex-rendered')].map(el => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return { tex: el.querySelector('annotation')?.textContent, top, bottom, under: el.querySelectorAll('munder').length };
+      });
+    };
+    return {
+      typed: read('dsf \\[' + source + '\\]'),
+      edited: read('dsf \\[' + source.replaceAll('&', '&amp;').replaceAll('>', '&gt;').replaceAll('\n', '<br>') + '\\]'),
+      two: read('a \\[x = 1\ny = 2\\] b'),
+      whole: ['\\frac{a\n}{b}', '\\left( a\n+ b \\right)', 'a &= b \\\\\n c', cases].map(tex => read('\\[' + tex + '\\]').length)
+    };
+  }, [source, cases]);
+  for (const [first, second, third, ...more] of [lines.typed, lines.edited]) {
+    expect(more).toEqual([]);
+    expect(first.under).toBe(2);
+    expect(second.tex).toBe('fgfg');
+    expect(third.tex).toContain('\\begin{cases}');
+    expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);
+    expect(third.top).toBeGreaterThanOrEqual(second.bottom - 1);
+  }
+  expect(lines.two.map(line => line.tex)).toEqual(['x = 1', 'y = 2']);
+  expect(lines.two[1].top).toBeGreaterThan(lines.two[0].top + 5);
+  expect(lines.whole).toEqual([1, 1, 1, 1]);
+
+  await openRootEditor(page, hasTouch);
+  await page.locator('#right-fmt-math-btn').click();
+  await page.locator('#math-input-latex').fill(source);
+  await expect(page.locator('#math-live-preview .katex-display')).toHaveCount(3);
+});
+
 test('image width steps by 10 px from a custom width', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');

@@ -141,7 +141,8 @@ export function formulaPicture(rendered, { color = '#000', size = shownSize } = 
 }
 
 /** LaTeX with the marks by which MindFlow and most add-ons find a formula. */
-function delimited(tex, display) {
+function delimited(tex, display, tall = false) {
+  if (tall) return '\\[' + tex + '\\]';
   if (/[$\n]/.test(tex)) return display ? '\\[' + tex + '\\]' : '\\(' + tex + '\\)';
   return display ? '$$' + tex + '$$' : '$' + tex + '$';
 }
@@ -156,13 +157,15 @@ export function formulaMarkup(rendered, { asLatex = false, ...look } = {}) {
   const tex = rendered.querySelector('annotation[encoding="application/x-tex"]')?.textContent || rendered.textContent;
   if (!math || math.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') return { tex };
   const display = math.getAttribute('display') === 'block';
-  if (asLatex) return { tex: delimited(tex, display), display };
+  // A \[...\] formula next to text keeps its conditions underneath.
+  const tall = !display && !!math.querySelector('mstyle[displaystyle="true"]') && !/\\(?:displaystyle|dfrac|dbinom)/.test(tex);
+  if (asLatex) return { tex: delimited(tex, display, tall), display };
   math.querySelectorAll('annotation,annotation-xml').forEach(el => el.remove());
   const semantics = math.querySelector('semantics');
   if (semantics) semantics.replaceWith(...semantics.childNodes);
   joinWords(math);
   giveOperands(math);
-  return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered, look), tex, display) };
+  return { tex, display, html: formulaHTML(new XMLSerializer().serializeToString(math), formulaPicture(rendered, look), tex, display ? 'block' : tall ? 'line' : '') };
 }
 
 const applies = '\u2061'; // The invisible sign between a function and its operand.
@@ -228,7 +231,7 @@ export function portableFormulas(html, render) {
 function formulaHTML(math, picture, tex, display) {
   const fallback = picture
     ? `<img src="${picture.src}" width="${picture.width}" height="${picture.height}" alt="${attribute(tex)}" ` +
-      `${formulaSource}="${attribute(tex)}"${display ? ' data-display="block"' : ''}>`
+      `${formulaSource}="${attribute(tex)}"${display && ` data-display="${display}"`}>`
     : attribute(tex);
   return '<!--[if gte msEquation 12]>' + math + '<![endif]--><![if !msEquation]>' + fallback + '<![endif]>';
 }
@@ -238,6 +241,6 @@ export function restoreFormulas(root) {
   for (const image of root.querySelectorAll(`img[${formulaSource}]`)) {
     const tex = image.getAttribute(formulaSource);
     for (let node = image.previousSibling; node?.nodeType === 8; node = image.previousSibling) node.remove();
-    image.replaceWith(delimited(tex, image.dataset.display === 'block'));
+    image.replaceWith(delimited(tex, image.dataset.display === 'block', image.dataset.display === 'line'));
   }
 }

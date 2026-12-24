@@ -1,4 +1,5 @@
 import { $, showToast } from './utils.js';
+import { formulaLines } from './latex_parts.js';
 
 const mathDelimiters = [
   ['\\[', /^\\\[([\s\S]*?)\\\]/, true],
@@ -132,6 +133,17 @@ export class MathEditor {
     return { raw, source, delimited: true, display };
   }
 
+  /** The map shows each line apart, if each can stand alone. */
+  previewLines(lines, options) {
+    const rows = lines.map(() => document.createElement('div'));
+    try {
+      lines.forEach((line, i) => window.katex.render(line, rows[i], options));
+    } catch {
+      return;
+    }
+    this.preview.replaceChildren(...rows);
+  }
+
   updatePreview() {
     if (!this.preview || !this.textarea) return;
     const formula = this.getFormula();
@@ -142,8 +154,11 @@ export class MathEditor {
       this.preview.textContent = 'Nhập một công thức mỗi lần và kiểm tra cặp dấu LaTeX.';
     } else if (window.katex) {
       try {
-        window.katex.render(formula.source, this.preview, { displayMode: formula.display, throwOnError: true, maxExpand: 1000 });
+        const options = { displayMode: formula.display, throwOnError: true, maxExpand: 1000 };
+        window.katex.render(formula.source, this.preview, options);
         this.isValid = true;
+        const lines = formula.display ? formulaLines(formula.source) : [];
+        if (lines.length > 1) this.previewLines(lines, options);
       } catch (error) {
         this.preview.textContent = 'Lỗi cú pháp LaTeX: ' + error.message;
       }

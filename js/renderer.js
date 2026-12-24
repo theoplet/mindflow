@@ -10,6 +10,7 @@ import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
 import { LineLayers, orderLines } from './line_layers.js';
 import { showNodeIcon } from './node_icons.js';
+import { formulaLines } from './latex_parts.js';
 
 let gapId = 0;
 // On a Mac, Control + click is a right click, and Command + click adds to the selection.
@@ -18,7 +19,11 @@ export const addsToSelection = e => Boolean(e.metaKey || e.ctrlKey && !onMac);
 
 const nodeToggleSelector = '.mf-cite, .collapse-toggle, .node-visibility-control, a[href], .node-notes-popover, .node-notes-badge';
 const NODE_CORNER_RADIUS = 12;
+// What takes a condition underneath when it stands in a display formula.
+const takesLimits = /\\(?:max|min|sup|inf|lim|limsup|liminf|argmax|argmin|sum|prod|bigcup|bigcap|operatorname\*\{[^{}]*\})\s*[_^]/;
 const nodeTextTags = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td)\b[^>]*>)/gi;
+
+const escapeFormula = tex => tex.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function getEditorLineBreaks(text) {
   const breaks = [];
@@ -1774,25 +1779,55 @@ export class Renderer {
     this.editingInitialText = null;
   }
 
-  renderKaTeX(rawFormula, isDisplay) {
-    if (!rawFormula) return '';
-    
+  formulaSource(rawFormula) {
     // Preserve source line boundaries so a TeX command or comment stops at the right place.
-    const formula = String(rawFormula)
+    return String(rawFormula)
       .replace(/<\/?(?:br|div|p|ul|ol|li)(?=[\s/>])[^>]*>/gi, '\n')
       .replace(/<\/?(?:span|b|strong|i|em|u|s|strike|font|mark)(?=[\s/>])[^>]*>/gi, '')
       .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, entity) => ({
         amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' '
       })[entity]);
+  }
+
+  /**
+   * A \[...\] or $$...$$ formula, with each line typed in it on a line of its own.
+   * Text before or after it shares the first or the last line.
+   */
+  renderDisplayFormula(rawFormula, textBefore, textAfter) {
+    const source = this.formulaSource(rawFormula);
+    let lines = source.trim().includes('\n') ? formulaLines(source) : [];
+    if (lines.length > 1) {
+      try {
+        for (const line of lines) window.katex.renderToString(line, { throwOnError: true });
+      } catch {
+        lines = []; // The parts do not stand alone, so the breaks were not meant.
+      }
+    }
+    if (lines.length < 2) return this.renderKaTeX(rawFormula, !textBefore && !textAfter, true);
+    const last = lines.length - 1;
+    const parts = lines.map((line, i) => {
+      const inline = !i && textBefore || i === last && textAfter;
+      return this.renderKaTeX(escapeFormula(line), !inline, true);
+    });
+    // Blocks break the line by themselves.
+    return parts.join(last === 1 && textBefore && textAfter ? '<br>' : '');
+  }
+
+  renderKaTeX(rawFormula, isDisplay, withLimits = false) {
+    if (!rawFormula) return '';
+    const formula = this.formulaSource(rawFormula).trim();
+    // Next to text, the condition of max or lim still belongs underneath.
+    const style = !isDisplay && withLimits && takesLimits.test(formula) ? '\\displaystyle ' : '';
 
     if (!this.katexCache) this.katexCache = new Map();
-    const cacheKey = `${isDisplay ? 'D' : 'I'}:${formula}`;
+    const cacheKey = `${isDisplay ? 'D' : 'I'}:${style}${formula}`;
     if (this.katexCache.has(cacheKey)) {
       return this.katexCache.get(cacheKey);
     }
 
     try {
-      const html = window.katex.renderToString(formula.trim(), { displayMode: isDisplay, throwOnError: false });
+      const html = window.katex.renderToString(style + formula, { displayMode: isDisplay, throwOnError: false })
+        .replace('<annotation encoding="application/x-tex">' + style, '<annotation encoding="application/x-tex">');
       const rendered = isDisplay ? `<div class="katex-rendered katex-block">${html}</div>` : `<span class="katex-rendered">${html}</span>`;
       if (this.katexCache.size > 2000) {
         const firstKey = this.katexCache.keys().next().value;
@@ -1881,14 +1916,14 @@ export class Renderer {
     const mathRegex = /(\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|\\begin\{([a-zA-Z*]+)\}[\s\S]*?\\end\{\2\}|(?<!\\)\$(?:\\.|[^$\\\n])+?(?<!\\)\$)/g;
     let lineBreaks;
     let breakIndex = 0;
-    const isDisplayOnOwnLine = (start, end) => {
+    const textBeside = (start, end) => {
       lineBreaks ??= getEditorLineBreaks(text);
       while (lineBreaks[breakIndex]?.end <= start) breakIndex++;
       const lineStart = lineBreaks[breakIndex - 1]?.end || 0;
       let after = breakIndex;
       while (lineBreaks[after]?.start < end) after++;
-      return !hasVisibleLineContent(text.slice(lineStart, start)) &&
-        !hasVisibleLineContent(text.slice(end, lineBreaks[after]?.start));
+      return [hasVisibleLineContent(text.slice(lineStart, start)),
+        hasVisibleLineContent(text.slice(end, lineBreaks[after]?.start))];
     };
 
     let lastIdx = 0;
@@ -1910,13 +1945,11 @@ export class Renderer {
       }
       let formula = '';
       let isDisplay = false;
+      let beside = null;
 
-      if (fullMatch.startsWith('\\[') && fullMatch.endsWith('\\]')) {
+      if (fullMatch.startsWith('\\[') || fullMatch.startsWith('$$')) {
         formula = fullMatch.slice(2, -2);
-        isDisplay = isDisplayOnOwnLine(match.index, mathRegex.lastIndex);
-      } else if (fullMatch.startsWith('$$') && fullMatch.endsWith('$$')) {
-        formula = fullMatch.slice(2, -2);
-        isDisplay = isDisplayOnOwnLine(match.index, mathRegex.lastIndex);
+        beside = textBeside(match.index, mathRegex.lastIndex);
       } else if (fullMatch.startsWith('\\(') && fullMatch.endsWith('\\)')) {
         formula = fullMatch.slice(2, -2);
         isDisplay = false;
@@ -1936,7 +1969,7 @@ export class Renderer {
       }
 
       if (formula) {
-        result += this.renderKaTeX(formula, isDisplay);
+        result += beside ? this.renderDisplayFormula(formula, ...beside) : this.renderKaTeX(formula, isDisplay);
       } else {
         result += escapeText(fullMatch);
       }
