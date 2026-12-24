@@ -562,6 +562,28 @@
   filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 2px currentColor);
 }
 
+.line-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* A click there goes to the node under the line. */
+.line-layer * {
+  pointer-events: none !important;
+}
+
+.line-over-node {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.line-over-node.selected-connector {
+  filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 2px currentColor);
+}
+
 /* 10. Connecting Node Mode Highlight */
 .mindmap-node.connecting-source {
   border: 2px dashed #A855F7 !important;
