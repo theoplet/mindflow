@@ -336,10 +336,6 @@ export function initInlineTables(app, content, {editorSelection, restoreSelectio
     if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
       navigate(cell,e.key,e.shiftKey);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      outside(cell.closest('table'));
     }
   }, true);
 

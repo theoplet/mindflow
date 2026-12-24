@@ -33,7 +33,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=164.0';
+import { I18n } from './i18n.js?v=172.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=148.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -65,9 +65,12 @@ function editorCaretAtPoint(editor, x, y) {
   return result;
 }
 
-// With a touchscreen alone, a caret would bring up the keyboard over a note that is only being read.
-// A touchscreen computer with a mouse or touchpad gets the caret.
-const opensWithCaret = () => !window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: fine)').matches;
+// With a touchscreen alone, a caret brings up the keyboard over a note that is only being read.
+// A laptop with a touchscreen may report nothing but the touchscreen, so a mouse in use counts too.
+let lastPointerType = '';
+document.addEventListener('pointerdown', event => { lastPointerType = event.pointerType; }, true);
+const usesTouchOnly = () => lastPointerType !== 'mouse' &&
+  window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
 
 export class App {
   constructor() {
@@ -1113,6 +1116,18 @@ export class App {
       (this.imageSession?.pending.size || this.getRightEditorSnapshot() !== this.openedEditorSnapshot));
   }
 
+  /** Escape: close an open colour palette first, otherwise save the node and close the editor. */
+  leaveRightEditor() {
+    const palettes = document.querySelectorAll('#right-color-palette:not(.hidden), #right-highlight-palette:not(.hidden)');
+    if (palettes.length) {
+      for (const palette of palettes) palette.classList.add('hidden');
+    } else if (this.hasUnsavedText()) {
+      this.applyRightEditorToNode();
+    } else {
+      this.closeRightEditorPanel();
+    }
+  }
+
   async startEditing(nodeId) {
     if (!nodeId) {
       const selected = this.mindmap.getSelectedNode();
@@ -1127,7 +1142,7 @@ export class App {
 
   // A click on the map clears the selection, so focus alone may show no caret.
   placeCaretAtEnd() {
-    if (!opensWithCaret()) return;
+    if (usesTouchOnly()) return;
     const content = $('#right-editor-content');
     const range = document.createRange();
     range.selectNodeContents(content);
@@ -1402,6 +1417,13 @@ export class App {
       cancelEdit: () => {
         if (this.drawing.active) {
           this.drawing.setActive(false, true);
+          return;
+        }
+        if (this.editingRightNodeId) {
+          // The focus is outside the editor, such as on the map. Close what is on top first.
+          if ($('#context-menu')?.classList.contains('open')) this.hideContextMenu();
+          else if (document.querySelector('.modal-overlay.open')) this.closeAllModals();
+          else if ($('#map-find').hidden) this.leaveRightEditor();
           return;
         }
         if (this.isEditing) {
@@ -3602,7 +3624,7 @@ export class App {
     const body = drawer?.querySelector('.right-editor-body');
     if (body) body.scrollTop = 0;
     if (content) content.scrollLeft = 0;
-    if (opensWithCaret()) {
+    if (!usesTouchOnly()) {
       setTimeout(() => {
         // A dialog opened in the meantime, such as the formula one, keeps the focus.
         if (this.editingRightNodeId === node.id && !document.activeElement?.closest('.modal-overlay.open')) {
@@ -3702,7 +3724,7 @@ export class App {
     this.rightEditorHistory.caret = caret;
     content.scrollTo(scrollLeft, scrollTop);
     // On a phone, the undo button must not bring up a keyboard that was closed.
-    if (document.activeElement !== content && window.matchMedia('(pointer: coarse)').matches) return;
+    if (document.activeElement !== content && usesTouchOnly()) return;
     content.focus({ preventScroll: true });
     const selection = window.getSelection();
     selection.removeAllRanges();
@@ -4240,7 +4262,7 @@ export class App {
       drawer.classList.toggle('compact-tools', visibleHeight < 480);
       if (!drawer.classList.contains('open')) return;
       if (document.activeElement === textField) {
-        const compact = covered > 80 || visibleHeight < 480 || window.matchMedia('(pointer: coarse)').matches;
+        const compact = covered > 80 || visibleHeight < 480 || usesTouchOnly();
         drawer.classList.toggle('typing', compact);
         if (compact) requestAnimationFrame(revealCaret);
       }
@@ -4395,7 +4417,7 @@ export class App {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        this.closeRightEditorPanel();
+        this.leaveRightEditor();
       } else if ((isCtrl && e.shiftKey && (e.key === 'e' || e.key === 'E')) || (e.altKey && (e.key === 'w' || e.key === 'W'))) {
         e.preventDefault();
         e.stopPropagation();
