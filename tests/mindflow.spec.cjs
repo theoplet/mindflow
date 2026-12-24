@@ -3228,6 +3228,25 @@ test('the node menu starts with the colors and applies the picked one', async ({
 
   await page.evaluate(() => window.app.undo());
   await expect(node).toHaveAttribute('data-node-color', '#92400e');
+
+  // Four icons, then three commands, come right after the colors.
+  const icons = menu.locator('.icon-option');
+  const badge = node.locator('.node-icon-badge');
+  expect(await icons.evaluateAll(all => all.map(el => el.dataset.icon))).toEqual(['🦋', '❤️', '👍', '🧠']);
+  expect(await menu.locator('.dropdown-item').evaluateAll(all => all.slice(0, 3).map(el => el.dataset.action)))
+    .toEqual(['properties', 'citedBy', 'copyFormulas']);
+  await openMenu();
+  await expect(icons.last()).toHaveAttribute('aria-pressed', 'true');
+  await activate(icons.first(), hasTouch);
+  await expect(menu).not.toHaveClass(/\bopen\b/);
+  await expect(badge.getByRole('img', { name: '🦋' })).toBeVisible();
+  // Picking the same icon again takes it off, and undo brings it back.
+  await openMenu();
+  await expect(icons.first()).toHaveAttribute('aria-pressed', 'true');
+  await activate(icons.first(), hasTouch);
+  await expect(badge).toHaveCount(0);
+  await page.evaluate(() => window.app.undo());
+  await expect(badge.getByRole('img', { name: '🦋' })).toBeVisible();
 });
 
 test('each Drive connection guide is followed by its own input', async ({ page, hasTouch }) => {

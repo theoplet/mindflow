@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=151.0">
   <link rel="stylesheet" href="css/canvas.css?v=156.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=155.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=164.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -481,6 +481,8 @@
           <button type="button" class="icon-option" aria-pressed="false" data-icon="📊">📊</button>
           <button type="button" class="icon-option" aria-pressed="false" data-icon="🔒">🔒</button>
           <button type="button" class="icon-option" aria-pressed="false" data-icon="🌍">🌍</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="🦋">🦋</button>
+          <button type="button" class="icon-option" aria-pressed="false" data-icon="👍">👍</button>
         </div>
       </div>
 
@@ -510,7 +512,16 @@
       <div id="context-group" hidden><strong></strong><span data-i18n="context.groupHelp"></span></div>
       <span id="context-color-title" data-i18n="context.color">Node color</span>
       <div class="color-picker" id="context-color-picker" role="group" aria-labelledby="context-color-title"></div>
+      <div class="icon-picker" id="context-icon-picker" role="group" data-i18n-aria-label="props.icon" aria-label="Icon">
+        <button type="button" class="icon-option" aria-pressed="false" data-icon="🦋">🦋</button>
+        <button type="button" class="icon-option" aria-pressed="false" data-icon="❤️">❤️</button>
+        <button type="button" class="icon-option" aria-pressed="false" data-icon="👍">👍</button>
+        <button type="button" class="icon-option" aria-pressed="false" data-icon="🧠">🧠</button>
+      </div>
     </div>
+    <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
+    <div class="dropdown-item" data-action="citedBy"><span aria-hidden="true">❝</span><span data-i18n="context.citedBy">Where it is cited</span><span id="context-cited-count" class="shortcut"></span></div>
+    <div class="dropdown-item" data-action="copyFormulas"><span aria-hidden="true">∑</span><span id="context-formula-copy" data-i18n="context.formulasPicture">Formulas are copied as: picture</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="addChild"><span>➕</span><span data-i18n="context.addChild">Add Child Node</span><span class="shortcut">Tab</span></div>
     <div class="dropdown-item" data-action="addSibling"><span>➕</span><span data-i18n="context.addSibling">Add Sibling Node</span><span class="shortcut">Enter</span></div>
@@ -519,11 +530,7 @@
     <div class="dropdown-item" data-action="note"><span>📝</span><span data-i18n="rich.notes">Add or edit note</span></div>
     <div class="dropdown-item" data-action="edit"><span>✏️</span><span data-i18n="context.edit">Edit Text</span><span class="shortcut">Space</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
-    <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
-    <div class="dropdown-item" data-action="citedBy"><span aria-hidden="true">❝</span><span data-i18n="context.citedBy">Where it is cited</span><span id="context-cited-count" class="shortcut"></span></div>
-    <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="copy"><span>📋</span><span data-i18n="context.copy">Copy Branch</span><span class="shortcut">Ctrl+C</span></div>
-    <div class="dropdown-item" data-action="copyFormulas"><span aria-hidden="true">∑</span><span id="context-formula-copy" data-i18n="context.formulasPicture">Formulas are copied as: picture</span></div>
     <div class="dropdown-item" data-action="cut"><span>✂️</span><span data-i18n="context.cut">Cut Branch</span><span class="shortcut">Ctrl+X</span></div>
     <div class="dropdown-item" data-action="paste"><span>📄</span><span data-i18n="context.paste">Paste Branch</span><span class="shortcut">Ctrl+V</span></div>
     <div class="dropdown-item" data-action="paste-outline"><span aria-hidden="true">≡</span><span data-i18n="outline.read">Paste from Word</span></div>
@@ -1539,7 +1546,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=163.0"></script>
+  <script type="module" src="js/app.js?v=164.0"></script>
 </body>
 </html>
 
