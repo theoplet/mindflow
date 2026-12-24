@@ -517,6 +517,48 @@ async function useDrive(page, files, { signIn = true } = {}) {
 const rootText = page => page.evaluate(() => window.app.mindmap.root?.text);
 const setRoot = (page, text) => page.evaluate(value => window.app.mindmap.updateNode(window.app.mindmap.root.id, { text: value }), text);
 
+test('a map from someone else cannot run code or take over the app', async ({ page, hasTouch }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const attacks = [
+    '<img src="x" onerror="window.hacked=1">',
+    '<span onmouseover="window.hacked=1" onclick="window.hacked=1" id="btn-gdrive" style="position:fixed;inset:0">phủ</span>',
+    '<b><svg onload="window.hacked=1"></svg><iframe srcdoc="<script>parent.hacked=1</script>"></iframe></b>',
+    '<img title="$x_1$ onerror=window.hacked=1 " src="x"> $\\href{javascript:window.hacked=1}{x}$',
+    '<span class="katex-rendered"><img src="x" onerror="window.hacked=1"></span>'
+  ];
+  // First with the browser's own block lifted, so the app's cleaning is tested by itself.
+  await page.route('**/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '') });
+  });
+  for (const blocked of [false, true]) {
+    if (blocked) await page.unroute('**/');
+    await page.goto('/');
+    await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(blocked ? 1 : 0);
+    await page.evaluate(async attacks => {
+      const app = window.app;
+      const evil = attacks[0];
+      const tree = { roots: [{ id: 'r', text: 'Gốc', icon: evil, notes: evil, children: [
+        ...attacks.map((text, i) => ({ id: 'n' + i, text, notes: evil, children: [] })),
+        { id: 'cite', text: '<span class="mf-cite" data-cite="n0" data-tint="none"></span> <b>trích</b>', children: [] }
+      ] }] };
+      const data = await app.parseDriveMap(JSON.stringify({ version: '1.0', name: evil, tree }));
+      app.openMapData('from-a-stranger', evil, data.tree);
+      app.saveCurrentMap(false);
+      for (let i = 0; i < attacks.length; i++) app.openRightEditorPanel('n' + i);
+      await app.showOpenMapModal();
+    }, attacks);
+    await expect(page.locator('#map-list .map-name').filter({ hasText: 'onerror' })).toHaveCount(1);
+    await expect(page.locator('.mindmap-node[data-node-id="cite"] b')).toHaveText('trích');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.hacked)).toBeUndefined();
+    expect(await page.locator('.mindmap-node [onerror], .mindmap-node [onclick], .mindmap-node [id="btn-gdrive"], .mindmap-node iframe, #right-editor-content [onerror]').count()).toBe(0);
+    expect(await page.locator('.node-text span', { hasText: 'phủ' }).evaluate(el => getComputedStyle(el).position)).not.toBe('fixed');
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the built-in Client ID signs in without any setup and keeps the error list', async ({ page, hasTouch }) => {
   await page.unroute('**/js/drive_config.js*');
   await page.reload();

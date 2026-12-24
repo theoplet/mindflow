@@ -39,10 +39,10 @@ export class Storage {
   _cleanNodeText(text) {
     if (!text || typeof text !== 'string') return text || '';
     if (text.includes('katex-rendered') || text.includes('katex-mathml') || text.includes('class="katex"')) {
-      const tempDiv = typeof document !== 'undefined' ? document.createElement('div') : null;
-      if (tempDiv) {
-        tempDiv.innerHTML = text;
-        tempDiv.querySelectorAll('.katex-rendered, .katex-display, .katex').forEach(el => {
+      const template = typeof document !== 'undefined' ? document.createElement('template') : null;
+      if (template) {
+        template.innerHTML = text;
+        template.content.querySelectorAll('.katex-rendered, .katex-display, .katex').forEach(el => {
           const ann = el.querySelector('annotation[encoding="application/x-tex"]');
           if (ann) {
             el.replaceWith(document.createTextNode(ann.textContent));
@@ -50,7 +50,7 @@ export class Storage {
             el.remove();
           }
         });
-        const clean = tempDiv.innerHTML;
+        const clean = template.innerHTML;
         return clean.trim() || 'Topic';
       }
     }
