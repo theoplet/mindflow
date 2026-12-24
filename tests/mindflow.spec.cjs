@@ -1594,6 +1594,33 @@ test('bubble size scales its buttons, survives a reload and can be cancelled', a
   expect(now[0]).toBeCloseTo(width * 1.5, 0);
 });
 
+test('bubble shrinks to 10% and can still be opened and dragged', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const bubble = page.locator('#btn-action-bubble');
+  const panel = page.locator('#canvas-clipboard');
+  const width = (await bubble.boundingBox()).width;
+  await page.evaluate(() => document.getElementById('btn-bubble-settings').click());
+  await expect(page.locator('#bubble-size')).toHaveAttribute('min', '10');
+  await page.locator('#bubble-size').fill('10');
+  await expect(page.locator('#bubble-size-value')).toHaveText('10%');
+  await activate(page.locator('#bubble-dialog [data-apply]'), hasTouch);
+  await page.reload();
+  await expect(bubble).toBeVisible();
+  const box = await bubble.boundingBox();
+  expect(box.width).toBeCloseTo(width * .1, 0);
+  // Press beside the visible dot, inside its larger press area.
+  const near = { x: box.x + box.width / 2 - 11, y: box.y + box.height / 2 };
+  if (hasTouch) await page.touchscreen.tap(near.x, near.y);
+  else await page.mouse.click(near.x, near.y);
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  // The captions stay inside their buttons.
+  expect(await panel.locator('.toolbar-btn').evaluateAll(all => all.every(el => el.scrollWidth <= el.clientWidth && el.offsetWidth > 30))).toBe(true);
+  await drawGesture(page, touch, [near, { x: near.x - 60, y: near.y - 80 }]);
+  const moved = await bubble.boundingBox();
+  expect(moved.x).toBeCloseTo(box.x - 60, 0);
+  expect(moved.y).toBeCloseTo(box.y - 80, 0);
+});
+
 test('bubble stays reachable beside or above an open editor', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const bubble = page.locator('#btn-action-bubble');

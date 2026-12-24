@@ -45,7 +45,7 @@ test('an untouched old bubble gets the new buttons and a chosen order stays', ()
   assert.deepEqual(normalizeBubble(updated), updated);
   assert.deepEqual(normalizeBubble({actions:old,position,size:100}).actions, old);
   assert.deepEqual(normalizeBubble({actions:old.toReversed()}).actions, old.toReversed());
-  assert.deepEqual([5, 999, 'big', 120].map(size => normalizeBubble({size}).size), [70, 200, 100, 120]);
+  assert.deepEqual([5, 10, 999, 'big', 120].map(size => normalizeBubble({size}).size), [10, 10, 200, 100, 120]);
 });
 
 test('compressed MindFlow export round trips tables, notes, masked URLs and bubble configuration', async () => {

@@ -1308,6 +1308,8 @@
 /* Avoid covering the toolbar toggle before the map restores its bubble position. */
 #action-bubble:not(.positioned) { visibility: hidden; }
 #action-bubble {
+  /* Below half size the captions no longer fit, so only the bubble shrinks on. */
+  --menu-scale: max(.5, var(--bubble-scale, 1));
   position: fixed;
   left: 0;
   top: 0;
@@ -1342,6 +1344,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* A small bubble keeps a 32px area to press and drag. */
+#btn-action-bubble::before {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((52px * var(--bubble-scale, 1) - 32px) / 2));
+  border-radius: 50%;
+}
 #btn-action-bubble:active { cursor: grabbing; }
 #btn-action-bubble svg { width: 48%; height: 48%; fill: currentColor; pointer-events: none; }
 #btn-action-bubble[aria-expanded="false"] .bubble-close,
@@ -1352,7 +1361,7 @@
   position: absolute;
   display: grid;
   grid-template-columns: repeat(var(--bubble-cols, 3), minmax(0, 1fr));
-  width: min(calc(74px * var(--bubble-scale, 1) * var(--bubble-cols, 3) + 16px), 100%);
+  width: min(calc(74px * var(--menu-scale) * var(--bubble-cols, 3) + 16px), 100%);
   padding: 7px;
   gap: 4px;
   overflow-y: auto;
@@ -1366,15 +1375,15 @@
 
 #canvas-clipboard .toolbar-btn {
   width: 100%;
-  gap: calc(6px * var(--bubble-scale, 1));
+  gap: calc(6px * var(--menu-scale));
   border-radius: 13px;
   flex-direction: column;
-  font: 600 max(9px, calc(11px * var(--bubble-scale, 1)))/1.2 var(--font-family);
+  font: 600 max(9px, calc(11px * var(--menu-scale)))/1.2 var(--font-family);
   color: var(--color-text);
   touch-action: manipulation;
 }
 
-#canvas-clipboard .toolbar-btn svg { width: calc(20px * var(--bubble-scale, 1)); height: calc(20px * var(--bubble-scale, 1)); stroke-width: 1.8; }
+#canvas-clipboard .toolbar-btn svg { width: calc(20px * var(--menu-scale)); height: calc(20px * var(--menu-scale)); stroke-width: 1.8; }
 #canvas-clipboard #btn-add-child { color: #bba9ff; background: #9272ff21; }
 #canvas-clipboard #btn-delete-node { color: #ff848d; }
 [data-theme='light'] #canvas-clipboard #btn-add-child { color: #5733b6; }
@@ -2469,7 +2478,7 @@
 .quick-tile button:disabled { opacity: .22; cursor: default; }
 .quick-tile button:last-child { color: #ed657a; }
 .quick-tile button:enabled:hover { background: #917aff28; }
-#canvas-clipboard .toolbar-btn { white-space: normal; padding: 4px 1px; height: auto; min-height: calc(58px * var(--bubble-scale, 1)); }
+#canvas-clipboard .toolbar-btn { white-space: normal; padding: 4px 1px; height: auto; min-height: calc(58px * var(--menu-scale)); }
 #canvas-clipboard .toolbar-btn span { overflow-wrap: anywhere; }
 
 #right-editor-content .moving-table { opacity: .55; cursor: grabbing; }

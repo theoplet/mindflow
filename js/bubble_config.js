@@ -6,7 +6,7 @@ export const defaultActions = [
   'paste-branch', 'undo', 'add-sibling',
   'delete-node'
 ];
-export const bubbleSize = { min: 70, max: 200, step: 10, normal: 100 };
+export const bubbleSize = { min: 10, max: 200, step: 10, normal: 100 };
 export const extraActions = {
   'add-sibling':'bubble.sibling', 'edit-text':'context.edit', 'note':'node.notes',
   'redo':'toolbar.redo', 'save-map':'toolbar.save', 'drawing':'drawing.toggle',
