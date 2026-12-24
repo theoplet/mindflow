@@ -30,10 +30,11 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=139.0';
+import { I18n } from './i18n.js?v=141.0';
 import { AI } from './ai.js';
-import { GDrive } from './gdrive.js?v=101.0';
-import { parseDriveState, clearDriveState } from './drive_state.js';
+import { GDrive } from './gdrive.js?v=141.0';
+import { DRIVE_CLIENT_ID } from './drive_config.js?v=141.0';
+import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=141.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
@@ -77,7 +78,7 @@ export class App {
     this.theme = new Theme();
     this.i18n = new I18n();
     this.ai = new AI();
-    this.gdrive = new GDrive();
+    this.gdrive = new GDrive(DRIVE_CLIENT_ID);
     this.keyboard = new Keyboard();
     this.mathEditor = new MathEditor(this);
 
@@ -105,6 +106,14 @@ export class App {
     this.renderer = null;
   }
 
+  get currentMapId() { return this.openMapId; }
+
+  // Every way of switching maps passes here, so the address bar always holds the open map's link.
+  set currentMapId(id) {
+    this.openMapId = id;
+    if (id && this.gdrive) this.updateDriveLink();
+  }
+
   /**
    * Initialize the application
    */
@@ -122,9 +131,15 @@ export class App {
         showToast(this.i18n.t(this.gdrive.hasClientId() ? 'gdrive.expired' : 'gdrive.manualExpired'), 'info', 5500);
       }
     });
+    this.gdrive.shareSession();
     this.gdrive.init();
     this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0));
-    this.gdrive.onAutoSaveError = () => showToast(this.i18n.t('gdrive.autoSaveFailed'), 'error');
+    this.gdrive.onAutoSaveError = error => showToast(this.i18n.t(
+      error.code === 'DRIVE_CONFLICT' ? 'gdrive.conflictKept' : 'gdrive.autoSaveFailed'), 'error', 6000);
+    $('#btn-drive-signin').addEventListener('click', () => this.signInForDriveLink());
+    $('#btn-drive-bar-signin').addEventListener('click', () => this.signInForDriveLink());
+    $('#btn-drive-bar-close').addEventListener('click', () => { $('#drive-link-bar').hidden = true; });
+    $('#btn-gdrive-copy-link').addEventListener('click', () => this.copyDriveLink());
 
     // Initialize canvas & renderer
     const canvasContainer = $('#mindmap-canvas');
@@ -310,7 +325,7 @@ export class App {
    * Handle incoming Google Drive UI Integration actions ("open" or "create" via ?state=)
    * @returns {Promise<boolean>} true if Drive action was handled, false otherwise
    */
-  async handleDriveEntry(driveState = parseDriveState()) {
+  async handleDriveEntry(driveState = parseDriveState() || parseDriveLink()) {
     if (!driveState || !driveState.action) {
       return false;
     }
@@ -324,42 +339,11 @@ export class App {
           return false;
         }
 
-        const resourceKey = driveState.resourceKeys ? driveState.resourceKeys[fileId] : undefined;
-
-        showToast(this.i18n.t('gdrive.loading') || 'Đang mở sơ đồ từ Google Drive...', 'info', 4000);
-
-        // Preserve the requested file ID while waiting for a user-initiated sign-in.
-        if (!this.gdrive.isConnected()) {
-          this.pendingDriveEntry = driveState;
-          this.showGDriveModal();
-          clearDriveState();
-          return false;
-        }
-
-        // Download file content (auto decompresses gzip if needed)
-        const fileText = await this.gdrive.downloadFileText(fileId, resourceKey);
-
-        // Fetch file metadata for proper map name if possible
-        let fileName = null;
-        try {
-          const meta = await this.gdrive.getFileMeta(fileId, resourceKey);
-          if (meta && meta.name) {
-            fileName = meta.name.replace(/\.(mindflow|json)$/i, '');
-          }
-        } catch (metaErr) {
-          console.warn('Could not fetch file meta, fallback to content name:', metaErr);
-        }
-
-        // Parse and apply mindmap
-        const result = await this.importer.importJSONAsync(fileText);
-        if (fileName) {
-          result.name = fileName;
-        }
-
-        await this.applyImportedResult(result, fileId, resourceKey);
-
+        const opened = await this.openDriveFile(fileId, {
+          resourceKey: driveState.resourceKeys?.[fileId], userId: driveState.userId
+        });
         clearDriveState();
-        return true;
+        return opened;
       }
 
       if (driveState.action === 'create') {
@@ -383,6 +367,107 @@ export class App {
       clearDriveState();
       return false;
     }
+  }
+
+  /**
+   * Open the map stored in a Drive file, reusing this browser's copy when there is one.
+   * Without a Google session the local copy opens at once and signing in can wait.
+   * @returns {Promise<boolean>} true if a map was opened
+   */
+  async openDriveFile(fileId, { resourceKey, userId, name, borrow = true } = {}) {
+    const local = await this.findDriveCopy(fileId);
+    const link = local ? this.gdrive.getMapLink(local.id) : {};
+    const showLocal = () => {
+      if (local && this.currentMapId !== local.id) this.openMapData(local.id, local.name, local.tree);
+      return Boolean(local);
+    };
+    if (borrow) await this.gdrive.borrowSession();
+    if (!this.gdrive.isConnected()) {
+      this.pendingDriveEntry = {
+        action: 'open', ids: [fileId], resourceKeys: { [fileId]: resourceKey }, userId: userId || link.account
+      };
+      if (local) $('#drive-link-bar').hidden = false;
+      else if (this.gdrive.hasClientId()) this.showModal('drive-link-modal');
+      else this.showGDriveModal();
+      return showLocal();
+    }
+
+    showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
+    try {
+      const meta = await this.gdrive.getFileMeta(fileId, resourceKey);
+      if (local && link.md5 && link.md5 === meta.md5Checksum) return showLocal();
+
+      const text = await this.gdrive.downloadFileText(fileId, resourceKey);
+      const saved = await this.parseDriveMap(text);
+      // Both sides changed, or an old link cannot tell: keep this browser's version as its own map.
+      if (local && (link.edited || !link.md5)) {
+        const tree = this.currentMapId === local.id ? this.mindmap.toJSON() : local.tree;
+        const id = generateId();
+        this.storage.saveMap(id, { id, name: `${local.name} ${this.i18n.t('gdrive.localCopy')}`, tree });
+        showToast(this.i18n.t('gdrive.keptCopy'), 'info', 7000);
+      }
+      const mapId = local?.id || generateId();
+      const title = (meta.name || name || '').replace(/\.(mindflow|json)$/i, '') || saved.name;
+      this.gdrive.cancelAutoSave(fileId);
+      this.openMapData(mapId, title, saved.tree);
+      this.gdrive.setMapLink(mapId, {
+        fileId, resourceKey, md5: meta.md5Checksum, account: this.gdrive.loginHint || undefined
+      });
+      this.pendingDriveEntry = null;
+      this.updateDriveLink();
+      return true;
+    } catch (error) {
+      // Google refused the session: ask for a sign-in, without borrowing the same token again.
+      if (error.code === 'DRIVE_RECONNECT') return this.openDriveFile(fileId, { resourceKey, userId, name, borrow: false });
+      this.showDriveError(error);
+      return showLocal();
+    }
+  }
+
+  /** The most recent map in this browser that belongs to a Drive file. */
+  async findDriveCopy(fileId) {
+    const maps = await Promise.all(this.gdrive.linkedMapIds(fileId).map(id => this.storage.loadMapAsync(id)));
+    return maps.filter(map => map?.tree).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0] || null;
+  }
+
+  /** MindFlow's own files keep their node IDs, which citations point to. */
+  async parseDriveMap(text) {
+    let data;
+    try { data = JSON.parse(text); } catch { /* The importer reports unreadable files. */ }
+    return Array.isArray(data?.tree?.roots) ? data : this.importer.importJSONAsync(text);
+  }
+
+  updateDriveLink() {
+    const { fileId, edited } = this.gdrive.getMapLink(this.currentMapId);
+    $('#btn-gdrive')?.classList.toggle('drive-unsaved', Boolean(fileId && edited));
+    const row = $('#gdrive-link-row');
+    if (row) {
+      row.hidden = !fileId;
+      $('#gdrive-map-link').value = fileId ? driveLinkURL(fileId) : '';
+    }
+    const wanted = this.pendingDriveEntry?.ids?.[0];
+    if (wanted && wanted !== fileId) {
+      // Keep the requested link in the address bar while its sign-in is on screen.
+      if (document.querySelector('#drive-link-modal.open, #gdrive-modal.open')) return;
+      this.pendingDriveEntry = null;
+      $('#drive-link-bar').hidden = true;
+    }
+    showDriveLink(fileId);
+  }
+
+  async copyDriveLink() {
+    const field = $('#gdrive-map-link');
+    try {
+      await navigator.clipboard.writeText(field.value);
+      showToast(this.i18n.t('gdrive.linkCopied'), 'success');
+    } catch {
+      field.select();
+    }
+  }
+
+  async signInForDriveLink() {
+    if (!this.gdrive.hasClientId()) return this.showGDriveModal();
+    if (await this.connectDrive()) await this.resumeDriveEntry();
   }
 
   async loadInitialMap() {
@@ -649,6 +734,8 @@ export class App {
   triggerAutoSave(syncDrive = true) {
     this.saveLocallySoon();
     if (syncDrive && this.currentMapId && this.mindmap.root) {
+      this.gdrive.markEdited(this.currentMapId);
+      this.updateDriveLink();
       const name = $('#map-name')?.value.trim() || this.currentMapName;
       this.gdrive.queueAutoSave(this.currentMapId, name, () => this.mindmap.toJSON());
     }
@@ -2354,7 +2441,7 @@ export class App {
 
     if (syncDrive && this.gdrive.isConnected()) {
       await this.handleGDriveSave();
-    } else if (syncDrive && showToastMessage && this.gdrive.needsReconnect) {
+    } else if (syncDrive && showToastMessage && (this.gdrive.needsReconnect || this.gdrive.getMapLink(this.currentMapId).fileId)) {
       // Explicit Save on an existing Drive map can renew OAuth. Name blur and timers never do.
       if (this.gdrive.hasClientId() && this.gdrive.getMapLink(this.currentMapId).fileId) {
         await this.handleGDriveSave();
@@ -2547,24 +2634,29 @@ export class App {
     }
   }
 
-  async applyImportedResult(result, driveFileId = null, resourceKey = undefined) {
+  async applyImportedResult(result) {
     if (!result || !result.tree) {
       throw new Error('Dữ liệu sơ đồ rỗng hoặc không đúng cấu trúc.');
     }
 
-    if (this.currentMapId && this.mindmap && this.mindmap.root) {
+    this.openMapData(generateId(), result.name, result.tree);
+    showToast(`📥 Đã nhập thành công sơ đồ: "${this.currentMapName}"`, 'success', 2500);
+    return true;
+  }
+
+  /** Show a map under the given local ID and store it in this browser. */
+  openMapData(mapId, name, tree) {
+    if (this.currentMapId && this.currentMapId !== mapId && this.mindmap && this.mindmap.root) {
       try { this.saveCurrentMap(false); } catch (e) {}
     }
 
-    this.currentMapId = generateId();
-    if (driveFileId) this.gdrive.setMapLink(this.currentMapId, { fileId: driveFileId, resourceKey });
-    this.currentMapName = result.name || this.i18n.t('map.untitled');
-    if ($('#map-name')) $('#map-name').value = this.currentMapName;
-
-    const loadOk = this.mindmap.fromJSON(result.tree);
-    if (!loadOk) {
+    // Load first: a broken file must not leave the previous map under this file's ID.
+    if (!this.mindmap.fromJSON(tree)) {
       throw new Error('Không thể nạp cấu trúc sơ đồ vào MindMap.');
     }
+    this.currentMapId = mapId;
+    this.currentMapName = name || this.i18n.t('map.untitled');
+    if ($('#map-name')) $('#map-name').value = this.currentMapName;
 
     if (this.mindmap.root) {
       this.mindmap.selectNode(this.mindmap.root.id);
@@ -2577,8 +2669,6 @@ export class App {
 
     this.renderMap();
     setTimeout(() => this.centerView(), 100);
-    showToast(`📥 Đã nhập thành công sơ đồ: "${this.currentMapName}"`, 'success', 2500);
-    return true;
   }
 
   async handleImport() {
@@ -2849,6 +2939,7 @@ export class App {
       DRIVE_RECONNECT: this.gdrive.hasClientId() ? 'expired' : 'manualExpired',
       DRIVE_API_DISABLED: 'apiDisabled',
       DRIVE_GIS: 'gisError',
+      DRIVE_MISSING_FILE: 'missingFile',
       invalid_token: 'invalidToken',
       popup_failed_to_open: 'popup',
       popup_closed: 'cancelled',
@@ -2881,6 +2972,8 @@ export class App {
   updateGDriveUI() {
     const connected = this.gdrive.isConnected();
     const expired = this.gdrive.needsReconnect;
+    if (connected) $('#drive-link-bar').hidden = true;
+    $('#gdrive-client-method').hidden = this.gdrive.builtInClientId;
     const btn = $('#btn-gdrive-auth');
     const name = $('#gdrive-user-name');
     const email = $('#gdrive-user-email');
@@ -2914,11 +3007,11 @@ export class App {
     if (this.gdrive.isConnected()) return true;
     const input = $('#gdrive-client-id');
     try {
-      if ($('#gdrive-modal').classList.contains('open')) {
+      if ($('#gdrive-modal').classList.contains('open') && !this.gdrive.builtInClientId) {
         this.gdrive.setClientId(input.value);
         input.value = this.gdrive.clientId;
       }
-      await this.gdrive.ensureToken(this.pendingDriveEntry?.userId || '');
+      await this.gdrive.ensureToken(this.pendingDriveEntry?.userId || this.gdrive.getMapLink(this.currentMapId).account || '');
       return true;
     } catch (error) {
       this.showDriveError(error);
@@ -2966,13 +3059,27 @@ export class App {
     showToast(this.i18n.t('gdrive.saving'), 'info', 3000);
     try {
       this.gdrive.cancelAutoSave(this.gdrive.getMapLink(mapId).fileId);
+      // A reopened link trusts this browser's copy when Drive has not changed, so store it first.
+      this.saveCurrentMap(false);
       // Freeze the whole map, including cross-links and images, before any asynchronous work.
       const name = this.currentMapName || this.i18n.t('map.untitled');
       const content = JSON.stringify({
         version: '1.0', name, savedAt: new Date().toISOString(), tree: this.mindmap.toJSON()
       });
-      const result = await this.gdrive.saveLinkedMap(mapId, name, content, this.driveSaveHints(mapId));
+      const hints = this.driveSaveHints(mapId);
+      const save = overwrite => this.gdrive.saveLinkedMap(mapId, name, content, hints, overwrite);
+      const result = await save().catch(error => {
+        if (error.code !== 'DRIVE_CONFLICT') throw error;
+        return confirm(this.i18n.t('gdrive.conflict')) ? save(true) : null;
+      });
+      if (!result) {
+        showToast(this.i18n.t('gdrive.conflictKept'), 'info', 7000);
+        return;
+      }
+      // This save settled the file, so a waiting link has nothing left to fetch.
+      if (this.pendingDriveEntry?.ids?.[0] === this.gdrive.getMapLink(mapId).fileId) this.pendingDriveEntry = null;
       if (this.currentMapId === mapId) {
+        this.updateDriveLink();
         showToast(result.hasThumbnail ? 'Đã lưu sơ đồ lên Google Drive kèm ảnh xem trước!' : 'Đã lưu sơ đồ lên Google Drive (.mindflow)!', 'success');
       }
     } catch (e) {
@@ -3047,13 +3154,7 @@ export class App {
         item.append(details);
         item.addEventListener('click', async () => {
           try {
-            showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
-            const text = await this.gdrive.downloadFileText(file.id);
-            const result = await this.importer.importJSONAsync(text);
-            if (token !== this.gdrive.token) return;
-            result.name ||= file.name.replace(/\.(mindflow|json)$/i, '');
-            await this.applyImportedResult(result, file.id);
-            this.closeAllModals();
+            if (await this.openDriveFile(file.id, { name: file.name })) this.closeAllModals();
           } catch (err) {
             if (err.code !== 'DRIVE_RECONNECT') this.showDriveError(err);
           }
