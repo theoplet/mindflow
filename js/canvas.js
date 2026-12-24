@@ -1,3 +1,7 @@
+const PAN_THRESHOLD = 4; // Screen pixels. A smaller move is still a click.
+// Pressing on these does something else, so the map must not move with the mouse.
+const NOT_BACKGROUND = '.mindmap-node, #drawing-surface, #node-drawing-surface';
+
 export class Canvas {
   /**
    * @param {HTMLElement} containerElement - The #mindmap-canvas
@@ -17,6 +21,7 @@ export class Canvas {
     this.isPanning = false;
     this.lastPanX = 0;
     this.lastPanY = 0;
+    this.mousePan = null;
     this.spacePressed = false;
     
     this.listeners = { change: [] };
@@ -28,6 +33,7 @@ export class Canvas {
     this.handleMouseDown = this.handleMouseDown.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleMouseUp = this.handleMouseUp.bind(this);
+    this.handleClick = this.handleClick.bind(this);
   }
 
   /**
@@ -39,6 +45,7 @@ export class Canvas {
     this.container.addEventListener('mousedown', this.handleMouseDown);
     window.addEventListener('mousemove', this.handleMouseMove);
     window.addEventListener('mouseup', this.handleMouseUp);
+    window.addEventListener('click', this.handleClick, true);
     
     // Prevent context menu on right click if needed, or handle middle click
     this.container.addEventListener('contextmenu', (e) => {
@@ -84,6 +91,7 @@ export class Canvas {
     const startPinch = e => {
       multiTouch = true;
       this.isPanning = false;
+      this.mousePan = null;
       this.onPinchStart?.();
       pinch = null;
       if (e.touches.length !== 2) return;
@@ -157,28 +165,49 @@ export class Canvas {
       const newScale = this.scale * zoomFactor;
       this.zoomAtPoint(newScale, e.clientX, e.clientY);
     } else {
-      // Pan on wheel
-      this.translateX -= e.deltaX;
-      this.translateY -= e.deltaY;
+      let { deltaX, deltaY } = e;
+      if (e.shiftKey) {
+        // Some systems already turn Shift + wheel into deltaX, others leave it in deltaY.
+        if (Math.abs(deltaY) > Math.abs(deltaX)) deltaX = deltaY;
+        deltaY = 0;
+      }
+      this.translateX -= deltaX;
+      this.translateY -= deltaY;
       this.applyTransform();
     }
   }
 
   handleMouseDown(e) {
-    if (e.button === 1 || (e.button === 0 && this.spacePressed)) {
-      e.preventDefault();
-      this.isPanning = true;
-      this.lastPanX = e.clientX;
-      this.lastPanY = e.clientY;
-      this.container.style.cursor = 'grabbing';
-    }
+    this.skipClick = false;
+    const direct = e.button === 1 || (e.button === 0 && this.spacePressed);
+    if (!direct && (e.button !== 0 || e.target.closest(NOT_BACKGROUND))) return;
+    // Also keeps the caret in an open editor while the map is dragged.
+    e.preventDefault();
+    this.mousePan = { button: e.button, held: e.button === 1 ? 4 : 1 };
+    this.lastPanX = e.clientX;
+    this.lastPanY = e.clientY;
+    if (direct) this.startMousePan();
+  }
+
+  startMousePan() {
+    this.isPanning = true;
+    this.container.style.cursor = 'grabbing';
   }
 
   handleMouseMove(e) {
-    if (!this.isPanning) return;
+    if (!this.mousePan) return;
+    // The button was released where the page could not see it.
+    if (!(e.buttons & this.mousePan.held)) {
+      this.endMousePan();
+      return;
+    }
     const dx = e.clientX - this.lastPanX;
     const dy = e.clientY - this.lastPanY;
-    
+    if (!this.isPanning) {
+      if (Math.hypot(dx, dy) < PAN_THRESHOLD) return;
+      this.startMousePan();
+    }
+
     this.translateX += dx;
     this.translateY += dy;
     this.lastPanX = e.clientX;
@@ -188,10 +217,29 @@ export class Canvas {
   }
 
   handleMouseUp(e) {
+    if (!this.mousePan || e.button !== this.mousePan.button) return;
     if (this.isPanning) {
-      this.isPanning = false;
-      this.container.style.cursor = this.spacePressed ? 'grab' : '';
+      // The browser sends a click after the drag. It must not deselect the node.
+      this.skipClick = e.button === 0;
+      setTimeout(() => { this.skipClick = false; });
+    } else {
+      // A plain click on the background takes the focus out of a field, as browsers do.
+      document.activeElement?.blur();
     }
+    this.endMousePan();
+  }
+
+  endMousePan() {
+    this.mousePan = null;
+    this.isPanning = false;
+    this.container.style.cursor = this.spacePressed ? 'grab' : '';
+  }
+
+  handleClick(e) {
+    if (!this.skipClick) return;
+    this.skipClick = false;
+    e.preventDefault();
+    e.stopPropagation();
   }
 
   /**
@@ -370,5 +418,6 @@ export class Canvas {
     this.container.removeEventListener('mousedown', this.handleMouseDown);
     window.removeEventListener('mousemove', this.handleMouseMove);
     window.removeEventListener('mouseup', this.handleMouseUp);
+    window.removeEventListener('click', this.handleClick, true);
   }
 }

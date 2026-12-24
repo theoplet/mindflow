@@ -3627,3 +3627,64 @@ test('a branch line lies over lower nodes except the children of its own node, a
   await settle();
   await expect(page.locator('.line-layer .line-over-node[stroke-width="8"]')).toHaveCount(0);
 });
+
+test('dragging an empty area with the mouse moves the map, and Shift + wheel moves it sideways', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Mouse only');
+  const root = page.locator('.root-node');
+  const place = async () => { const { x, y } = await root.boundingBox(); return [Math.round(x), Math.round(y)]; };
+  const selected = () => page.evaluate(() => window.app.mindmap.selectedNodeId);
+  const moved = async (from, dx, dy) => {
+    await expect.poll(async () => { const [x, y] = await place(); return [x - from[0], y - from[1]]; }).toEqual([dx, dy]);
+  };
+  await page.waitForFunction(() => !window.app.renderPending && !window.app.renderer.connectorAnimFrame);
+  await page.evaluate(() => window.app.canvas.centerOnPoint(0, 0, false));
+  await root.click();
+  const id = await selected();
+  expect(id).toBeTruthy();
+  const empty = { x: 640, y: 640 };
+  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('.mindmap-node'), empty)).toBe(false);
+
+  // The map follows the pointer, and the selected node stays selected.
+  let from = await place();
+  await drawGesture(page, null, [empty, { x: 600, y: 600 }, { x: 520, y: 590 }]);
+  await moved(from, -120, -50);
+  expect(await selected()).toBe(id);
+  from = await place();
+  await page.mouse.move(700, 500);
+  await moved(from, 0, 0);
+
+  // Wheel: up and down. With Shift: sideways only, also where the system swaps the axes itself.
+  await page.mouse.move(empty.x, empty.y);
+  await page.mouse.wheel(0, 60);
+  await moved(from, 0, -60);
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0, 40);
+  await moved(from, -40, -60);
+  await page.mouse.wheel(-30, 0);
+  await moved(from, -10, -60);
+  await page.keyboard.up('Shift');
+
+  // Dragging a node still moves the node only.
+  const view = () => page.evaluate(() => [window.app.canvas.translateX, window.app.canvas.translateY]);
+  const before = await view();
+  const box = await root.boundingBox();
+  await drawGesture(page, null, [{ x: box.x + 15, y: box.y + 12 }, { x: box.x + 40, y: box.y + 30 }, { x: box.x + 60, y: box.y + 60 }]);
+  expect(await view()).toEqual(before);
+
+  // A drag keeps the caret in an open field; a click, even with a tiny slip, still deselects and leaves the field.
+  await root.click();
+  await page.locator('#map-name').focus();
+  await drawGesture(page, null, [empty, { x: 660, y: 620 }]);
+  await expect(page.locator('#map-name')).toBeFocused();
+  expect(await selected()).toBeTruthy();
+  await drawGesture(page, null, [empty, { x: 641, y: 641 }]);
+  await expect(page.locator('#map-name')).not.toBeFocused();
+  expect(await selected()).toBeNull();
+
+  // The pen draws; it does not move the map.
+  const still = await view();
+  await page.evaluate(() => window.app.drawing.setActive(true));
+  await drawGesture(page, null, [{ x: 300, y: 500 }, { x: 340, y: 480 }, { x: 380, y: 500 }]);
+  expect(await view()).toEqual(still);
+  expect(await page.evaluate(() => window.app.mindmap.drawings.length)).toBe(1);
+});
