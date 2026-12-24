@@ -5,7 +5,9 @@
 
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
 export const DRIVE_AUTO_SAVE_MINUTES = [0, 0.5, 1, 5, 10, 15, 30];
-export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install';
+// drive.file writes only MindFlow's own files. drive.readonly also finds maps that other people shared or uploaded.
+export const DRIVE_SCOPES = ['drive.file', 'drive.readonly', 'drive.install']
+  .map(scope => 'https://www.googleapis.com/auth/' + scope).join(' ');
 
 const CLIENT_ID = /^\d+(?:-[a-z\d_-]+)?\.apps\.googleusercontent\.com$/i;
 const TOKEN_KEY = 'mindflow_gdrive_token';
@@ -308,7 +310,7 @@ export class GDrive {
    */
   async getFileMeta(fileId, resourceKey) {
     const headers = this._headers(fileId, resourceKey);
-    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime,md5Checksum`, {
+    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime,md5Checksum,isAppAuthorized`, {
       headers
     });
 
@@ -614,11 +616,12 @@ export class GDrive {
   }
 
   /**
-   * List files saved on Google Drive (.mindflow and .json files)
+   * List maps on Google Drive, including ones shared by other people.
+   * Other apps' .json files are left out unless MindFlow saved or opened them before.
    */
   async listFiles() {
     const q = encodeURIComponent(`(name contains '.mindflow' or name contains '.json' or mimeType = '${MINDFLOW_MIME}' or mimeType = 'application/json') and trashed = false`);
-    const res = await this.request(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime desc`, {
+    const res = await this.request(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,modifiedTime,ownedByMe,owners(displayName),isAppAuthorized)&pageSize=1000&orderBy=modifiedTime desc`, {
       cache: 'no-store'
     });
 
@@ -628,7 +631,8 @@ export class GDrive {
     }
 
     const data = await res.json();
-    return data.files || [];
+    return (data.files || []).filter(({ name, mimeType, isAppAuthorized }) =>
+      isAppAuthorized !== false || mimeType === MINDFLOW_MIME || /\.mindflow$/i.test(name));
   }
 
   /**

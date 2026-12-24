@@ -31,9 +31,9 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=144.0';
+import { I18n } from './i18n.js?v=145.0';
 import { AI } from './ai.js';
-import { GDrive } from './gdrive.js?v=144.0';
+import { GDrive } from './gdrive.js?v=145.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
 import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=144.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
@@ -413,6 +413,13 @@ export class App {
 
       const text = await this.gdrive.downloadFileText(fileId, resourceKey);
       const saved = await this.parseDriveMap(text);
+      const title = (meta.name || name || '').replace(/\.(mindflow|json)$/i, '') || saved.name;
+      // MindFlow may read a file it did not save, but not write to it, so it opens as a separate map.
+      if (meta.isAppAuthorized === false && !local) {
+        this.openMapData(generateId(), title, saved.tree);
+        showToast(this.i18n.t('gdrive.openedCopy'), 'info', 7000);
+        return true;
+      }
       // Both sides changed, or an old link cannot tell: keep this browser's version as its own map.
       if (local && (link.edited || !link.md5)) {
         const tree = this.currentMapId === local.id ? this.mindmap.toJSON() : local.tree;
@@ -421,7 +428,6 @@ export class App {
         showToast(this.i18n.t('gdrive.keptCopy'), 'info', 7000);
       }
       const mapId = local?.id || generateId();
-      const title = (meta.name || name || '').replace(/\.(mindflow|json)$/i, '') || saved.name;
       this.gdrive.cancelAutoSave(fileId);
       this.openMapData(mapId, title, saved.tree);
       this.gdrive.setMapLink(mapId, {
@@ -3191,7 +3197,8 @@ export class App {
         name.textContent = `📄 ${file.name}`;
         const date = document.createElement('div');
         date.className = 'map-date';
-        date.textContent = dateStr;
+        const owner = file.ownedByMe === false && file.owners?.[0]?.displayName;
+        date.textContent = [dateStr, owner && `${this.i18n.t('gdrive.sharedBy')} ${owner}`].filter(Boolean).join(' · ');
         details.append(name, date);
         item.append(details);
         item.addEventListener('click', async () => {

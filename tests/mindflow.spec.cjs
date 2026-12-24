@@ -499,11 +499,14 @@ async function useDrive(page, files, { signIn = true } = {}) {
     const req = route.request(), url = new URL(req.url()), id = url.pathname.split('/').pop();
     if (id === 'about') return route.fulfill({ json: { user: { displayName: 'Test', emailAddress: 'qa@example.invalid' } } });
     if (id === 'generateIds') return route.fulfill({ json: { ids: ['file-' + (files.size + 1)] } });
+    if (id === 'files' && req.method() === 'GET') {
+      return route.fulfill({ json: { files: [...files].map(([id, { body, ...file }]) => ({ id, ...file })) } });
+    }
     if (req.method() === 'GET') {
       const file = files.get(id);
       if (!file) return route.fulfill({ status: 404, json: {} });
       return url.searchParams.get('alt') ? route.fulfill({ body: file.body })
-        : route.fulfill({ json: { id, name: file.name, md5Checksum: file.md5 } });
+        : route.fulfill({ json: { id, name: file.name, md5Checksum: file.md5, isAppAuthorized: file.isAppAuthorized ?? true } });
     }
     const parts = req.postData().split('\r\n\r\n').slice(1).map(part => part.split('\r\n--')[0]);
     const meta = JSON.parse(parts[0]);
@@ -667,6 +670,34 @@ test('a map saved to Drive gets a link that reopens it on another computer and s
   const names = await page.evaluate(async () => (await window.app.storage.getMapListAsync()).length);
   expect(names).toBe(2);
   await context.close();
+});
+
+test('Open from Drive finds a map shared by someone else and opens it as a separate copy', async ({ page, hasTouch }) => {
+  const body = JSON.stringify({ version: '1.0', name: 'x', tree: { roots: [{ id: 'r', text: 'Bài của Lan', children: [] }] } });
+  const lan = { md5: 'a', body, isAppAuthorized: false, ownedByMe: false, owners: [{ displayName: 'Lan' }] };
+  const files = new Map([
+    ['lan', { ...lan, name: 'Ôn thi.mindflow', mimeType: 'application/octet-stream' }],
+    ['config', { ...lan, name: 'package.json', mimeType: 'application/json' }],
+    ['mine', { name: 'Của tôi.json', mimeType: 'application/json', md5: 'b', body, isAppAuthorized: true, ownedByMe: true }]
+  ]);
+  await useDrive(page, files);
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
+  const items = page.locator('#gdrive-file-list .map-list-item');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText('Shared by Lan');
+  await expect(items.nth(1)).not.toContainText('Shared by');
+  await activate(items.nth(0), hasTouch);
+  await expect.poll(() => rootText(page)).toBe('Bài của Lan');
+  await expect(page.locator('#map-name')).toHaveValue('Ôn thi');
+  await expect(page).not.toHaveURL(/drive=/);
+
+  // Saving makes this person's own file and never writes to Lan's.
+  await setRoot(page, 'Bài của tôi');
+  await page.evaluate(() => window.app.handleGDriveSave());
+  await expect(page).toHaveURL(/drive=file-4$/);
+  expect(files.get('file-4').body).toContain('Bài của tôi');
+  expect(files.get('lan').body).toBe(body);
 });
 
 test('a link opens the copy on this device at once, then updates after sign-in', async ({ page, hasTouch }) => {

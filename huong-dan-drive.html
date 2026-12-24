@@ -193,7 +193,7 @@
     <dt>Cửa sổ Google không mở</dt>
     <dd>Cho phép cửa sổ bật lên (pop-up) cho trang của bạn, ở biểu tượng trên thanh địa chỉ.</dd>
     <dt>Mở link thì báo không tìm thấy file</dt>
-    <dd>Kiểm tra tài khoản Google đang dùng và xem file có nằm trong thùng rác của Drive không. MindFlow cũng chỉ thấy những file được lưu bằng chính Client ID này. File lưu bằng Client ID khác hoặc bằng token dán tay thì tải từ Drive về máy, bấm <strong>Nhập file</strong>, rồi lưu lên Drive lại.</dd>
+    <dd>Kiểm tra tài khoản Google đang dùng và xem file có nằm trong thùng rác của Drive không. Nếu bạn đã nối Drive từ trước bản cập nhật này, hãy bấm <strong>Ngắt kết nối</strong> (Disconnect), kết nối lại và đánh dấu đủ các ô quyền.</dd>
     <dt>MindFlow báo file đã được sửa ở nơi khác</dt>
     <dd>Bạn đã sửa cùng một sơ đồ ở hai máy hoặc hai cửa sổ. MindFlow không tự ghi đè. Tải lại trang để lấy bản trên Drive, bản chưa lưu của bạn được giữ thành sơ đồ riêng trong mục Mở.</dd>
     <dt>Không thấy tính năng mới sau khi cập nhật</dt>
@@ -203,11 +203,13 @@
   <h2 id="hoi-dap">Câu hỏi thường gặp</h2>
   <dl>
     <dt>Người khác có link thì có xem được sơ đồ không?</dt>
-    <dd>Không. Link chỉ chứa mã của file, còn nội dung nằm trong Drive của bạn. Kể cả khi bạn chia sẻ file trong Drive, người khác vẫn không đăng nhập được vào trang của bạn. Muốn cho họ xem, hãy bấm <strong>Xuất file</strong> và gửi file đó.</dd>
+    <dd>Không. Link chỉ chứa mã của file, còn nội dung nằm trong Drive của bạn. Người khác không đăng nhập được vào trang của bạn. Muốn cho họ xem, hãy chia sẻ file trong Google Drive. Họ tải file về rồi bấm <strong>Nhập file</strong>, hoặc dùng <strong>Mở từ Google Drive</strong> trên trang MindFlow của họ.</dd>
     <dt>Dùng trên máy chung thì cần chú ý gì?</dt>
     <dd>MindFlow giữ một bản sơ đồ ngay trong trình duyệt, nên người dùng sau trên cùng trình duyệt có thể thấy. Trên máy lạ, hãy dùng cửa sổ ẩn danh, lưu lên Drive xong thì đóng hết cửa sổ ẩn danh.</dd>
     <dt>MindFlow có đọc được các file khác trong Drive của tôi không?</dt>
-    <dd>Không. MindFlow chỉ xin quyền <code>drive.file</code>, tức là chỉ thấy những file do nó tạo ra hoặc bạn đã mở bằng nó.</dd>
+    <dd>Có quyền đọc, nhưng không có quyền sửa hay xóa. MindFlow xin quyền đọc để tìm được sơ đồ người khác chia sẻ cho bạn, và chỉ hiện các file sơ đồ. Nó chỉ sửa được những file do chính nó lưu. Phiên đăng nhập nằm trong trình duyệt của bạn, MindFlow không có máy chủ riêng để nhận dữ liệu.</dd>
+    <dt>Người khác chia sẻ file .mindflow cho tôi thì mở thế nào?</dt>
+    <dd>Họ chia sẻ file trong Google Drive cho đúng Gmail của bạn. Bạn bấm biểu tượng <strong>Google Drive</strong>, rồi <strong>Mở từ Google Drive</strong> (Open from Drive). File được chia sẻ có ghi tên người gửi. MindFlow mở thành bản sao của bạn, nên bạn sửa thoải mái mà file gốc không đổi. Nếu họ chia sẻ cả thư mục mà bạn chưa thấy file, hãy nhờ họ chia sẻ riêng file đó.</dd>
     <dt>Có lấy lại được bản cũ không?</dt>
     <dd>Có, trong thời gian ngắn. Trong Google Drive, bấm chuột phải vào file và tìm mục quản lý phiên bản (Manage versions). Google có thể xóa bản cũ sau 30 ngày hoặc khi đã có 100 bản mới hơn. Vì tự lưu tạo nhiều bản, hãy bấm <strong>Keep forever</strong> cho bản quan trọng, hoặc xuất ra một file riêng.</dd>
     <dt>Làm sao nhận bản MindFlow mới từ tác giả?</dt>
