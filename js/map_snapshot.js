@@ -114,6 +114,14 @@ function imageSource(image) {
 function copyCard(node, width, height) {
   const copy = node.cloneNode(true);
   copy.classList.remove('find-current', 'selected', 'also-selected', 'editing', 'connecting-source', 'animate-node-appear', 'dragging', 'drop-target');
+  // The count of a folded branch is a button on the map. Keep it as plain text.
+  const count = copy.querySelector('.collapse-toggle.child-count');
+  if (count) {
+    const text = document.createElement('span');
+    text.className = 'child-count';
+    text.textContent = count.textContent;
+    count.replaceWith(text);
+  }
   copy.querySelectorAll('.resize-handle, .img-resize-handle, .collapse-toggle, .node-visibility-control, .node-notes-popover, .katex-mathml').forEach(el => el.remove());
   const images = node.querySelectorAll('img');
   copy.querySelectorAll('img').forEach((img, i) => {
@@ -269,7 +277,7 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   };
   for (const {node,x,y,width,height} of cards) {
     addLinesBelow(stack({node}));
-    const frame = svgElement('foreignObject', {x:x-16, y:y-16, width:width+32, height:height+32});
+    const frame = svgElement('foreignObject', {x:x-16, y:y-16, width:width+56, height:height+32});
     frame.append(copyCard(node, width, height));
     nodesLayer.append(frame);
   }

@@ -852,7 +852,6 @@ export class Renderer {
 
   updateCollapseControls(node, element, isRoot, hiddenChildren) {
     let toggle = element.querySelector('.collapse-toggle');
-    let badge = element.querySelector('.child-count');
     
     if (node.children && node.children.length > 0) {
       if (!toggle) {
@@ -869,24 +868,14 @@ export class Renderer {
         });
         element.appendChild(toggle);
       }
-      toggle.textContent = node.collapsed ? '▸' : '▾';
+      // One control in one place: it folds an open branch, then shows the child count, which unfolds it.
+      toggle.classList.toggle('child-count', !!node.collapsed);
+      toggle.textContent = node.collapsed ? String(node.children.length) : '▾';
       toggle.title = this.i18n.t(node.collapsed ? 'context.expand' : 'context.collapse');
-      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-label', node.collapsed ? `${toggle.title} (${node.children.length})` : toggle.title);
       toggle.setAttribute('aria-expanded', String(!node.collapsed));
-      
-      if (node.collapsed) {
-        if (!badge) {
-          badge = document.createElement('span');
-          badge.className = 'child-count';
-          element.appendChild(badge);
-        }
-        badge.textContent = node.children.length.toString();
-      } else if (badge) {
-        badge.remove();
-      }
     } else {
-      if (toggle) toggle.remove();
-      if (badge) badge.remove();
+      toggle?.remove();
     }
 
     let hideButton = element.querySelector('.hide-node-toggle');
