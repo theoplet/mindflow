@@ -1010,8 +1010,8 @@
       </div>
 
       <!-- Method 2: OAuth client ID -->
-      <div id="gdrive-client-method" class="gdrive-method">
-        <details class="gdrive-guide" lang="vi">
+      <div class="gdrive-method">
+        <details class="gdrive-guide" lang="vi" data-client-setup>
           <summary><span>Hướng dẫn cách 2 · OAuth Client ID <small>(dùng lâu dài)</small></span></summary>
           <div class="gdrive-guide-body">
             <p>Chỉ thiết lập một lần. Hãy dùng <strong>cùng một tài khoản Google</strong> và <strong>cùng một dự án</strong> trong mọi bước.</p>
@@ -1033,7 +1033,7 @@
             <p>Mở <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">trang Audience</a> của dự án đó. Ở <strong>Test users</strong>, bấm <strong>Add users</strong>, nhập email Google của bạn rồi bấm <strong>Save</strong>. Sau đó làm tiếp bước 4 trên <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">trang Clients</a> và bước 6 đến 8. Với kiểu này, Google hỏi lại quyền sau mỗi 7 ngày.</p>
           </div>
         </details>
-        <div class="gdrive-field">
+        <div class="gdrive-field" data-client-setup>
           <label for="gdrive-client-id" data-i18n="gdrive.clientId">OAuth Client ID</label>
           <div class="gdrive-field-row">
             <input type="text" id="gdrive-client-id" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-client-help" data-i18n-placeholder="gdrive.clientIdPlaceholder" placeholder="Enter Google OAuth Client ID...">

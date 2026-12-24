@@ -77,6 +77,10 @@ test.beforeEach(async ({ page, baseURL }) => {
   const origin = new URL(baseURL).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
+  // Tests bring their own Client ID, whatever this copy has built in.
+  await page.route('**/js/drive_config.js*', route => route.fulfill({
+    contentType: 'text/javascript', body: "export const DRIVE_CLIENT_ID = '';"
+  }));
   await page.goto('/');
   await expect(page.locator('.mindmap-node')).toHaveCount(4);
 });
@@ -512,6 +516,18 @@ async function useDrive(page, files, { signIn = true } = {}) {
 
 const rootText = page => page.evaluate(() => window.app.mindmap.root?.text);
 const setRoot = (page, text) => page.evaluate(value => window.app.mindmap.updateNode(window.app.mindmap.root.id, { text: value }), text);
+
+test('the built-in Client ID signs in without any setup and keeps the error list', async ({ page, hasTouch }) => {
+  await page.unroute('**/js/drive_config.js*');
+  await page.reload();
+  const id = await page.evaluate(async () => (await import('/js/drive_config.js')).DRIVE_CLIENT_ID);
+  expect(await page.evaluate(() => window.app.gdrive.clientId)).toBe(id);
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await expect(page.locator('#gdrive-client-id')).toBeHidden();
+  await expect(page.getByText('Hướng dẫn cách 2')).toBeHidden();
+  await expect(page.locator('#gdrive-error-guide')).toBeVisible();
+  await expect(page.locator('#gdrive-access-token')).toBeVisible();
+});
 
 test('a map saved to Drive gets a link that reopens it on another computer and saves to the same file', async ({ page, browser, hasTouch }) => {
   const files = new Map();

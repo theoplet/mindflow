@@ -2973,7 +2973,7 @@ export class App {
     const connected = this.gdrive.isConnected();
     const expired = this.gdrive.needsReconnect;
     if (connected) $('#drive-link-bar').hidden = true;
-    $('#gdrive-client-method').hidden = this.gdrive.builtInClientId;
+    document.querySelectorAll('[data-client-setup]').forEach(el => { el.hidden = this.gdrive.builtInClientId; });
     const btn = $('#btn-gdrive-auth');
     const name = $('#gdrive-user-name');
     const email = $('#gdrive-user-email');
