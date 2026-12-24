@@ -1025,6 +1025,28 @@ test('a link opens the copy on this device at once, then updates after sign-in',
   await expect(tab.locator('.toast-error')).toBeVisible();
 });
 
+test('dark toolbars and the bubble are purple like uncolored nodes, while colored nodes keep their colors', async ({ page }) => {
+  await page.evaluate(() => {
+    window.app.theme.setTheme('dark');
+    document.querySelector('#canvas-clipboard').hidden = false;
+  });
+  const purple = 'rgb(27, 18, 45)';
+  for (const id of ['#canvas-clipboard', '#context-menu', '#properties-panel', '#right-editor-panel', '#bubble-dialog']) {
+    await expect(page.locator(id)).toHaveCSS('background-color', purple);
+  }
+  await expect(page.locator('#toolbar')).toHaveCSS('background-color', 'rgba(27, 18, 45, 0.85)');
+
+  const node = page.locator('.mindmap-node:not(.root-node)').first();
+  await expect(node).toHaveCSS('background-color', purple);
+  await node.evaluate(el => {
+    el.style.transition = 'none';
+    el.dataset.nodeColor = '#3B82F6';
+    el.style.setProperty('--custom-node-color', '#3B82F6');
+  });
+  // 45% blue over the navy the mix has always used.
+  await expect(node).toHaveCSS('background-color', 'color(srgb 0.168824 0.294118 0.57)');
+});
+
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {
   await page.evaluate(() => window.app.theme.setTheme('light'));
   const select = page.locator('#canvas-palette');
@@ -3284,14 +3306,14 @@ test('the node menu starts with the colors and applies the picked one', async ({
   await page.evaluate(() => window.app.undo());
   await expect(node).toHaveAttribute('data-node-color', '#92400e');
 
-  // Four icons, then three commands, come right after the colors.
+  // Five icons, then three commands, come right after the colors.
   const icons = menu.locator('.icon-option');
   const badge = node.locator('.node-icon-badge');
-  expect(await icons.evaluateAll(all => all.map(el => el.dataset.icon))).toEqual(['🦋', '❤️', '👍', '🧠']);
+  expect(await icons.evaluateAll(all => all.map(el => el.dataset.icon))).toEqual(['🦋', '🧠', '❤️', '💡', '👍']);
   expect(await menu.locator('.dropdown-item').evaluateAll(all => all.slice(0, 3).map(el => el.dataset.action)))
     .toEqual(['properties', 'citedBy', 'copyFormulas']);
   await openMenu();
-  await expect(icons.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu.locator('[data-icon="🧠"]')).toHaveAttribute('aria-pressed', 'true');
   await activate(icons.first(), hasTouch);
   await expect(menu).not.toHaveClass(/\bopen\b/);
   await expect(badge.getByRole('img', { name: '🦋' })).toBeVisible();
