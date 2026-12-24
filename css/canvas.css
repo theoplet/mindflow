@@ -428,16 +428,6 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* A finger needs more room. Not over the node, where the resize handle is,
-   nor above, where lines start. */
-@media (pointer: coarse) {
-  .collapse-toggle::before {
-    content: '';
-    position: absolute;
-    inset: 0 -10px -8px 0;
-  }
-}
-
 .collapse-toggle:is(:hover, :active, :focus-visible) {
   opacity: 1.0;
   background-color: var(--color-branch);
