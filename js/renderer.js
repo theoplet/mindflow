@@ -9,6 +9,7 @@ import { addImageResizeHandle } from './image_resize.js';
 import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
 import { LineLayers, orderLines } from './line_layers.js';
+import { showNodeIcon } from './node_icons.js';
 
 let gapId = 0;
 // On a Mac, Control + click is a right click, and Command + click adds to the selection.
@@ -286,7 +287,7 @@ export class Renderer {
     if (node.icon) {
       const iconBadge = document.createElement('div');
       iconBadge.className = 'node-icon-badge';
-      iconBadge.textContent = node.icon;
+      showNodeIcon(iconBadge, node.icon);
       element.appendChild(iconBadge);
     }
 
@@ -677,7 +678,7 @@ export class Renderer {
         iconBadge.className = 'node-icon-badge';
         element.appendChild(iconBadge);
       }
-      iconBadge.textContent = node.icon;
+      showNodeIcon(iconBadge, node.icon);
     } else if (iconBadge) {
       iconBadge.remove();
     }

@@ -329,6 +329,11 @@
   margin-top: 6px;
 }
 
+.context-colors .icon-picker {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
 #context-group:not([hidden]) {
   display: grid;
   gap: 2px;

@@ -31,7 +31,8 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=151.0';
+import { showNodeIcon } from './node_icons.js';
+import { I18n } from './i18n.js?v=164.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=148.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -1065,7 +1066,9 @@ export class App {
     const group = $('#context-group');
     group.hidden = !this.mindmap.hasGroupSelection();
     group.querySelector('strong').textContent = this.i18n.t('context.groupSelected').replace('{count}', selectedIds.size);
-    markNodeColor(this.mindmap.findNode(nodeId)?.color);
+    const node = this.mindmap.findNode(nodeId);
+    markNodeColor(node?.color);
+    this.markNodeIcon(node?.icon);
     const menu = $('#context-menu');
     $('#context-cited-count').textContent = this.citedBy.count(nodeId);
     this.showFormulaCopyChoice();
@@ -1202,6 +1205,15 @@ export class App {
 
   // ==================== PROPERTIES PANEL ====================
 
+  /** Mark the node's current icon in the right-click menu and the properties panel. */
+  markNodeIcon(icon) {
+    document.querySelectorAll('.icon-picker .icon-option').forEach(option => {
+      const active = option.dataset.icon === (icon || '');
+      option.classList.toggle('active', active);
+      option.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   updatePropertiesPanel(nodeId) {
     const node = nodeId ? this.mindmap.findNode(nodeId) : null;
     if (!node) {
@@ -1210,11 +1222,7 @@ export class App {
     }
 
     markNodeColor(node.color);
-    document.querySelectorAll('#icon-picker .icon-option').forEach(option => {
-      const active = option.dataset.icon === (node.icon || '');
-      option.classList.toggle('active', active);
-      option.setAttribute('aria-pressed', String(active));
-    });
+    this.markNodeIcon(node.icon);
 
     const notesEl = $('#node-notes');
     if (notesEl.dataset.nodeId !== nodeId || document.activeElement !== notesEl) {
@@ -2371,6 +2379,7 @@ export class App {
     });
 
     // Icon picker
+    document.querySelectorAll('.icon-option[data-icon="🦋"]').forEach(opt => showNodeIcon(opt, '🦋'));
     document.querySelectorAll('#icon-picker .icon-option').forEach(opt => {
       opt.addEventListener('click', () => {
         const icon = opt.dataset.icon;
@@ -2378,6 +2387,16 @@ export class App {
         if (selected) {
           this.updateSelectedNodes({ icon });
         }
+      });
+    });
+    document.querySelectorAll('#context-icon-picker .icon-option').forEach(opt => {
+      opt.addEventListener('click', () => {
+        this.hideContextMenu();
+        const selected = this.mindmap.getSelectedNode();
+        if (!selected) return;
+        // Picking the icon the node already has takes it off.
+        this.updateSelectedNodes({ icon: selected.icon === opt.dataset.icon ? '' : opt.dataset.icon });
+        this.updatePropertiesPanel(selected.id);
       });
     });
 
