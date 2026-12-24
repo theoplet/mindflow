@@ -20,6 +20,7 @@ import { Renderer, addsToSelection } from './renderer.js';
 import { safeHTML } from './safe_html.js';
 import { Canvas } from './canvas.js';
 import { initActionBubble } from './action_bubble.js?v=100.0';
+import { initStatusBar } from './status_bar.js';
 import { initClipboardActions } from './clipboard_actions.js';
 import { Drawing } from './drawing.js';
 import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
@@ -113,6 +114,7 @@ export class App {
 
   // Every way of switching maps passes here, so the address bar always holds the open map's link.
   set currentMapId(id) {
+    if (id !== this.openMapId) this.unsavedLocally = false;
     this.openMapId = id;
     if (id && this.gdrive) this.updateDriveLink();
   }
@@ -127,6 +129,7 @@ export class App {
     this.i18n.init();
     this.clipboardActions = initClipboardActions(this);
     this.refreshBubble = initActionBubble($('#action-bubble'), this);
+    this.refreshStatus = initStatusBar(this);
     this.ai.init();
     this.gdrive.onChange(() => {
       this.updateGDriveUI();
@@ -485,6 +488,7 @@ export class App {
 
   updateDriveLink() {
     this.updateDriveBar();
+    this.refreshStatus?.();
     const { fileId, edited } = this.gdrive.getMapLink(this.currentMapId);
     $('#btn-gdrive')?.classList.toggle('drive-unsaved', Boolean(fileId && edited));
     const row = $('#gdrive-link-row');
@@ -499,6 +503,12 @@ export class App {
       this.pendingDriveEntry = null;
     }
     showDriveLink(fileId);
+  }
+
+  /** The folders of a Drive file as one line, such as "My Drive / Work". */
+  driveFolderPath({ names, inMyDrive, ownedByMe }) {
+    const start = inMyDrive ? 'gdrive.myDrive' : ownedByMe === false ? 'gdrive.sharedWithMe' : null;
+    return [start && this.i18n.t(start), ...names].filter(Boolean).join(' / ');
   }
 
   /** Stays on screen while the open map cannot reach Drive, since a missed toast could lose work. */
@@ -807,12 +817,18 @@ export class App {
 
   triggerAutoSave(syncDrive = true) {
     this.saveLocallySoon();
+    this.setUnsavedLocally(true);
     if (syncDrive && this.currentMapId && this.mindmap.root) {
       this.gdrive.markEdited(this.currentMapId);
       this.updateDriveLink();
       const name = $('#map-name')?.value.trim() || this.currentMapName;
       this.gdrive.queueAutoSave(this.currentMapId, name, () => this.mindmap.toJSON());
     }
+  }
+
+  setUnsavedLocally(unsaved) {
+    this.unsavedLocally = unsaved;
+    this.refreshStatus?.();
   }
 
   saveLocallySoon = debounce(() => {
@@ -2602,11 +2618,8 @@ export class App {
   // ==================== AUTOSAVE LISTENER ====================
 
   setupAutoSaveListener() {
-    document.addEventListener('mindflow:autosaved', () => {
-      const indicator = $('#save-indicator');
-      const status = $('#save-status');
-      if (indicator) indicator.classList.remove('unsaved');
-      if (status) status.textContent = this.i18n.t('status.autoSaved');
+    document.addEventListener('mindflow:autosaved', ({ detail }) => {
+      if (detail.mapId === this.currentMapId) this.setUnsavedLocally(false);
     });
   }
 
@@ -2621,11 +2634,12 @@ export class App {
     }
 
     this.currentMapName = $('#map-name')?.value?.trim() || this.i18n.t('map.untitled');
-    this.storage.saveMap(this.currentMapId, {
+    const saved = this.storage.saveMap(this.currentMapId, {
       id: this.currentMapId,
       name: this.currentMapName,
       tree: this.mindmap.toJSON(),
     });
+    this.setUnsavedLocally(!saved);
     this.storage.setPreference('lastMapId', this.currentMapId);
     if (showToastMessage) {
       showToast('💾 Đã lưu thành công sơ đồ vào hệ thống!', 'success', 2500);
@@ -3168,6 +3182,7 @@ export class App {
     const connected = this.gdrive.isConnected();
     const expired = this.gdrive.needsReconnect;
     this.updateDriveBar();
+    this.refreshStatus?.();
     document.querySelectorAll('[data-client-setup]').forEach(el => { el.hidden = this.gdrive.builtInClientId; });
     const btn = $('#btn-gdrive-auth');
     const name = $('#gdrive-user-name');
@@ -3351,10 +3366,9 @@ export class App {
           this.i18n.t(file.capabilities?.canEdit ? 'gdrive.canEdit' : 'gdrive.canView')].join(' · ');
         date.append(dateStr, path, rights ? ` · ${rights}` : '');
         // Folder names take extra requests, so the list does not wait for them.
-        this.gdrive.folderPath(file).then(({ names, inMyDrive }) => {
-          const start = inMyDrive ? 'gdrive.myDrive' : file.ownedByMe === false ? 'gdrive.sharedWithMe' : null;
-          const parts = [start && this.i18n.t(start), ...names].filter(Boolean);
-          if (parts.length) path.textContent = ` · 📁 ${parts.join(' / ')}`;
+        this.gdrive.folderPath(file).then(folders => {
+          const text = this.driveFolderPath({ ...folders, ownedByMe: file.ownedByMe });
+          if (text) path.textContent = ` · 📁 ${text}`;
         }).catch(error => console.warn('Could not read the folder of a Drive file:', error));
         details.append(name, date);
         item.append(details);

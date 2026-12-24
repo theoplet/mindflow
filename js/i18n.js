@@ -408,6 +408,14 @@ export class I18n {
         'status.zoom': 'Zoom',
         'status.autoSaved': 'Auto-saved',
         'status.unsaved': 'Unsaved changes',
+        'status.show': 'Show status',
+        'status.hide': 'Hide status',
+        'status.driveBehind': 'Changes not on Drive yet',
+        'status.noDriveFile': 'This map is not on Drive yet',
+        'status.driveSignIn': 'Sign in to Google Drive to see where the file is',
+        'status.drivePathLoading': 'Finding the file on Drive...',
+        'status.drivePathFailed': 'Could not read where the file is on Drive',
+        'status.openFolder': 'Open the folder in Google Drive',
         
         // General
         'general.confirm': 'Confirm',
@@ -819,6 +827,14 @@ export class I18n {
         'status.zoom': 'Phóng to',
         'status.autoSaved': 'Đã tự động lưu',
         'status.unsaved': 'Chưa lưu',
+        'status.show': 'Xem trạng thái',
+        'status.hide': 'Thu gọn',
+        'status.driveBehind': 'Có thay đổi chưa lên Drive',
+        'status.noDriveFile': 'Sơ đồ này chưa lưu lên Drive',
+        'status.driveSignIn': 'Đăng nhập Google Drive để xem địa chỉ file',
+        'status.drivePathLoading': 'Đang tìm địa chỉ file trên Drive...',
+        'status.drivePathFailed': 'Không đọc được địa chỉ file trên Drive',
+        'status.openFolder': 'Mở thư mục này trong Google Drive',
         
         // General
         'general.confirm': 'Xác nhận',

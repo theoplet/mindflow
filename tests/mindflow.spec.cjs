@@ -807,6 +807,58 @@ test('the built-in Client ID signs in without any setup and keeps the error list
   await expect(page.locator('#gdrive-access-token')).toBeVisible();
 });
 
+test('the status bar is a small corner button that opens to the save state and the Drive address', async ({ page, hasTouch }) => {
+  const files = new Map([
+    ['folder-1', { name: 'Công việc', parent: 'root-id' }],
+    ['map-1', { name: 'Kế hoạch.mindflow', parent: 'folder-1', md5: 'a', ownedByMe: true,
+      body: JSON.stringify({ version: '1.0', name: 'x', tree: { roots: [{ id: 'r', text: 'Kế hoạch', children: [] }] } }) }]
+  ]);
+  await useDrive(page, files);
+  const bar = page.locator('#status-bar'), button = page.locator('#btn-status-bar'), place = page.locator('#status-drive-path');
+  const viewport = page.viewportSize();
+  const small = await bar.boundingBox();
+  expect(Math.max(small.width, small.height)).toBeLessThan(40);
+  expect(small.x + small.width).toBeGreaterThan(viewport.width - 20);
+  expect(small.y + small.height).toBeGreaterThan(viewport.height - 20);
+  await expect(page.locator('#save-status')).toBeHidden();
+  // Nothing else may take the press meant for it.
+  await activate(button, hasTouch);
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(place).toHaveText('This map is not on Drive yet');
+
+  await page.evaluate(async () => {
+    await window.app.connectDrive();
+    await window.app.openDriveFile('map-1');
+  });
+  await expect(place).toHaveText('My Drive / Công việc / Kế hoạch.mindflow');
+  await expect(place).toHaveAttribute('href', 'https://drive.google.com/drive/folders/folder-1');
+  const open = await bar.boundingBox();
+  expect(open.x).toBeGreaterThanOrEqual(0);
+  expect(open.x + open.width).toBeLessThanOrEqual(viewport.width);
+
+  // An edit shows on the button until Drive has it.
+  await page.evaluate(() => window.app.gdrive.setAutoSaveMinutes(0));
+  const dot = page.locator('#save-indicator');
+  await page.waitForTimeout(3000);
+  await expect(dot).not.toHaveClass(/unsaved/);
+  await setRoot(page, 'Sửa');
+  await expect(page.locator('#save-status')).toHaveText('Unsaved changes');
+  await expect(page.locator('#save-status')).toHaveText('Changes not on Drive yet');
+  await expect(dot).toHaveClass(/unsaved/);
+  await page.evaluate(() => window.app.handleGDriveSave());
+  await expect(page.locator('#save-status')).toHaveText('Auto-saved');
+  await expect(dot).not.toHaveClass(/unsaved/);
+
+  // Moved on Drive: opening the bar again shows the new place. It stays readable signed out.
+  files.set('map-1', { ...files.get('map-1'), parent: 'root-id' });
+  await activate(button, hasTouch);
+  await expect(page.locator('#save-status')).toBeHidden();
+  await activate(button, hasTouch);
+  await expect(place).toHaveText('My Drive / Kế hoạch.mindflow');
+  await page.evaluate(() => window.app.gdrive.disconnect());
+  await expect(place).toHaveText('My Drive / Kế hoạch.mindflow');
+});
+
 test('a linked map saves itself to Drive after 5 seconds and clears the unsaved mark, unless turned off', async ({ page, hasTouch }) => {
   const files = new Map();
   await useDrive(page, files);

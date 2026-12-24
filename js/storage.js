@@ -283,7 +283,7 @@ export class Storage {
         tree: treeData,
         updatedAt: new Date().toISOString()
       };
-      this.saveMap(mapId, mapData);
+      if (!this.saveMap(mapId, mapData)) return;
       document.dispatchEvent(new CustomEvent('mindflow:autosaved', { detail: { mapId } }));
     }, 1500);
     this.autoSaveTimers.set(mapId, timer);
