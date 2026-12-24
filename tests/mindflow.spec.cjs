@@ -3733,17 +3733,34 @@ test('the node editor keeps one row of tools and opens text formatting below it'
   expect((await styleOf('Chữ cần'))?.slice(1)).toEqual([false, 'normal']);
 
   // Open or closed, the row stays that way after saving, on another node, and after a reload.
-  const row2 = page.locator('#right-text-tools');
+  const more = page.locator('#right-fmt-more');
+  const extra = ['table', 'link', 'image-btn', 'cite'];
+  for (const name of extra) await expect(page.locator(`#right-fmt-${name}`)).toBeHidden();
+  await activate(more, hasTouch);
+  const added = await boxes(extra);
+  const [formula] = await boxes(['math-btn']);
+  const text = await field.boundingBox();
+  expect(new Set(added.map(box => Math.round(box.y))).size).toBe(1);
+  expect(added.every(box => inside(box) && box.y >= formula.y + formula.height && box.y + box.height <= text.y)).toBe(true);
+  // Using a tool leaves its row open.
+  await activate(page.locator('#right-fmt-table'), hasTouch);
+  await expect(field.locator('table')).toBeVisible();
+  await expect(page.locator('#right-more-tools')).toBeVisible();
   const edit = child => page.evaluate(other => {
     const { root } = window.app.mindmap;
     window.app.openRightEditorPanel(other ? root.children[0].id : root.id);
   }, child);
   for (const open of [true, false]) {
-    if (!open) await activate(expand, hasTouch);
+    if (!open) {
+      await activate(expand, hasTouch);
+      await activate(more, hasTouch);
+    }
     const check = async () => {
       await expect(page.locator('#right-editor-panel')).toHaveClass(/\bopen\b/);
-      await expect(row2).toBeVisible({ visible: open });
-      await expect(expand).toHaveAttribute('aria-expanded', String(open));
+      for (const [button, row] of [[expand, '#right-text-tools'], [more, '#right-more-tools']]) {
+        await expect(page.locator(row)).toBeVisible({ visible: open });
+        await expect(button).toHaveAttribute('aria-expanded', String(open));
+      }
     };
     await activate(page.locator('#btn-apply-right-editor'), hasTouch);
     await edit(true);
@@ -3756,4 +3773,19 @@ test('the node editor keeps one row of tools and opens text formatting below it'
     await edit(false);
     await check();
   }
+
+  // With the phone keyboard up and both rows open, the text being typed is still in view.
+  if (!hasTouch) return;
+  await activate(expand, hasTouch);
+  await activate(more, hasTouch);
+  await page.setViewportSize({ width: 360, height: 340 });
+  await field.evaluate(editor => {
+    editor.closest('.right-editor-body').scrollTop = 0;
+    editor.focus({ preventScroll: true });
+  });
+  await expect.poll(() => field.evaluate(editor => {
+    const body = editor.closest('.right-editor-body').getBoundingClientRect();
+    const box = editor.getBoundingClientRect();
+    return box.height >= 50 && box.top >= body.top - 1 && box.bottom <= body.bottom + 1;
+  })).toBe(true);
 });

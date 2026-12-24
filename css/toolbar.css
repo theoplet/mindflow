@@ -2491,20 +2491,16 @@
 #right-fmt-math-btn svg { color: #ec4899; }
 #right-fmt-drawing-btn svg { color: #a78bfa; }
 #right-fmt-note svg { color: #e5a12d; }
-#right-more-tools, #right-formatting-toolbar .color-palette-dropdown {
+#right-formatting-toolbar .color-palette-dropdown {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; background: var(--color-surface);
   border: 1px solid var(--color-border); box-shadow: 0 10px 26px #0003; border-radius: 12px;
 }
-#right-more-tools:not([hidden]) {
-  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 8px;
-  gap: 6px; width: min(336px, 100%);
-}
-#right-more-tools .fmt-btn { justify-content: flex-start; }
+#right-more-tools:not([hidden]) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
 #right-more-tools svg { color: var(--color-primary); }
 #right-fmt-cite svg { color: #ec4899; }
 #right-editor-panel { container-type: inline-size; }
 @container (max-width: 456px) {
-  #right-formatting-toolbar .insert-main .fmt-btn-action svg { display:none; }
+  #right-formatting-toolbar .rich-insert .fmt-btn-action svg { display:none; }
   #right-formatting-toolbar .rich-insert .fmt-btn { padding-inline: 5px; }
   #right-editor-content { padding: 9px 10px; }
 }
@@ -2522,9 +2518,10 @@
 }
 @container (max-width: 302px) {
   #right-formatting-toolbar .insert-main { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  #right-more-tools .fmt-btn svg { display:none; }
 }
-#right-editor-panel.compact-tools .right-editor-body { padding: 4px 6px; gap: 4px; }
+/* With both extra rows open there may be no height left: keep some text and let the panel scroll. */
+#right-editor-panel.compact-tools .right-editor-body { padding: 4px 6px; gap: 4px; overflow: hidden auto; }
+#right-editor-panel.compact-tools #right-editor-area-wrapper { min-height: 56px; }
 #right-editor-panel.compact-tools #right-formatting-toolbar { padding: 3px; gap: 3px; }
 #right-editor-panel.compact-tools .editor-label { display: none; }
 #right-editor-panel.compact-tools #image-controls:not([hidden]) { flex-wrap: nowrap; overflow-x:auto; margin-bottom: 2px; padding:0; }

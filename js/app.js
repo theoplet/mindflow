@@ -3502,7 +3502,6 @@ export class App {
   }
 
   closeRightEditorPanel() {
-    this.closeInsertMenu?.();
     this.editorMoves?.reset();
     this.citations?.reset();
     this.nodeDrawingEditor.close(false);
@@ -4097,41 +4096,22 @@ export class App {
     const drawer = $('#right-editor-panel');
     const viewport = window.visualViewport;
     const textField = $('#right-editor-content');
-    const more = $('#right-fmt-more'), extra = $('#right-more-tools');
-    const setMore = open => {
-      more.setAttribute('aria-expanded',String(open));
-      extra.hidden = !open;
-      if (open) {
-        $('#right-color-palette').classList.add('hidden');
-        $('#right-highlight-palette').classList.add('hidden');
-      }
+    // Each extra row stays as the person left it, for every node and after a reload.
+    const rememberRow = (button, row, key) => {
+      const setOpen = open => {
+        button.setAttribute('aria-expanded', String(open));
+        row.hidden = !open;
+      };
+      try { setOpen(localStorage.getItem(key) === 'open'); } catch (err) {}
+      // Keep the caret, and the phone keyboard, in the text while showing the tools.
+      button.addEventListener('mousedown', e => e.preventDefault());
+      button.addEventListener('click', () => {
+        setOpen(row.hidden);
+        try { localStorage.setItem(key, row.hidden ? 'closed' : 'open'); } catch (err) {}
+      });
     };
-    this.closeInsertMenu = () => setMore(false);
-    const expand = $('#right-fmt-expand'), textTools = $('#right-text-tools');
-    const setTextTools = open => {
-      expand.setAttribute('aria-expanded', String(open));
-      textTools.hidden = !open;
-    };
-    // The row stays as the person left it, for every node and after a reload.
-    try { setTextTools(localStorage.getItem('mindflow_text_tools') === 'open'); } catch (err) {}
-    // Keep the caret, and the phone keyboard, in the text while showing the tools.
-    expand.addEventListener('mousedown', e => e.preventDefault());
-    expand.addEventListener('click', () => {
-      setTextTools(textTools.hidden);
-      try { localStorage.setItem('mindflow_text_tools', textTools.hidden ? 'closed' : 'open'); } catch (err) {}
-    });
-    more.onclick = () => setMore(extra.hidden);
-    extra.addEventListener('click', e => { if (e.target.closest('button')) setMore(false); });
-    document.addEventListener('pointerdown', e => {
-      if (!extra.hidden && !e.target.closest('#right-fmt-more, #right-more-tools')) setMore(false);
-    }, true);
-    drawer.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !extra.hidden) {
-        e.preventDefault(); e.stopImmediatePropagation();
-        setMore(false);
-        more.focus();
-      }
-    }, true);
+    rememberRow($('#right-fmt-expand'), $('#right-text-tools'), 'mindflow_text_tools');
+    rememberRow($('#right-fmt-more'), $('#right-more-tools'), 'mindflow_insert_tools');
     const toolsToggle = $('#right-typing-tools');
     const updateTypingLayout = () => {
       const unzoomed = viewport && Math.abs(viewport.scale - 1) < .01;
@@ -4155,6 +4135,9 @@ export class App {
     };
     const revealCaret = () => {
       if (!drawer.classList.contains('typing') || document.activeElement !== textField) return;
+      // On a short screen the open rows may push the text below the visible part of the panel.
+      const panelBody = textField.closest('.right-editor-body');
+      panelBody.scrollTop = panelBody.scrollHeight;
       const selection = window.getSelection();
       if (!selection?.rangeCount || !textField.contains(selection.focusNode)) return;
       const range = document.createRange();
