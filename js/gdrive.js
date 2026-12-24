@@ -5,8 +5,13 @@
 
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
 export const DRIVE_AUTO_SAVE_MINUTES = [0, 0.5, 1, 5, 10, 15, 30];
-// drive.file writes only MindFlow's own files. drive.readonly also finds maps that other people shared or uploaded.
-export const DRIVE_SCOPES = ['drive.file', 'drive.readonly', 'drive.install']
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const MAX_SHARED_FOLDERS = 500;
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+
+// The full Drive scope follows the sharing set in Drive, folders included. The narrower drive.file
+// scope only reaches files that MindFlow itself saved.
+export const DRIVE_SCOPES = ['drive', 'drive.install']
   .map(scope => 'https://www.googleapis.com/auth/' + scope).join(' ');
 
 const CLIENT_ID = /^\d+(?:-[a-z\d_-]+)?\.apps\.googleusercontent\.com$/i;
@@ -195,7 +200,7 @@ export class GDrive {
         callback: response => {
           if (response?.error) return fail(response.error);
           if (!response?.access_token) return fail('invalid_token');
-          if (response.scope && !response.scope.split(/\s+/).includes('https://www.googleapis.com/auth/drive.file')) {
+          if (response.scope && !response.scope.split(/\s+/).includes(DRIVE_SCOPE)) {
             return fail('insufficient_scope');
           }
           resolve(response);
@@ -254,7 +259,7 @@ export class GDrive {
   }
 
   async fetchUserProfile(token = this.token) {
-    // Drive's own account endpoint works for both OAuth and manual drive.file grants.
+    // Drive's own account endpoint works for any Drive grant, including a pasted token.
     const headers = { Authorization: 'Bearer ' + token };
     const res = await fetch('https://www.googleapis.com/drive/v3/about?fields=user', { headers });
     if (res.status === 401) throw reconnectError();
@@ -264,7 +269,7 @@ export class GDrive {
       if (reasons.includes('accessNotConfigured') || reasons.includes('SERVICE_DISABLED')) {
         throw driveError('DRIVE_API_DISABLED', 'Google Drive API is not enabled for this project.');
       }
-      throw driveError('insufficient_scope', 'Check the drive.file permission.');
+      throw driveError('insufficient_scope', 'Check the Drive permission.');
     }
     const { user } = await res.json();
     if (!user) throw driveError('invalid_token', 'Google Drive account could not be verified.');
@@ -310,7 +315,7 @@ export class GDrive {
    */
   async getFileMeta(fileId, resourceKey) {
     const headers = this._headers(fileId, resourceKey);
-    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime,md5Checksum,isAppAuthorized`, {
+    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime,md5Checksum,capabilities(canEdit)`, {
       headers
     });
 
@@ -616,23 +621,57 @@ export class GDrive {
   }
 
   /**
-   * List maps on Google Drive, including ones shared by other people.
-   * Other apps' .json files are left out unless MindFlow saved or opened them before.
+   * List maps on Google Drive, newest first, including ones shared by other people.
+   * With the whole Drive in reach, plain .json files are left out: most belong to other apps.
    */
   async listFiles() {
-    const q = encodeURIComponent(`(name contains '.mindflow' or name contains '.json' or mimeType = '${MINDFLOW_MIME}' or mimeType = 'application/json') and trashed = false`);
-    const res = await this.request(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,modifiedTime,ownedByMe,owners(displayName),isAppAuthorized)&pageSize=1000&orderBy=modifiedTime desc`, {
-      cache: 'no-store'
-    });
+    const maps = `(name contains '.mindflow' or mimeType = '${MINDFLOW_MIME}')`;
+    const [files, shared] = await Promise.all([
+      this.queryFiles(maps),
+      this.listSharedFolders(maps).catch(error => {
+        if (['DRIVE_RECONNECT', 'DRIVE_CHANGED'].includes(error.code)) throw error;
+        console.warn('Could not read shared folders:', error);
+        return [];
+      })
+    ]);
+    return [...new Map([...files, ...shared].map(file => [file.id, file])).values()]
+      .sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''));
+  }
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error?.message || 'Failed to list Google Drive files');
+  /** Drive marks only the top folder as shared with me, so walk down to the maps inside it. */
+  async listSharedFolders(maps) {
+    const found = [];
+    const seen = new Set();
+    let level = await this.queryFiles(`sharedWithMe = true and mimeType = '${FOLDER_MIME}'`);
+    while (level.length) {
+      const ids = level.map(folder => requireDriveId(folder.id)).filter(id => !seen.has(id)).slice(0, MAX_SHARED_FOLDERS - seen.size);
+      ids.forEach(id => seen.add(id));
+      const chunks = [];
+      for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
+      const items = (await Promise.all(chunks.map(chunk => this.queryFiles(
+        `(${chunk.map(id => `'${id}' in parents`).join(' or ')}) and (mimeType = '${FOLDER_MIME}' or ${maps})`)))).flat();
+      level = items.filter(item => item.mimeType === FOLDER_MIME);
+      found.push(...items.filter(item => item.mimeType !== FOLDER_MIME));
     }
+    return found;
+  }
 
-    const data = await res.json();
-    return (data.files || []).filter(({ name, mimeType, isAppAuthorized }) =>
-      isAppAuthorized !== false || mimeType === MINDFLOW_MIME || /\.mindflow$/i.test(name));
+  async queryFiles(query) {
+    const files = [];
+    let pageToken = '';
+    do {
+      const params = new URLSearchParams({
+        q: `${query} and trashed = false`,
+        fields: 'nextPageToken,files(id,name,mimeType,modifiedTime,ownedByMe,owners(displayName),capabilities(canEdit))',
+        pageSize: 1000, orderBy: 'modifiedTime desc', ...(pageToken && { pageToken })
+      });
+      const res = await this.request(`https://www.googleapis.com/drive/v3/files?${params}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error?.message || 'Failed to list Google Drive files');
+      files.push(...(data.files || []));
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+    return files;
   }
 
   /**

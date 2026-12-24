@@ -374,7 +374,9 @@ export class I18n {
         'gdrive.localCopy': '(copy on this device)',
         'gdrive.keptCopy': 'Drive had a newer version. Your unsaved version was kept as a separate map in Open.',
         'gdrive.sharedBy': 'Shared by',
-        'gdrive.openedCopy': 'Opened as your own copy. Save to Drive to keep it as your file. The original stays as it is.',
+        'gdrive.canEdit': 'can edit',
+        'gdrive.canView': 'view only',
+        'gdrive.openedCopy': 'You can only view this file, so it opened as your own copy. Save to Drive to keep it as your file. The original stays as it is.',
 
         // Map management
         'map.untitled': 'Untitled Map',
@@ -767,7 +769,9 @@ export class I18n {
         'gdrive.localCopy': '(bản trên máy này)',
         'gdrive.keptCopy': 'Drive có bản mới hơn. Bản chưa lưu của bạn được giữ thành sơ đồ riêng trong mục Mở.',
         'gdrive.sharedBy': 'Chia sẻ bởi',
-        'gdrive.openedCopy': 'Đã mở thành bản sao của bạn. Bấm lưu lên Drive để giữ thành file của bạn. File gốc không đổi.',
+        'gdrive.canEdit': 'được sửa',
+        'gdrive.canView': 'chỉ xem',
+        'gdrive.openedCopy': 'Bạn chỉ có quyền xem file này, nên nó mở thành bản sao của bạn. Bấm lưu lên Drive để giữ thành file của bạn. File gốc không đổi.',
 
         // Map management
         'map.untitled': 'Bản đồ chưa đặt tên',
