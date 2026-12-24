@@ -3407,3 +3407,60 @@ test('Ctrl + click selects several nodes, which are coloured, moved, copied and 
   await node('c').click();
   await expect(page.locator('.mindmap-node.selected')).toHaveCount(1);
 });
+
+test('where nodes overlap, the one closer to the central topic is on top, in the map and in exports', async ({ page }) => {
+  const ids = await page.evaluate(() => {
+    const { mindmap, canvas } = window.app;
+    const root = mindmap.root;
+    root.children = [];
+    mindmap._rebuildNodeMap();
+    const add = (parent, text) => mindmap.addChild(parent, text).id;
+    const a = add(root.id, 'Nhánh A'), b = add(root.id, 'Nhánh B');
+    // B's child is made first, so the order of creation alone would put it below A's.
+    const b1 = add(b, 'Con B1'), a1 = add(a, 'Con A1'), a2 = add(a1, 'Cháu A2');
+    mindmap.selectNode(root.id);
+    window.app._doRenderMap();
+    canvas.fitToView(window.app.lastBounds, 80, false);
+    return { root: root.id, a, b, a1, b1, a2 };
+  });
+  // Puts the two nodes on the same spot and says which one is seen there.
+  const front = (first, second, state = '') => page.evaluate(async ([names, first, second, state]) => {
+    const { renderer, mindmap } = window.app;
+    window.app._doRenderMap();
+    mindmap.selectNode(names[state || 'root']);
+    await new Promise(requestAnimationFrame);
+    const [one, two] = [first, second].map(key => renderer.nodeElements.get(names[key]));
+    const { left, top } = one.style;
+    two.style.left = left;
+    two.style.top = top;
+    const box = one.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + 8, box.top + box.height / 2).closest('.mindmap-node');
+    return Object.keys(names).find(key => names[key] === hit?.dataset.nodeId);
+  }, [ids, first, second, state]);
+
+  // Parent over child, also while the child is selected.
+  expect(await front('a', 'a1')).toBe('a');
+  expect(await front('a', 'a1', 'a1')).toBe('a');
+  expect(await front('root', 'a2', 'a2')).toBe('root');
+  // Another branch: the level decides, on either side.
+  expect(await front('b', 'a1')).toBe('b');
+  expect(await front('a', 'b1', 'b1')).toBe('a');
+  expect(await front('b1', 'a2', 'a2')).toBe('b1');
+  // Same level: the branch that comes first, unless the other node is selected.
+  expect(await front('a', 'b')).toBe('a');
+  expect(await front('a1', 'b1')).toBe('a1');
+  expect(await front('a1', 'b1', 'b1')).toBe('b1');
+
+  // The node being edited is in front of all.
+  await page.evaluate(id => { window.app._doRenderMap(); window.app.renderer.startEditing(id); }, ids.a2);
+  const z = key => page.locator(`.mindmap-node[data-node-id="${ids[key]}"]`).evaluate(el => Number(getComputedStyle(el).zIndex));
+  expect(await z('a2')).toBeGreaterThan(await z('root'));
+  await page.evaluate(id => window.app.renderer.stopEditing(id), ids.a2);
+
+  const drawn = await page.evaluate(async () => {
+    const { createMapSVG } = await import('/js/map_snapshot.js');
+    const { svg } = await createMapSVG({ canvasEl: document.getElementById('canvas-transform'), svgEl: document.getElementById('svg-connectors') });
+    return [...svg.querySelectorAll('.mindmap-nodes-layer .node-text')].map(el => el.textContent.trim());
+  });
+  expect(drawn.slice(0, 5)).toEqual(['Cháu A2', 'Con B1', 'Con A1', 'Nhánh B', 'Nhánh A']);
+});
