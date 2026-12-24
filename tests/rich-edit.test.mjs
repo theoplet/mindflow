@@ -15,7 +15,7 @@ test('each map restores its own bubble and old files use the new default', () =>
   map.createDefault();
   const legacy = map.toJSON();
   delete legacy.bubble;
-  const custom = { actions: ['table','note','copy-branch'], position: {x:0, y:1}, size: 130 };
+  const custom = { actions: ['table','note','copy-branch'], position: {x:0, y:1}, size: 130, transparency: 40 };
   map.bubble = custom;
   const snapshot = map.toJSON();
   assert.deepEqual(map.toJSON(false).bubble, custom);
@@ -33,7 +33,7 @@ test('each map restores its own bubble and old files use the new default', () =>
 
 test('unknown and duplicate actions are ignored without replacing an intentional empty bubble', () => {
   assert.deepEqual(normalizeBubble({actions:['note','__proto__','note','bad'],position:{x:2,y:1}}),
-    {actions:['note'],position:null,size:100});
+    {actions:['note'],position:null,size:100,transparency:0});
   assert.deepEqual(normalizeBubble({actions:[]}).actions, []);
 });
 
@@ -45,13 +45,14 @@ test('an untouched old bubble gets the new buttons and a chosen order stays', ()
   assert.deepEqual(normalizeBubble(updated), updated);
   assert.deepEqual(normalizeBubble({actions:old,position,size:100}).actions, old);
   assert.deepEqual(normalizeBubble({actions:old.toReversed()}).actions, old.toReversed());
-  assert.deepEqual([5, 999, 'big', 120].map(size => normalizeBubble({size}).size), [70, 200, 100, 120]);
+  assert.deepEqual([5, 10, 999, 'big', 120].map(size => normalizeBubble({size}).size), [10, 10, 200, 100, 120]);
+  assert.deepEqual([-5, 40, 100, 'big'].map(transparency => normalizeBubble({transparency}).transparency), [0, 40, 90, 0]);
 });
 
 test('compressed MindFlow export round trips tables, notes, masked URLs and bubble configuration', async () => {
   const map = new MindMap();
   map.createDefault();
-  map.bubble = {actions:['note','table'],position:{x:0.15,y:0.25},size:80};
+  map.bubble = {actions:['note','table'],position:{x:0.15,y:0.25},size:80,transparency:25};
   map.root.text = 'A<table class="mf-table"><tbody><tr><td>10</td></tr></tbody></table><a href="https://example.org/">B</a>';
   map.root.notes = 'Đo điện áp';
   const exporter = new Exporter();
