@@ -250,7 +250,7 @@ export class Renderer {
     this.lineLevels = new Map();
     for (let depth = levels.length - 1; depth >= 0; depth--) {
       const ids = levels[depth];
-      // Above every deeper node and below this level: the lines that start here.
+      // Above every deeper node and below this level: the lines that lead to it.
       this.lineLevels.set(depth, ++stack);
       const top = stack + ids.length;
       ids.forEach((id, index) => {
@@ -1217,7 +1217,7 @@ export class Renderer {
     this.treeLines = treeLines;
     // While nodes are dragged, the lines between them are grouped to move together.
     if (!this.dragGeometry) {
-      const freeLines = (conns || []).map(conn => ({ from: conn.fromId, key: `free-${conn.id}` }));
+      const freeLines = (conns || []).map(conn => ({ to: conn.toId, key: `free-${conn.id}` }));
       orderLines(this.svg, this.connectorElements, treeLines, freeLines, this.nodeStack);
     }
     this.updateLineLayers(layoutData);
