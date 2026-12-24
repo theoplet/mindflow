@@ -1601,6 +1601,13 @@ test('bubble shrinks to 10% and can still be opened and dragged', async ({ page,
   const width = (await bubble.boundingBox()).width;
   await page.evaluate(() => document.getElementById('btn-bubble-settings').click());
   await expect(page.locator('#bubble-size')).toHaveAttribute('min', '10');
+  for (const id of ['#bubble-size', '#bubble-transparency']) {
+    const slider = page.locator(id);
+    await slider.fill('37');
+    await slider.press('ArrowRight');
+    await expect(page.locator(id + '-value')).toHaveText('38%');
+  }
+  await page.locator('#bubble-transparency').fill('0');
   await page.locator('#bubble-size').fill('10');
   await expect(page.locator('#bubble-size-value')).toHaveText('10%');
   await activate(page.locator('#bubble-dialog [data-apply]'), hasTouch);

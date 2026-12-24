@@ -6,9 +6,9 @@ export const defaultActions = [
   'paste-branch', 'undo', 'add-sibling',
   'delete-node'
 ];
-export const bubbleSize = { min: 10, max: 200, step: 10, normal: 100 };
+export const bubbleSize = { min: 10, max: 200, step: 1, normal: 100 };
 // Percent of see-through. It stops short of 100 so the bubble can be found again.
-export const bubbleTransparency = { min: 0, max: 90, step: 5, normal: 0 };
+export const bubbleTransparency = { min: 0, max: 90, step: 1, normal: 0 };
 // Under this size the captions of the buttons no longer fit.
 export const captionSize = 50;
 export const extraActions = {
