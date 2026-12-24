@@ -1108,7 +1108,7 @@ test('the collapse button and child count are deep pink in both themes', async (
   });
   const node = page.locator(`.mindmap-node[data-node-id="${id}"]`);
   const toggle = node.locator('.collapse-toggle');
-  const pink = 'rgb(219, 39, 119)';
+  const pink = 'rgb(255, 20, 147)';
   for (const theme of ['dark', 'light']) {
     await page.evaluate(value => window.app.theme.setTheme(value), theme);
     await expect(toggle).toHaveCSS('background-color', pink);
