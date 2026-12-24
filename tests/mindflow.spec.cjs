@@ -3542,7 +3542,7 @@ test('where nodes overlap, the one closer to the central topic is on top, in the
   expect(drawn.slice(0, 5)).toEqual(['Cháu A2', 'Con B1', 'Con A1', 'Nhánh B', 'Nhánh A']);
 });
 
-test('a branch line has the level of the node it leads to, and free lines lie under all', async ({ page, hasTouch }) => {
+test('a branch line lies over what the node it leads to lies over, and free lines lie under all', async ({ page, hasTouch }) => {
   const ids = await page.evaluate(() => {
     const { mindmap, canvas, renderer } = window.app;
     const root = mindmap.root;
@@ -3551,7 +3551,7 @@ test('a branch line has the level of the node it leads to, and free lines lie un
     const add = (parent, text) => mindmap.addChild(parent, text).id;
     const a = add(root.id, 'A'), b = add(root.id, 'B'), c = add(root.id, 'C');
     const a1 = add(a, 'A1'), a2 = add(a, 'A2'), b1 = add(b, 'B1'), d = add(b1, 'D');
-    // The line from A to A1 runs through D (lower), A2 (same parent), B1 (same level) and C (higher).
+    // The line from A to A1 runs through D (lower), A2 (same parent), B1 (same level, under A1) and C (higher).
     const row = { a: [200, 0], d: [340, 0], a2: [480, 0], b1: [620, 0], c: [760, 0], a1: [900, 0], b: [200, 300] };
     const names = { a, b, c, d, a1, a2, b1 };
     for (const [key, [x, y]] of Object.entries(row)) {
@@ -3607,7 +3607,12 @@ test('a branch line has the level of the node it leads to, and free lines lie un
       return { screen, exported };
     }, [shot, ids]);
   };
+  expect(await seen()).toEqual({ screen: 'd b1', exported: 'd b1' });
+  // With B above A, B1 lies over A1 and so over its line.
+  const moveB = y => page.evaluate(([id, y]) => { window.app.mindmap.findNode(id).customY = y; window.app._doRenderMap(); }, [ids.b, y]);
+  await moveB(-120);
   expect(await seen()).toEqual({ screen: 'd', exported: 'd' });
+  await moveB(300);
 
   // Free lines come first, then branch lines; in each group the one to the higher level is last.
   expect(await page.evaluate(ids => {
@@ -3624,7 +3629,10 @@ test('a branch line has the level of the node it leads to, and free lines lie un
   expect(await page.evaluate(() => window.app.mindmap.selectedNodeId)).toBe(ids.d);
 
   // Nothing is left of the red line once it crosses no lower node.
-  await page.evaluate(id => { window.app.mindmap.findNode(id).customY = -250; window.app._doRenderMap(); }, ids.d);
+  await page.evaluate(low => {
+    for (const id of low) window.app.mindmap.findNode(id).customY = -250;
+    window.app._doRenderMap();
+  }, [ids.d, ids.b1]);
   await settle();
   await expect(page.locator('.line-layer .line-over-node[stroke-width="8"]')).toHaveCount(0);
 });
