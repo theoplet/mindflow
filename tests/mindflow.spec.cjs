@@ -1127,7 +1127,7 @@ test('dark toolbars and the bubble are purple like uncolored nodes, while colore
   await expect(node).toHaveCSS('background-color', 'color(srgb 0.168824 0.294118 0.57)');
 });
 
-test('the collapse button and child count are deep pink in both themes', async ({ page, hasTouch }) => {
+test('the collapse button is faint until pointed at, then deep pink like the child count, in both themes', async ({ page, hasTouch }) => {
   const id = await page.evaluate(() => {
     const map = window.app.mindmap;
     const parent = map.addChild(map.root.id, 'Parent');
@@ -1139,8 +1139,17 @@ test('the collapse button and child count are deep pink in both themes', async (
   const pink = 'rgb(255, 20, 147)';
   for (const theme of ['dark', 'light']) {
     await page.evaluate(value => window.app.theme.setTheme(value), theme);
+    await page.mouse.move(0, 0);
+    await expect(toggle).toHaveCSS('opacity', '0.35');
+    await expect(toggle).not.toHaveCSS('background-color', pink);
+    if (hasTouch) continue;
+    await toggle.hover();
     await expect(toggle).toHaveCSS('background-color', pink);
     await expect(toggle).toHaveCSS('opacity', '1');
+    await page.mouse.down();
+    await expect(toggle).toHaveCSS('background-color', 'rgb(217, 15, 134)');
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
   }
   await activate(toggle, hasTouch);
   await expect(node.locator('.child-count')).toHaveText('1');
