@@ -161,6 +161,9 @@ test('a connector collapses when nodes overlap without reversing its arrows', ()
   const r = renderer();
   assert.deepEqual(endpoints(r.getConnectorPath(from, from)), [50, 20, 50, 20]);
   assert.deepEqual(endpoints(r.getConnectorPath(from, { ...from, x: 30 })), [65, 20, 65, 20]);
+  // The dots stay on the outlines that face each other.
+  const { sx, sy, ex, ey } = r.getConnectorPath(from, { ...from, x: 30 });
+  assert.deepEqual([sx, sy, ex, ey], [100, 20, 0, 20]);
 });
 
 test('dragged branches, free links, hit targets and labels match a render at the drop coordinates', () => {

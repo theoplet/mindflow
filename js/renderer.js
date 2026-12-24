@@ -1093,8 +1093,6 @@ export class Renderer {
 
   positionContact(dot, x, y) {
     if (!dot) return;
-    dot.hidden = x == null;
-    if (dot.hidden) return;
     const [left, top] = this.nodeBorders.get(dot.parentNode) || [0, 0];
     dot.style.transform = 'translate(' + (x - left) + 'px,' + (y - top) + 'px) translate(-50%,-50%)';
   }
@@ -1330,10 +1328,16 @@ export class Renderer {
     const startDistance = distanceToNodeOutline(fromHalfW, fromHalfH, unitX, unitY);
     const endDistance = distanceToNodeOutline(toHalfW, toHalfH, unitX, unitY);
     const gap = dx * unitX + dy * unitY - startDistance - endDistance;
+    // Where the dots go, from the corner of each node. They also show while the
+    // nodes overlap and leave no room for the line.
+    const contacts = {
+      sx: fromHalfW + unitX * startDistance, sy: fromHalfH + unitY * startDistance,
+      ex: toHalfW - unitX * endDistance, ey: toHalfH - unitY * endDistance
+    };
     if (gap <= 0) {
       const midX = (fromX + toX) / 2;
       const midY = (fromY + toY) / 2;
-      return { d: `M ${midX} ${midY} L ${midX} ${midY}`, midX, midY };
+      return { d: `M ${midX} ${midY} L ${midX} ${midY}`, ...contacts, midX, midY };
     }
 
     const startX = fromX + unitX * startDistance;
@@ -1346,8 +1350,7 @@ export class Renderer {
     const handleY = unitY * gap / 2;
     return {
       d: `M ${startX} ${startY} C ${startX + handleX} ${startY + handleY}, ${endX - handleX} ${endY - handleY}, ${endX} ${endY}`,
-      sx: fromHalfW + unitX * startDistance, sy: fromHalfH + unitY * startDistance,
-      ex: toHalfW - unitX * endDistance, ey: toHalfH - unitY * endDistance,
+      ...contacts,
       midX: (startX + endX) / 2,
       midY: (startY + endY) / 2
     };

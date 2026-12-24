@@ -3817,3 +3817,35 @@ test('the node editor keeps one row of tools and opens the other rows below it',
     return box.height >= 50 && box.top >= body.top - 1 && box.bottom <= body.bottom + 1;
   })).toBe(true);
 });
+
+test('the dot of a line shows on the parent also where a child is tucked under it', async ({ page }) => {
+  const ids = await page.evaluate(() => {
+    const { mindmap, canvas } = window.app;
+    const root = mindmap.root;
+    root.children = [];
+    mindmap._rebuildNodeMap();
+    const a = mindmap.addChild(root.id, 'Node').id, a1 = mindmap.addChild(a, 'Child').id;
+    for (const [id, x, y] of [[a, 200, 0], [a1, 360, 40]]) {
+      const node = mindmap.findNode(id);
+      delete node.relativeX; delete node.relativeY;
+      Object.assign(node, { customX: x, customY: y, customWidth: 180, customHeight: 60, lineColor: '#ff0000' });
+    }
+    mindmap.selectNode(root.id);
+    window.app._doRenderMap();
+    canvas.fitToView(window.app.lastBounds, 40, false);
+    return { a, a1 };
+  });
+  await page.waitForFunction(() => !window.app.renderPending && !window.app.renderer.connectorAnimFrame);
+  const dot = await page.evaluate(({ a, a1 }) => {
+    const { connectorElements, nodeElements } = window.app.renderer;
+    const element = connectorElements.get(`${a}-${a1}-start`);
+    const [box, parent, child] = [element, nodeElements.get(a), nodeElements.get(a1)].map(el => el.getBoundingClientRect());
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // Dots let clicks through, so make this one visible to the hit test.
+    element.style.pointerEvents = 'auto';
+    return { overlap: child.left < parent.right && child.top < parent.bottom,
+      onEdge: Math.min(Math.abs(x - parent.right), Math.abs(y - parent.bottom)) < 2,
+      seen: document.elementFromPoint(x, y) === element };
+  }, ids);
+  expect(dot).toEqual({ overlap: true, onEdge: true, seen: true });
+});
