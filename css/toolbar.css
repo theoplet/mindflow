@@ -329,6 +329,13 @@
   margin-top: 6px;
 }
 
+#context-group:not([hidden]) {
+  display: grid;
+  gap: 2px;
+  max-width: 224px;
+  margin-bottom: 8px;
+}
+
 /* 9. Icon picker */
 .icon-picker {
   display: grid;
@@ -914,6 +921,19 @@
   transform: translateX(20px);
   transition: opacity var(--transition-normal), transform var(--transition-normal);
 }
+
+.toast-action {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast.show .toast-action { pointer-events: auto; }
 
 .toast.show {
   opacity: 1;

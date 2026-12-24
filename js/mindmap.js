@@ -50,7 +50,9 @@ export class MindMap {
   constructor() {
     this.roots = [];
     this.nodeMap = new Map();
-    this.selectedNodeId = null;
+    this.selectedNodeId = null; // The last picked node. Actions for a single node use it.
+    this.selectedIds = new Set(); // Every selected node, selectedNodeId last.
+    this.selectionPicked = false; // False when the app chose the node, as after opening a map.
     this.listeners = new Map();
     this.globalLineStyle = {
       width: 2,
@@ -93,6 +95,13 @@ export class MindMap {
   }
 
   emit(event, data) {
+    if (event === 'structureChanged') {
+      if (this.batching) {
+        this.batchChanged = true;
+        return;
+      }
+      this._pruneGroup();
+    }
     if (this.listeners.has(event)) {
       for (const callback of this.listeners.get(event)) {
         callback(data);
@@ -529,12 +538,63 @@ export class MindMap {
     return subtree;
   }
 
-  selectNode(nodeId) {
-    if (this.selectedNodeId !== nodeId) {
-      const oldSelected = this.selectedNodeId;
-      this.selectedNodeId = nodeId;
-      this.emit('selectionChanged', { nodeId, oldSelectedId: oldSelected });
+  selectNode(nodeId, picked = false) {
+    this.setSelection(nodeId ? [nodeId] : [], picked);
+  }
+
+  /** Select several nodes. The last one is used by actions for a single node. */
+  setSelection(nodeIds, picked = this.selectionPicked) {
+    const ids = new Set(nodeIds);
+    const nodeId = [...ids].at(-1) ?? null;
+    const oldSelectedId = this.selectedNodeId;
+    const changed = nodeId !== oldSelectedId || ids.size !== this.selectedIds.size ||
+      [...ids].some(id => !this.selectedIds.has(id));
+    this.selectedIds = ids;
+    this.selectedNodeId = nodeId;
+    this.selectionPicked = picked;
+    if (changed) this.emit('selectionChanged', { nodeId, oldSelectedId });
+  }
+
+  /** Add a node to the selection, or take it out. A node the app selected by itself does not count. */
+  toggleNodeSelection(nodeId) {
+    const ids = new Set(this.selectionPicked ? this.selectedIds : []);
+    if (!ids.delete(nodeId)) ids.add(nodeId);
+    this.setSelection(ids, true);
+  }
+
+  hasGroupSelection() {
+    return this.selectedIds.size > 1;
+  }
+
+  /** Leave out nodes that are inside the branch of another one in the list. */
+  topNodes(nodes) {
+    const ids = new Set(nodes.map(node => node.id));
+    return nodes.filter(node => {
+      for (let parent = this.getParent(node.id); parent; parent = this.getParent(parent.id)) {
+        if (ids.has(parent.id)) return false;
+      }
+      return true;
+    });
+  }
+
+  /** Report the changes made by a function as one, so that they are undone together. */
+  batch(change) {
+    if (this.batching) return change();
+    this.batching = true;
+    this.batchChanged = false;
+    try {
+      return change();
+    } finally {
+      this.batching = false;
+      if (this.batchChanged) this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
     }
+  }
+
+  // A deleted, hidden or folded node must not stay in a group unseen.
+  _pruneGroup() {
+    if (!this.hasGroupSelection()) return;
+    const visible = [...this.selectedIds].filter(id => this.isNodeVisible(id));
+    if (visible.length && visible.length < this.selectedIds.size) this.setSelection(visible);
   }
 
   getSelectedNode() {
@@ -689,7 +749,9 @@ export class MindMap {
       this._rebuildNodeMap();
       if (!this.selectedNodeId || !this.isNodeVisible(this.selectedNodeId)) {
         this.selectedNodeId = this.roots[0] ? this.roots[0].id : null;
+        this.selectionPicked = false;
       }
+      this.selectedIds = new Set(this.selectedNodeId ? [this.selectedNodeId] : []);
 
       if (emitEvent) {
         this.emit('structureChanged', { root: this.root, roots: this.roots, loaded: true });
@@ -766,13 +828,15 @@ export class MindMap {
     return copy;
   }
 
+  /** Copy one branch, or several from a list of ids. */
   copySubtree(nodeId, layout, mapId) {
-    const node = this.findNode(nodeId);
-    if (!node) return null;
+    const nodes = [nodeId].flat().map(id => this.findNode(id)).filter(Boolean);
+    if (!nodes.length) return null;
     const positions = new Map(layout?.map(item => [item.id, item]));
-    const nodeIds = new Map();
-    const snapshot = this._smartCloneNode(node, nodeIds, positions);
-    remapCitations(snapshot,nodeIds);
+    const nodeIds = new Map(); // Shared, so links and citations between the branches are kept.
+    const branches = nodes.map(node => this._smartCloneNode(node, nodeIds, positions));
+    branches.forEach(branch => remapCitations(branch,nodeIds));
+    const snapshot = branches.length > 1 ? { branches } : branches[0];
     snapshot.sourceMapId = mapId;
     snapshot.connections = cloneBranchConnections(this.connections, nodeIds, this.nodeMap);
     return snapshot;
@@ -801,30 +865,32 @@ export class MindMap {
   pasteSubtree(parentId, subtreeData, mapId) {
     if (!subtreeData) return null;
     const nodeIds = new Map();
-    const clone = this._smartCloneNode(subtreeData, nodeIds);
-    remapCitations(clone,nodeIds);
+    const branches = subtreeData.branches ?? [subtreeData];
+    const clones = branches.map(branch => this._smartCloneNode(branch, nodeIds));
+    clones.forEach(clone => remapCitations(clone,nodeIds));
     const externalNodes = mapId && mapId === subtreeData.sourceMapId ? this.nodeMap : null;
     const links = cloneBranchConnections(subtreeData.connections ?? [], nodeIds, externalNodes);
 
     const parent = parentId ? this.findNode(parentId) : null;
     if (parent) {
       if (!Array.isArray(parent.children)) parent.children = [];
-      parent.children.push(clone);
+      parent.children.push(...clones);
       if (parent.collapsed) parent.collapsed = false;
     } else {
-      // Paste as new Central Topic root
-      const origX = subtreeData.customX !== undefined ? subtreeData.customX : (subtreeData.x || 0);
-      const origY = subtreeData.customY !== undefined ? subtreeData.customY : (subtreeData.y || 0);
-      clone.customX = origX + 60;
-      clone.customY = origY + 60;
-      this.roots.push(clone);
+      // Paste as new Central Topic roots
+      clones.forEach((clone, i) => {
+        const { x, y, customX = x || 0, customY = y || 0 } = branches[i];
+        clone.customX = customX + 60;
+        clone.customY = customY + 60;
+        this.roots.push(clone);
+      });
     }
 
     this.connections = this.connections.concat(links);
     this._rebuildNodeMap();
-    this.emit('nodeAdded', { parentId: parent?.id ?? null, node: clone });
+    for (const node of clones) this.emit('nodeAdded', { parentId: parent?.id ?? null, node });
     this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
-    return clone;
+    return clones[0];
   }
 
   setGlobalLineStyle(style = {}) {

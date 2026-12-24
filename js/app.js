@@ -1,4 +1,4 @@
-import { initOutline } from './outline.js?v=137.0';
+import { initOutline } from './outline.js?v=150.0';
 import { initFind } from './map_find.js';
 import { initCitedBy } from './cited_by.js';
 import { bindEditorMoves } from './editor_move.js';
@@ -16,7 +16,7 @@ import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js'
 import { $, showToast, generateId, debounce, deepClone, compressImageFile, escapeNodeText } from './utils.js';
 import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
-import { Renderer } from './renderer.js';
+import { Renderer, addsToSelection } from './renderer.js';
 import { safeHTML } from './safe_html.js';
 import { Canvas } from './canvas.js';
 import { initActionBubble } from './action_bubble.js?v=100.0';
@@ -31,7 +31,7 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=148.0';
+import { I18n } from './i18n.js?v=150.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=148.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -204,12 +204,13 @@ export class App {
     document.fonts?.addEventListener('loadingdone', () => this.renderMap());
 
     // Set up renderer callbacks
-    this.renderer.onNodeClick = (nodeId) => this.handleNodeClick(nodeId);
+    this.renderer.onNodeClick = (nodeId, add) => this.handleNodeClick(nodeId, add);
     this.renderer.onNodeDoubleClick = (nodeId) => this.handleNodeDoubleClick(nodeId);
     this.renderer.onNodeContextMenu = (nodeId, e) => this.handleContextMenu(nodeId, e);
     this.renderer.onNodeTextChange = (nodeId, text) => this.handleTextChange(nodeId, text);
     this.renderer.onCollapseToggle = (nodeId) => this.handleCollapseToggle(nodeId);
     this.renderer.onNodeVisibilityToggle = (nodeId) => this.mindmap.toggleNodeVisibility(nodeId);
+    this.renderer.getDraggedNodes = (nodeId) => this.draggedNodes(nodeId).map(node => node.id);
     this.renderer.onNodeDragEnd = (dragId, targetId, dropPos) => this.handleDragDrop(dragId, targetId, dropPos);
     this.renderer.getCanvasScale = () => (this.canvas ? this.canvas.scale : 1.0);
     this.renderer.onNodeResize = (nodeId, width, height) => {
@@ -250,8 +251,8 @@ export class App {
     };
 
     // Set up mindmap event listeners
-    this.mindmap.on('selectionChanged', ({ nodeId, oldSelectedId }) => {
-      this.renderer.updateSelection(oldSelectedId, nodeId);
+    this.mindmap.on('selectionChanged', ({ nodeId }) => {
+      this.renderer.updateSelection(this.mindmap.selectedIds, nodeId);
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
       this.updateCanvasClipboard();
@@ -587,8 +588,8 @@ export class App {
     this.mindmap = new MindMap();
 
     // Re-register events cleanly
-    this.mindmap.on('selectionChanged', ({ nodeId, oldSelectedId }) => {
-      this.renderer.updateSelection(oldSelectedId, nodeId);
+    this.mindmap.on('selectionChanged', ({ nodeId }) => {
+      this.renderer.updateSelection(this.mindmap.selectedIds, nodeId);
       this.updatePropertiesPanel(nodeId);
       this.updateFormattingBar(nodeId);
       this.updateCanvasClipboard();
@@ -757,14 +758,15 @@ export class App {
     if (this.isUndoRedoing) return;
     this.drawing.cancelGesture();
     if (this.saveStateTimer) clearTimeout(this.saveStateTimer);
-    const prevSelectedId = this.mindmap ? this.mindmap.selectedNodeId : null;
+    const prevSelectedIds = this.mindmap ? [...this.mindmap.selectedIds] : [];
     this.isUndoRedoing = true;
     try {
       const state = this.history.undo(this.mindmap.toJSON());
       if (state) {
         this.mindmap.fromJSON(state, false);
-        if (prevSelectedId && this.mindmap.isNodeVisible(prevSelectedId)) {
-          this.mindmap.selectNode(prevSelectedId);
+        const stillVisible = prevSelectedIds.filter(id => this.mindmap.isNodeVisible(id));
+        if (stillVisible.length) {
+          this.mindmap.setSelection(stillVisible);
         } else if (this.mindmap.root) {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
@@ -781,14 +783,15 @@ export class App {
     if (this.isUndoRedoing) return;
     this.drawing.cancelGesture();
     if (this.saveStateTimer) clearTimeout(this.saveStateTimer);
-    const prevSelectedId = this.mindmap ? this.mindmap.selectedNodeId : null;
+    const prevSelectedIds = this.mindmap ? [...this.mindmap.selectedIds] : [];
     this.isUndoRedoing = true;
     try {
       const state = this.history.redo(this.mindmap.toJSON());
       if (state) {
         this.mindmap.fromJSON(state, false);
-        if (prevSelectedId && this.mindmap.isNodeVisible(prevSelectedId)) {
-          this.mindmap.selectNode(prevSelectedId);
+        const stillVisible = prevSelectedIds.filter(id => this.mindmap.isNodeVisible(id));
+        if (stillVisible.length) {
+          this.mindmap.setSelection(stillVisible);
         } else if (this.mindmap.root) {
           this.mindmap.selectNode(this.mindmap.root.id);
         }
@@ -824,7 +827,7 @@ export class App {
 
   // ==================== NODE INTERACTIONS ====================
 
-  handleNodeClick(nodeId) {
+  handleNodeClick(nodeId, addToSelection = false) {
     if (document.activeElement === $('#find-query')) document.activeElement.blur();
     // If currently editing a DIFFERENT node, stop editing first
     if (this.isEditing && this.renderer.editingNodeId && this.renderer.editingNodeId !== nodeId) {
@@ -850,8 +853,68 @@ export class App {
       this.renderMap();
       return;
     }
-    this.mindmap.selectNode(nodeId);
-    this.updateFormattingBar(nodeId);
+    if (addToSelection) this.mindmap.toggleNodeSelection(nodeId);
+    else this.mindmap.selectNode(nodeId, true);
+    this.updateFormattingBar(this.mindmap.selectedNodeId);
+  }
+
+  /** The selected nodes from top to bottom as they stand on the map. */
+  selectedNodes() {
+    const { selectedIds } = this.mindmap;
+    const nodes = [];
+    const visit = node => {
+      if (selectedIds.has(node.id)) nodes.push(node);
+      if (nodes.length < selectedIds.size) this.childrenByHeight(node).forEach(visit);
+    };
+    this.mindmap.roots.forEach(visit);
+    return nodes;
+  }
+
+  /** The branches to delete or move. A node inside another selected branch goes along with it. */
+  selectedBranches(allowed = () => true) {
+    return this.mindmap.topNodes(this.selectedNodes().filter(allowed));
+  }
+
+  /** Dragging a node of a group moves the group. */
+  draggedNodes(nodeId) {
+    return this.mindmap.hasGroupSelection() && this.mindmap.selectedIds.has(nodeId)
+      ? this.selectedBranches() : [this.mindmap.findNode(nodeId)].filter(Boolean);
+  }
+
+  updateSelectedNodes(props) {
+    this.mindmap.batch(() => {
+      for (const { id } of this.selectedNodes()) this.mindmap.updateNode(id, props);
+    });
+  }
+
+  /** Delete a group as one step. Returns false when a single node is selected. */
+  deleteSelectedGroup() {
+    if (!this.mindmap.hasGroupSelection()) return false;
+    const rootId = this.mindmap.root?.id;
+    const rootKept = this.mindmap.selectedIds.has(rootId);
+    const branches = this.selectedBranches(node => node.id !== rootId);
+    if (!branches.length) return true;
+    const parent = this.mindmap.getParent(branches[0].id) || this.mindmap.root;
+    this.mindmap.batch(() => {
+      for (const { id } of branches) this.mindmap.deleteNode(id);
+      this.mindmap.selectNode(parent.id);
+    });
+    const note = this.i18n.t('toast.deletedGroup').replace('{count}', branches.length) +
+      (rootKept ? '; ' + this.i18n.t('toast.rootKept') : '');
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'toast-action';
+    undo.textContent = this.i18n.t('toolbar.undo');
+    const deleted = this.history.lastStateJson;
+    undo.addEventListener('click', () => {
+      undo.disabled = true;
+      // Later changes are not what this button offers to undo.
+      if (this.history.lastStateJson === deleted) this.undo();
+    });
+    const content = document.createElement('span');
+    content.append(note, ' ', undo);
+    showToast(content, 'info', 6000);
+    return true;
   }
 
   handleNodeDoubleClick(nodeId) {
@@ -875,7 +938,35 @@ export class App {
     }
   }
 
+  handleGroupDrop(dragId, targetId, dropPos) {
+    const branches = this.draggedNodes(dragId);
+    const layout = new Map(this.lastLayoutData?.map(info => [info.id, info]));
+    const dragged = layout.get(dragId);
+    // The click that ends the drag would select a single node, or none.
+    const ignoreClick = event => event.stopPropagation();
+    window.addEventListener('click', ignoreClick, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', ignoreClick, true));
+    if (targetId) {
+      const moved = this.mindmap.batch(() => branches.filter(({ id }) => this.mindmap.moveNode(id, targetId)).length);
+      if (moved) showToast(this.i18n.t('toast.movedGroup').replace('{count}', moved), 'success', 2000);
+      if (moved < branches.length) this.renderMap();
+    } else if (dragged) {
+      const dx = dropPos.canvasX - dragged.x;
+      const dy = dropPos.canvasY - dragged.y;
+      this.mindmap.batch(() => {
+        for (const { id } of branches) {
+          const info = layout.get(id);
+          const parent = layout.get(this.mindmap.getParent(id)?.id);
+          if (info) this.mindmap.setNodePosition(id, info.x + dx, info.y + dy, parent?.x ?? null, parent?.y ?? null);
+        }
+      });
+    }
+  }
+
   handleDragDrop(dragId, targetId, dropPos) {
+    if (this.mindmap.hasGroupSelection() && this.mindmap.selectedIds.has(dragId)) {
+      return this.handleGroupDrop(dragId, targetId, dropPos);
+    }
     if (targetId) {
       if (this.mindmap.moveNode(dragId, targetId)) {
         showToast(this.i18n.t('toast.pasted'), 'success', 2000);
@@ -968,7 +1059,12 @@ export class App {
   // ==================== CONTEXT MENU ====================
 
   handleContextMenu(nodeId, e) {
-    this.mindmap.selectNode(nodeId);
+    // A right click inside a group keeps it.
+    const { selectedIds } = this.mindmap;
+    this.mindmap.setSelection(selectedIds.has(nodeId) ? [...selectedIds].filter(id => id !== nodeId).concat(nodeId) : [nodeId], true);
+    const group = $('#context-group');
+    group.hidden = !this.mindmap.hasGroupSelection();
+    group.querySelector('strong').textContent = this.i18n.t('context.groupSelected').replace('{count}', selectedIds.size);
     markNodeColor(this.mindmap.findNode(nodeId)?.color);
     const menu = $('#context-menu');
     $('#context-cited-count').textContent = this.citedBy.count(nodeId);
@@ -1167,6 +1263,7 @@ export class App {
         this.addSiblingToSelection();
       },
       deleteNode: () => {
+        if (this.deleteSelectedGroup()) return;
         const selected = this.mindmap.getSelectedNode();
         if (!selected) {
           showToast(this.i18n.t('toast.noSelection'), 'info', 2000);
@@ -1231,7 +1328,7 @@ export class App {
 
   clearPendingBranchCut() {
     if (!this.pendingBranchCut) return;
-    this.renderer.nodeElements.get(this.pendingBranchCut.nodeId)?.classList.remove('cut-pending');
+    for (const id of this.pendingBranchCut.nodeIds) this.renderer.nodeElements.get(id)?.classList.remove('cut-pending');
     this.pendingBranchCut = null;
   }
 
@@ -1239,10 +1336,9 @@ export class App {
     if (!target) return false;
     const cut = this.pendingBranchCut;
     if (!cut) return Boolean(this.clipboard);
-    const source = this.mindmap.findNode(cut.nodeId);
-    if (cut.mapId !== this.currentMapId || !source) return false;
+    const pending = cut.nodeIds.map(id => this.mindmap.findNode(id)).filter(Boolean);
+    if (cut.mapId !== this.currentMapId || !pending.length) return false;
 
-    const pending = [source];
     while (pending.length) {
       const node = pending.pop();
       if (node.id === target.id) return false;
@@ -1254,9 +1350,9 @@ export class App {
   updateCanvasClipboard() {
     if (!this.renderer) return;
     const cut = this.pendingBranchCut;
-    if (cut && (cut.mapId !== this.currentMapId || !this.mindmap.findNode(cut.nodeId))) this.clearPendingBranchCut();
+    if (cut && (cut.mapId !== this.currentMapId || !cut.nodeIds.some(id => this.mindmap.findNode(id)))) this.clearPendingBranchCut();
     if (this.pendingBranchCut) {
-      this.renderer.nodeElements.get(this.pendingBranchCut.nodeId)?.classList.add('cut-pending');
+      for (const id of this.pendingBranchCut.nodeIds) this.renderer.nodeElements.get(id)?.classList.add('cut-pending');
     }
     const selected = this.mindmap.getSelectedNode();
     for (const button of document.querySelectorAll('#action-bubble [data-action]')) {
@@ -1266,7 +1362,7 @@ export class App {
     // In a text field these work on the text, as the keyboard shortcuts do.
     const field = this.clipboardActions.activeField();
     $('#btn-copy-branch').disabled = !field && !selected;
-    $('#btn-cut-branch').disabled = !field && (!selected || this.mindmap.isRoot(selected.id));
+    $('#btn-cut-branch').disabled = !field && ![...this.mindmap.selectedIds].some(id => this.mindmap.findNode(id) && !this.mindmap.isRoot(id));
     $('#btn-paste-branch').disabled = !field && !(this.pendingBranchCut ? this.canPasteBranch(selected) : selected);
   }
 
@@ -1284,30 +1380,33 @@ export class App {
     const selected = this.mindmap.getSelectedNode();
     if (!selected) return;
     this.clearPendingBranchCut();
-    this.clipboard = this.mindmap.copySubtree(selected.id, this.lastLayoutData, this.currentMapId);
+    const branches = this.selectedBranches();
+    this.clipboard = this.mindmap.copySubtree(branches.map(node => node.id), this.lastLayoutData, this.currentMapId);
     this.updateCanvasClipboard();
-    return this.outline.copy(selected,event);
+    return this.outline.copy(branches,event);
   }
 
   cutSelectedBranch() {
-    const selected = this.mindmap.getSelectedNode();
-    if (!selected) return;
-    if (this.mindmap.isRoot(selected.id)) {
+    if (!this.mindmap.getSelectedNode()) return;
+    const branches = this.selectedBranches(node => !this.mindmap.isRoot(node.id));
+    if (!branches.length) {
       showToast(this.i18n.t('toast.cannotCutRoot'), 'info', 2000);
       return;
     }
     this.clearPendingBranchCut();
     this.clipboard = null;
-    this.pendingBranchCut = { mapId: this.currentMapId, nodeId: selected.id };
+    this.pendingBranchCut = { mapId: this.currentMapId, nodeIds: branches.map(node => node.id) };
     this.updateCanvasClipboard();
-    showToast(this.i18n.t('toast.cutBranch'), 'info', 3000);
+    showToast(branches.length > 1 ? this.i18n.t('toast.cutGroup').replace('{count}', branches.length)
+      : this.i18n.t('toast.cutBranch'), 'info', 3000);
   }
 
   pasteBranch() {
     const selected = this.mindmap.getSelectedNode();
     if (!this.canPasteBranch(selected)) return;
     if (this.pendingBranchCut) {
-      if (!this.mindmap.moveNode(this.pendingBranchCut.nodeId, selected.id)) return;
+      const { nodeIds } = this.pendingBranchCut;
+      if (!this.mindmap.batch(() => nodeIds.filter(id => this.mindmap.moveNode(id, selected.id)).length)) return;
       this.clearPendingBranchCut();
       this.updateCanvasClipboard();
     } else {
@@ -1357,7 +1456,7 @@ export class App {
     }
 
     if (target) {
-      this.mindmap.selectNode(target.id);
+      this.mindmap.selectNode(target.id, true);
     }
   }
 
@@ -1449,6 +1548,7 @@ export class App {
     $('#btn-add-sibling')?.addEventListener('click', () => this.addSiblingToSelection());
 
     $('#btn-delete-node')?.addEventListener('click', () => {
+      if (this.deleteSelectedGroup()) return;
       const selected = this.mindmap.getSelectedNode();
       if (selected) {
         const parent = this.mindmap.getParent(selected.id);
@@ -2264,7 +2364,7 @@ export class App {
         const color = swatch.dataset.color || null;
         const selected = this.mindmap.getSelectedNode();
         if (selected) {
-          this.mindmap.updateNode(selected.id, { color });
+          this.updateSelectedNodes({ color });
           this.updatePropertiesPanel(selected.id);
         }
       });
@@ -2276,7 +2376,7 @@ export class App {
         const icon = opt.dataset.icon;
         const selected = this.mindmap.getSelectedNode();
         if (selected) {
-          this.mindmap.updateNode(selected.id, { icon });
+          this.updateSelectedNodes({ icon });
         }
       });
     });
@@ -2367,6 +2467,7 @@ export class App {
             this.openRightEditorPanel(selected ? selected.id : null);
             break;
           case 'delete':
+            if (this.deleteSelectedGroup()) return;
             if (selected.id === this.mindmap.root?.id) {
               showToast(this.i18n.t('toast.cannotDeleteRoot'), 'error');
               return;
@@ -2430,6 +2531,8 @@ export class App {
   setupCanvasClickListener() {
     const deselectAndExitNode = (e) => {
       if (e && e.target && e.target.closest && e.target.closest('.mindmap-node')) return;
+      // Missing a node while picking several must not lose the others.
+      if (e && addsToSelection(e) && this.mindmap?.hasGroupSelection()) return;
 
       // IMPORTANT: stopEditing FIRST (before deselect) so it can find the editing node
       if (this.isEditing) {

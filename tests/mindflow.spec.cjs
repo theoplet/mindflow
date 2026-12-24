@@ -3265,3 +3265,145 @@ test('a closed Google window points to the error list and a disabled Drive API t
   await activate(page.locator('#btn-gdrive-auth'), hasTouch);
   await expect(page.locator('#gdrive-error a')).toHaveAttribute('href', /drive\.googleapis\.com\?project=123456$/);
 });
+
+test('Ctrl + click selects several nodes, which are coloured, moved, copied and deleted together', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Several nodes are picked with a mouse and the Ctrl key.');
+  const ids = await page.evaluate(() => {
+    const { mindmap, canvas } = window.app;
+    const root = mindmap.root;
+    root.children = [];
+    mindmap._rebuildNodeMap();
+    const add = (parent, text) => mindmap.addChild(parent, text).id;
+    const a = add(root.id, 'Nhánh A'), b = add(root.id, 'Nhánh B'), c = add(root.id, 'Nhánh C'), d = add(root.id, 'Nhánh D');
+    const a1 = add(a, 'Con A1');
+    mindmap.addConnection(a1, b);
+    mindmap.selectNode(root.id);
+    window.app._doRenderMap();
+    canvas.fitToView(window.app.lastBounds, 80, false);
+    return { root: root.id, a, b, c, d, a1 };
+  });
+  const node = key => page.locator(`.mindmap-node[data-node-id="${ids[key]}"]`);
+  const pick = async (...keys) => { for (const key of keys) await node(key).click({ modifiers: ['Control'] }); };
+  const settle = () => page.waitForFunction(() => !window.app.renderPending && !window.app.renderer.connectorAnimFrame);
+  const state = () => page.evaluate(names => {
+    const { mindmap, history } = window.app;
+    const name = id => Object.keys(names).find(key => names[key] === id) ?? 'new';
+    return {
+      picked: [...mindmap.selectedIds].map(name).join(' '),
+      last: mindmap.selectedNodeId && name(mindmap.selectedNodeId),
+      children: Object.fromEntries(Object.entries(names).filter(([, id]) => mindmap.findNode(id))
+        .map(([key, id]) => [key, mindmap.findNode(id).children.map(child => name(child.id)).join(' ')])),
+      colors: Object.keys(names).filter(key => mindmap.findNode(names[key])?.color).join(' '),
+      links: mindmap.connections.length,
+      steps: history.undoStack.length
+    };
+  }, ids);
+  await settle();
+
+  // The app selected the central topic by itself, so it is not part of the group.
+  await pick('b', 'a');
+  await expect(page.locator('.mindmap-node.selected')).toHaveCount(2);
+  await expect(node('a')).not.toHaveClass(/also-selected/);
+  await expect(node('b')).toHaveClass(/also-selected/);
+  await pick('b');
+  expect((await state()).picked).toBe('a');
+  await pick('b');
+
+  // A miss, a slip of the hand and a right click keep the group.
+  await page.locator('#mindmap-canvas').click({ position: { x: 640, y: 640 }, modifiers: ['Control'] });
+  const box = await node('b').boundingBox();
+  await page.keyboard.down('Control');
+  await page.mouse.move(box.x + 12, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 26, box.y + 14, { steps: 3 });
+  await page.keyboard.up('Control');
+  await page.mouse.up();
+  let now = await state();
+  expect(now.picked).toBe('a');
+  expect(now.children.root).toBe('a b c d');
+  await pick('b');
+  const before = (await state()).steps;
+  await node('a').click({ button: 'right' });
+  await expect(page.locator('#context-group')).toBeVisible();
+  await expect(page.locator('#context-group strong')).toContainText('2');
+  await page.locator('#context-color-picker .color-swatch[data-color]:not([data-color=""])').first().click();
+  now = await state();
+  expect(now).toMatchObject({ colors: 'a b', picked: 'b a', steps: before + 1 });
+  await page.keyboard.press('Control+z');
+  now = await state();
+  expect(now).toMatchObject({ colors: '', picked: 'b a' });
+
+  // Dragging one node of the group to an empty place moves both by the same distance.
+  await settle();
+  const place = () => page.evaluate(names => ['a', 'b', 'a1', 'c'].map(key => {
+    const { x, y } = window.app.lastLayoutData.find(info => info.id === names[key]);
+    return [x, y];
+  }), ids);
+  const drag = async (from, x, y) => {
+    const start = await node(from).boundingBox();
+    await page.mouse.move(start.x + 12, start.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 30, start.y + 20);
+    await page.mouse.move(x ?? start.x + 12, y ?? start.y + 70, { steps: 4 });
+    await page.mouse.up();
+    await settle();
+  };
+  await pick('a1');
+  const old = await place(), steps = (await state()).steps;
+  await drag('a');
+  const moved = await place();
+  const shift = i => [moved[i][0] - old[i][0], moved[i][1] - old[i][1]];
+  expect(Math.abs(shift(0)[1])).toBeGreaterThan(20);
+  for (const i of [1, 2]) for (const axis of [0, 1]) expect(Math.abs(shift(i)[axis] - shift(0)[axis])).toBeLessThanOrEqual(2);
+  expect(shift(3)).toEqual([0, 0]);
+  expect(await state()).toMatchObject({ picked: 'b a a1', steps: steps + 1 });
+  await page.keyboard.press('Control+z');
+  await settle();
+
+  // A child picked together with its parent stays in it, whichever way the group moves.
+  const target = await node('d').boundingBox();
+  await drag('b', target.x + target.width / 2, target.y + target.height / 2);
+  now = await state();
+  expect(now.children).toMatchObject({ root: 'c d', d: 'a b', a: 'a1' });
+  await page.keyboard.press('Control+z');
+  await settle();
+  expect((await state()).children).toMatchObject({ root: 'a b c d', d: '', a: 'a1' });
+
+  await page.keyboard.press('Control+x');
+  await expect(page.locator('.cut-pending')).toHaveCount(2);
+  await node('d').click();
+  await page.keyboard.press('Control+v');
+  expect((await state()).children).toMatchObject({ root: 'c d', d: 'a b', a: 'a1' });
+  await page.keyboard.press('Control+z');
+  await settle();
+
+  // Copies keep the line between two copied branches.
+  await node('a').click();
+  await pick('b');
+  await page.locator('#btn-copy-branch').evaluate(button => button.click());
+  await node('c').click();
+  await page.evaluate(() => window.app.pasteBranch());
+  now = await state();
+  expect(now.children.c).toBe('new new');
+  expect(now.links).toBe(2);
+  expect(await page.evaluate(id => window.app.mindmap.findNode(id).children.map(child => child.text), ids.c)).toEqual(['Nhánh A', 'Nhánh B']);
+
+  // Deleting keeps the central topic and is undone in one step.
+  await node('root').click();
+  await pick('a', 'b', 'a1');
+  await page.keyboard.press('Delete');
+  now = await state();
+  expect(now.children.root).toBe('c d');
+  expect(now.picked).toBe('root');
+  await page.locator('.toast-action').click();
+  expect((await state()).children).toMatchObject({ root: 'a b c d', a: 'a1' });
+
+  // Folding a branch takes its nodes out of the group, so none is changed unseen.
+  await settle();
+  await node('b').click();
+  await pick('a1', 'c');
+  await page.evaluate(id => window.app.mindmap.toggleCollapse(id), ids.a);
+  expect((await state()).picked).toBe('b c');
+  await node('c').click();
+  await expect(page.locator('.mindmap-node.selected')).toHaveCount(1);
+});

@@ -10,6 +10,10 @@ import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
 
 let gapId = 0;
+// On a Mac, Control + click is a right click, and Command + click adds to the selection.
+const onMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
+export const addsToSelection = e => Boolean(e.metaKey || e.ctrlKey && !onMac);
+
 const nodeToggleSelector = '.mf-cite, .collapse-toggle, .node-visibility-control, a[href], .node-notes-popover, .node-notes-badge';
 const NODE_CORNER_RADIUS = 12;
 const nodeTextTags = /(<\/?(?:span|div|p|b|strong|i|em|u|s|strike|font|mark|img|br|ul|ol|li|a|table|tbody|thead|tr|th|td)\b[^>]*>)/gi;
@@ -435,6 +439,8 @@ export class Renderer {
       this.handleMouseUp(e);
     });
 
+    // Read when the button goes down: the key is often let go before the button.
+    let addToSelection = false;
     element.addEventListener('click', (e) => {
       e.stopPropagation();
       if (e.target.closest(nodeToggleSelector)) return;
@@ -442,11 +448,13 @@ export class Renderer {
       if (!textSpan.isContentEditable || textSpan.contentEditable === 'false') {
         window.getSelection()?.removeAllRanges();
       }
-      if (this.onNodeClick) this.onNodeClick(node.id);
+      if (this.onNodeClick) this.onNodeClick(node.id, addToSelection);
+      addToSelection = false;
     });
 
     element.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      if (addsToSelection(e)) return;
       const note = e.target.closest('.node-notes-popover');
       if (note) {
         e.preventDefault();
@@ -476,12 +484,14 @@ export class Renderer {
 
     element.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // Only drag on left click (button 0)
+      addToSelection = addsToSelection(e);
       if (e.target.closest(`${nodeToggleSelector}, .resize-handle, .node-notes-badge`)) return;
       // If currently editing this node, allow normal text interaction
       if (textSpan.isContentEditable && textSpan.contentEditable !== 'false') return;
       // Prevent browser from placing cursor/selecting text on single click
       e.preventDefault();
       e.stopPropagation();
+      if (addToSelection) return; // A small slip of the hand must not move the node.
       
       this.dragState.dragNodeId = node.id;
       this.dragState.startX = e.clientX;
@@ -652,10 +662,12 @@ export class Renderer {
 
     // Update colors
     const wasSelected = element.classList.contains('selected');
+    const wasAlsoSelected = element.classList.contains('also-selected');
     const wasEditing = element.classList.contains('editing');
     const hadMath = element.classList.contains('has-math');
     element.className = `mindmap-node ${isRoot ? 'root-node' : ''}`;
     if (wasSelected) element.classList.add('selected');
+    if (wasAlsoSelected) element.classList.add('also-selected');
     if (wasEditing) element.classList.add('editing');
     if (hadMath) element.classList.add('has-math');
     this.updateNodeAppearance(element, node);
@@ -1343,6 +1355,7 @@ export class Renderer {
       this.renderConnectors(this.currentRootNode, this.currentLayoutData, this.currentConnections);
     }
 
+    const draggedIds = new Set(this.getDraggedNodes?.(nodeId) ?? [nodeId]);
     const layout = new Map(this.currentLayoutData.map(info => [info.id, info]));
     const moving = new Map();
     const edges = [];
@@ -1364,12 +1377,12 @@ export class Renderer {
     };
     const visit = (node, parent, inherited) => {
       if (!node || !layout.has(node.id)) return;
-      const moves = inherited || node.id === nodeId;
+      const moves = inherited || draggedIds.has(node.id);
       if (moves) {
         const el = this.nodeElements.get(node.id);
         if (el) {
           moving.set(node.id, { el, info: layout.get(node.id) });
-          el.classList.add('dragging', node.id === nodeId ? 'drag-root' : 'drag-subtree');
+          el.classList.add('dragging', draggedIds.has(node.id) ? 'drag-root' : 'drag-subtree');
         }
         if (parent) addEdge(parent.id, node.id, parent.id + '-' + node.id);
       }
@@ -1425,10 +1438,8 @@ export class Renderer {
     this.dragState.currentClientY = clientY;
 
     if (!this.dragState.isDragging) {
-      const scale = this.getCanvasScale ? this.getCanvasScale() : 1.0;
-      const dx = (clientX - this.dragState.startX) / scale;
-      const dy = (clientY - this.dragState.startY) / scale;
-      if (Math.sqrt(dx * dx + dy * dy) > 4) {
+      // In screen pixels, so that a click on a zoomed-out map does not become a drag.
+      if (Math.hypot(clientX - this.dragState.startX, clientY - this.dragState.startY) > 4) {
         if (this.dragState.timeout) {
           clearTimeout(this.dragState.timeout);
           this.dragState.timeout = null;
@@ -1876,14 +1887,11 @@ export class Renderer {
     return result;
   }
 
-  updateSelection(oldSelectedId, newSelectedId) {
-    if (oldSelectedId) {
-      const oldEl = this.nodeElements.get(oldSelectedId);
-      if (oldEl) oldEl.classList.remove('selected');
-    }
-    if (newSelectedId) {
-      const newEl = this.nodeElements.get(newSelectedId);
-      if (newEl) newEl.classList.add('selected');
+  /** Mark the selected nodes. In a group, the last picked one stands out. */
+  updateSelection(selectedIds, lastPickedId) {
+    for (const [id, element] of this.nodeElements) {
+      element.classList.toggle('selected', selectedIds.has(id));
+      element.classList.toggle('also-selected', selectedIds.has(id) && id !== lastPickedId);
     }
   }
 
