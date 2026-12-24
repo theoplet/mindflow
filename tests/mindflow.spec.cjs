@@ -550,6 +550,43 @@ test('a linked map saves itself to Drive after 30 seconds and clears the unsaved
   expect(await page.evaluate(() => window.app.gdrive.autoSaveMinutes)).toBe(0);
 });
 
+test('an ended Google session keeps a warning on screen, asks before closing, and one click saves', async ({ page, hasTouch }) => {
+  const files = new Map();
+  await useDrive(page, files);
+  await page.evaluate(() => window.app.handleGDriveSave());
+  await expect(page).toHaveURL(/drive=file-1$/);
+  const bar = page.locator('#drive-link-bar');
+  const blocked = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  await expect(bar).toBeHidden();
+  expect(await blocked()).toBe(false);
+
+  await page.clock.install();
+  await page.evaluate(() => window.app.gdrive.clearSession(true));
+  await expect(bar).toContainText('auto-save to Drive is paused');
+  await activate(page.locator('#btn-drive-bar-close'), hasTouch);
+  await expect(bar).toBeHidden();
+
+  // Closing the first notice does not hide the one about unsaved work.
+  await setRoot(page, 'Sau khi hết hạn');
+  await expect(bar).toContainText('not on Google Drive yet');
+  await page.clock.fastForward(60_000);
+  await expect(bar).toBeVisible();
+  expect(files.get('file-1').body).not.toContain('Sau khi hết hạn');
+  expect(await blocked()).toBe(true);
+
+  await activate(page.locator('#btn-drive-bar-signin'), hasTouch);
+  await expect.poll(() => files.get('file-1').body).toContain('Sau khi hết hạn');
+  await expect(bar).toBeHidden();
+  await expect.poll(blocked).toBe(false);
+
+  // The toolbar's own Save button renews the session too.
+  await page.evaluate(() => window.app.gdrive.clearSession(true));
+  await setRoot(page, 'Nút Lưu');
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await expect.poll(() => files.get('file-1').body).toContain('Nút Lưu');
+  await expect(bar).toBeHidden();
+});
+
 test('a map saved to Drive gets a link that reopens it on another computer and saves to the same file', async ({ page, browser, hasTouch }) => {
   const files = new Map();
   await useDrive(page, files);

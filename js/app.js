@@ -30,11 +30,11 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=142.0';
+import { I18n } from './i18n.js?v=143.0';
 import { AI } from './ai.js';
-import { GDrive } from './gdrive.js?v=142.0';
-import { DRIVE_CLIENT_ID } from './drive_config.js?v=142.0';
-import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=142.0';
+import { GDrive } from './gdrive.js?v=143.0';
+import { DRIVE_CLIENT_ID } from './drive_config.js?v=143.0';
+import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=143.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
@@ -127,7 +127,7 @@ export class App {
     this.ai.init();
     this.gdrive.onChange(() => {
       this.updateGDriveUI();
-      if (this.gdrive.needsReconnect) {
+      if (this.gdrive.needsReconnect && $('#drive-link-bar').hidden) {
         showToast(this.i18n.t(this.gdrive.hasClientId() ? 'gdrive.expired' : 'gdrive.manualExpired'), 'info', 5500);
       }
     });
@@ -139,7 +139,15 @@ export class App {
       error.code === 'DRIVE_CONFLICT' ? 'gdrive.conflictKept' : 'gdrive.autoSaveFailed'), 'error', 6000);
     $('#btn-drive-signin').addEventListener('click', () => this.signInForDriveLink());
     $('#btn-drive-bar-signin').addEventListener('click', () => this.signInForDriveLink());
-    $('#btn-drive-bar-close').addEventListener('click', () => { $('#drive-link-bar').hidden = true; });
+    $('#btn-drive-bar-close').addEventListener('click', () => {
+      this.dismissedDriveBar = $('#drive-link-bar-text').dataset.i18n;
+      this.updateDriveBar();
+    });
+    // Closing the page now would leave Drive behind this tab's edits.
+    window.addEventListener('beforeunload', event => {
+      const { fileId, edited } = this.gdrive.getMapLink(this.currentMapId);
+      if (this.gdrive.edits && ((fileId && edited) || this.gdrive.autoSaveJobs.size)) event.preventDefault();
+    });
     $('#btn-gdrive-copy-link').addEventListener('click', () => this.copyDriveLink());
 
     // Initialize canvas & renderer
@@ -387,10 +395,14 @@ export class App {
       this.pendingDriveEntry = {
         action: 'open', ids: [fileId], resourceKeys: { [fileId]: resourceKey }, userId: userId || link.account
       };
-      if (local) $('#drive-link-bar').hidden = false;
-      else if (this.gdrive.hasClientId()) this.showModal('drive-link-modal');
+      if (local) {
+        showLocal();
+        this.updateDriveBar();
+        return true;
+      }
+      if (this.gdrive.hasClientId()) this.showModal('drive-link-modal');
       else this.showGDriveModal();
-      return showLocal();
+      return false;
     }
 
     showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
@@ -439,6 +451,7 @@ export class App {
   }
 
   updateDriveLink() {
+    this.updateDriveBar();
     const { fileId, edited } = this.gdrive.getMapLink(this.currentMapId);
     $('#btn-gdrive')?.classList.toggle('drive-unsaved', Boolean(fileId && edited));
     const row = $('#gdrive-link-row');
@@ -451,9 +464,30 @@ export class App {
       // Keep the requested link in the address bar while its sign-in is on screen.
       if (document.querySelector('#drive-link-modal.open, #gdrive-modal.open')) return;
       this.pendingDriveEntry = null;
-      $('#drive-link-bar').hidden = true;
     }
     showDriveLink(fileId);
+  }
+
+  /** Stays on screen while the open map cannot reach Drive, since a missed toast could lose work. */
+  updateDriveBar() {
+    const connected = this.gdrive.isConnected();
+    if (connected) this.dismissedDriveBar = null;
+    const { fileId, edited } = this.gdrive.getMapLink(this.currentMapId);
+    const key = connected || !fileId ? null
+      : edited ? 'gdrive.notOnDrive'
+      : this.pendingDriveEntry?.ids?.[0] === fileId ? 'gdrive.linkLocal'
+      : this.gdrive.needsReconnect ? 'gdrive.sessionEnded' : null;
+    const bar = $('#drive-link-bar');
+    bar.hidden = !key || key === this.dismissedDriveBar;
+    if (bar.hidden) return;
+    bar.classList.toggle('warning', key !== 'gdrive.linkLocal');
+    const labels = { '#drive-link-bar-text': key, '#btn-drive-bar-signin': edited ? 'gdrive.signInSave' : 'gdrive.signIn' };
+    for (const [selector, label] of Object.entries(labels)) {
+      const element = $(selector);
+      if (element.dataset.i18n === label && element.textContent === this.i18n.t(label)) continue;
+      element.dataset.i18n = label;
+      element.textContent = this.i18n.t(label);
+    }
   }
 
   async copyDriveLink() {
@@ -468,7 +502,10 @@ export class App {
 
   async signInForDriveLink() {
     if (!this.gdrive.hasClientId()) return this.showGDriveModal();
-    if (await this.connectDrive()) await this.resumeDriveEntry();
+    if (!await this.connectDrive()) return;
+    await this.resumeDriveEntry();
+    const { fileId, edited } = this.gdrive.getMapLink(this.currentMapId);
+    if (fileId && edited) await this.handleGDriveSave();
   }
 
   async loadInitialMap() {
@@ -2973,7 +3010,7 @@ export class App {
   updateGDriveUI() {
     const connected = this.gdrive.isConnected();
     const expired = this.gdrive.needsReconnect;
-    if (connected) $('#drive-link-bar').hidden = true;
+    this.updateDriveBar();
     document.querySelectorAll('[data-client-setup]').forEach(el => { el.hidden = this.gdrive.builtInClientId; });
     const btn = $('#btn-gdrive-auth');
     const name = $('#gdrive-user-name');

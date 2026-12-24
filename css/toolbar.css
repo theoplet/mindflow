@@ -742,6 +742,10 @@
   font-size: var(--text-sm);
 }
 
+#drive-link-bar.warning {
+  border: 2px solid #e59d26;
+}
+
 #drive-link-bar .btn {
   flex-shrink: 0;
 }
