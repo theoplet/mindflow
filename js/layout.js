@@ -247,26 +247,33 @@ export class Layout {
     children.forEach(measure);
 
     const parentHeight = this.estimateNodeSize(parent, isRoot && parent.basicStyle !== true).height;
-    // Vertical centers relative to the parent, following the same rules as computeLayout.
-    const centers = new Map();
-    const { left, right } = isRoot ? this.balanceChildren(children) : { left: [], right: children };
-    for (const column of [left, right]) {
-      const heights = column.map(child => this.getSubtreeHeight(child, sizes));
-      const total = heights.reduce((sum, height) => sum + height + this.verticalGap, -this.verticalGap);
-      let slotY = (parentHeight - total) / 2;
-      column.forEach((child, index) => {
-        const halfHeight = sizes.get(child.id).height / 2;
-        let center = slotY + heights[index] / 2;
-        if (child.relativeX !== undefined && child.relativeY !== undefined) {
-          center = child.relativeY + halfHeight;
-        } else if (child.customX !== undefined && child.customY !== undefined) {
-          center = child.customY - parentY + halfHeight;
-        }
-        centers.set(child.id, center);
-        slotY += heights[index] + this.verticalGap;
-      });
-    }
-    return [...children].sort((a, b) => centers.get(a.id) - centers.get(b.id));
+    const sortByHeight = shown => {
+      // Vertical centers relative to the parent, following the same rules as computeLayout.
+      const centers = new Map();
+      const { left, right } = isRoot ? this.balanceChildren(shown) : { left: [], right: shown };
+      for (const column of [left, right]) {
+        const heights = column.map(child => this.getSubtreeHeight(child, sizes));
+        const total = heights.reduce((sum, height) => sum + height + this.verticalGap, -this.verticalGap);
+        let slotY = (parentHeight - total) / 2;
+        column.forEach((child, index) => {
+          const halfHeight = sizes.get(child.id).height / 2;
+          let center = slotY + heights[index] / 2;
+          if (child.relativeX !== undefined && child.relativeY !== undefined) {
+            center = child.relativeY + halfHeight;
+          } else if (child.customX !== undefined && child.customY !== undefined) {
+            center = child.customY - parentY + halfHeight;
+          }
+          centers.set(child.id, center);
+          slotY += heights[index] + this.verticalGap;
+        });
+      }
+      return [...shown].sort((a, b) => centers.get(a.id) - centers.get(b.id));
+    };
+    const ordered = sortByHeight(children);
+    if (!children.some(child => child.hidden)) return ordered;
+    // Hidden siblings take no room on the map, so the visible ones are ordered without them.
+    const visible = sortByHeight(children.filter(child => !child.hidden));
+    return ordered.map(child => child.hidden ? child : visible.shift());
   }
 
   getSubtreeHeight(node, nodeMap) {

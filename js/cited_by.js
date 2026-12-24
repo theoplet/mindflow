@@ -76,7 +76,7 @@ export function initCitedBy(app) {
     if (box.hidden) return;
     const node=app.mindmap.findNode(sourceId);
     if (!node) return close();
-    const all=findCitingNodes(app.mindmap,sourceId,node=>app.childrenByHeight(node));
+    const all=findCitingNodes({roots:app.rootsByHeight()},sourceId,node=>app.childrenByHeight(node));
     const shown=all.filter(hit=>hit.visible ? visibleBox.checked : hiddenBox.checked);
     if (currentId!==sourceId && !shown.some(hit=>hit.node.id===currentId)) currentId=null;
     const rows=shown.map(row);
@@ -159,5 +159,5 @@ export function initCitedBy(app) {
     event.stopPropagation();
     close();
   },true);
-  return {open,close,paint,reveal,count:id=>findCitingNodes(app.mindmap,id,node=>app.childrenByHeight(node)).length};
+  return {open,close,paint,reveal,count:id=>findCitingNodes({roots:app.rootsByHeight()},id,node=>app.childrenByHeight(node)).length};
 }
