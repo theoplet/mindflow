@@ -19,7 +19,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=92.0">
   <link rel="stylesheet" href="css/canvas.css?v=93.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=141.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=142.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -983,6 +983,8 @@
       <!-- File list container -->
       <div id="gdrive-file-list" class="map-list" style="margin-bottom: 16px; display: none;" aria-live="polite"></div>
 
+      <p class="gdrive-full-guide"><a href="/huong-dan-drive.html" target="_blank" rel="noopener" data-i18n="gdrive.fullGuide">Full Google Drive setup guide (Vietnamese)</a></p>
+
       <!-- Method 1: temporary access token -->
       <div class="gdrive-method">
         <details class="gdrive-guide" lang="vi">
@@ -1042,17 +1044,17 @@
           <p id="gdrive-client-help" data-i18n="gdrive.clientHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
         </div>
         <details id="gdrive-error-guide" class="gdrive-guide" lang="vi">
-          <summary>Google báo lỗi khi kết nối bằng cách 2</summary>
+          <summary>Google báo lỗi khi đăng nhập</summary>
           <div class="gdrive-guide-body">
             <dl>
               <dt>Error 400: origin_mismatch</dt>
-              <dd>Địa chỉ ở bước 4 thiếu hoặc sai. Thêm đủ các địa chỉ, bấm Save, đợi ít nhất 5 phút rồi thử lại.</dd>
+              <dd>Ô Authorized JavaScript origins của Client ID thiếu địa chỉ trang này, hoặc địa chỉ bị sai. Thêm đúng địa chỉ, không có dấu / ở cuối, bấm Save, đợi ít nhất 5 phút rồi thử lại.</dd>
               <dt>Error 403: access_denied</dt>
-              <dd>Email của bạn chưa có trong Test users của dự án External. Thêm email ở trang Audience, hoặc tạo dự án cá nhân từ bước 1.</dd>
+              <dd>Email của bạn chưa có trong Test users của dự án External. Thêm email ở trang Audience, hoặc tạo dự án cá nhân theo hướng dẫn đầy đủ.</dd>
               <dt>client_user_mismatch</dt>
-              <dd>Bạn đang chọn tài khoản khác với tài khoản đã tạo ứng dụng cá nhân. Chọn lại đúng tài khoản.</dd>
+              <dd>Client ID này chỉ nhận đúng tài khoản Google đã tạo ra nó. Chọn lại tài khoản đó. Nếu đây là trang MindFlow của người khác, hãy tạo bản riêng của bạn theo hướng dẫn đầy đủ.</dd>
               <dt>Error 403: org_internal (ứng dụng chỉ dùng được trong tổ chức sở hữu)</dt>
-              <dd>Client ID thuộc dự án kiểu Internal của một trường hoặc công ty, còn bạn đang chọn tài khoản ngoài tổ chức đó. Đổi sang tài khoản sẽ dùng, tạo dự án cá nhân mới từ bước 1, rồi dán Client ID mới thay mã cũ.</dd>
+              <dd>Client ID thuộc dự án kiểu Internal của một trường hoặc công ty, còn bạn đang chọn tài khoản ngoài tổ chức đó. Đổi sang tài khoản sẽ dùng, tạo dự án cá nhân mới theo hướng dẫn đầy đủ, rồi dán Client ID mới thay mã cũ.</dd>
               <dt>invalid_client hoặc deleted_client</dt>
               <dd>Client ID sai, đã bị xóa, hoặc không phải loại Web application. Sao chép lại từ trang Clients.</dd>
               <dt>Cửa sổ Google không mở</dt>
@@ -1083,13 +1085,14 @@
         <label for="gdrive-auto-save-interval" data-i18n="gdrive.autoSave">Drive auto-save</label>
         <select id="gdrive-auto-save-interval" class="input" aria-describedby="gdrive-auto-save-hint">
           <option value="0" data-i18n="gdrive.autoSaveOff">Off</option>
+          <option value="0.5" data-i18n="gdrive.autoSaveHalf">30 seconds</option>
           <option value="1" data-i18n="gdrive.autoSave1">1 minute</option>
           <option value="5" data-i18n="gdrive.autoSave5">5 minutes</option>
           <option value="10" data-i18n="gdrive.autoSave10">10 minutes</option>
           <option value="15" data-i18n="gdrive.autoSave15">15 minutes</option>
           <option value="30" data-i18n="gdrive.autoSave30">30 minutes</option>
         </select>
-        <p id="gdrive-auto-save-hint" data-i18n="gdrive.autoSaveHint">Applies to maps already saved to or opened from Drive.</p>
+        <p id="gdrive-auto-save-hint" data-i18n="gdrive.autoSaveHint">Applies to maps already saved to or opened from Drive, while you are signed in.</p>
       </div>
 
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
@@ -1519,7 +1522,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=141.0"></script>
+  <script type="module" src="js/app.js?v=142.0"></script>
 </body>
 </html>
 

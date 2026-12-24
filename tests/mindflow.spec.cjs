@@ -416,7 +416,7 @@ test('Drive refresh replaces the file list and remembers the auto-save interval'
   await activate(page.locator('#btn-gdrive'), hasTouch);
   const files = page.locator('#gdrive-file-list .map-name');
   const interval = page.locator('#gdrive-auto-save-interval');
-  await expect(interval).toHaveValue('0');
+  await expect(interval).toHaveValue('0.5');
   await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
   await expect(files).toHaveText('📄 Tên cũ.mindflow');
   await activate(page.locator('#btn-gdrive-reload-files'), hasTouch);
@@ -527,6 +527,27 @@ test('the built-in Client ID signs in without any setup and keeps the error list
   await expect(page.getByText('Hướng dẫn cách 2')).toBeHidden();
   await expect(page.locator('#gdrive-error-guide')).toBeVisible();
   await expect(page.locator('#gdrive-access-token')).toBeVisible();
+});
+
+test('a linked map saves itself to Drive after 30 seconds and clears the unsaved mark, unless turned off', async ({ page, hasTouch }) => {
+  const files = new Map();
+  await useDrive(page, files);
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
+  await expect(page).toHaveURL(/drive=file-1$/);
+  await page.clock.install();
+  await setRoot(page, 'Tự lưu');
+  await expect(page.locator('#btn-gdrive')).toHaveClass(/drive-unsaved/);
+  await page.clock.fastForward(29_000);
+  expect(files.get('file-1').body).not.toContain('Tự lưu');
+  await page.clock.fastForward(1_000);
+  await expect.poll(() => files.get('file-1').body).toContain('Tự lưu');
+  await expect(page.locator('#btn-gdrive')).not.toHaveClass(/drive-unsaved/);
+
+  // Someone who chose Off keeps it.
+  await page.locator('#gdrive-auto-save-interval').selectOption('0');
+  await page.reload();
+  expect(await page.evaluate(() => window.app.gdrive.autoSaveMinutes)).toBe(0);
 });
 
 test('a map saved to Drive gets a link that reopens it on another computer and saves to the same file', async ({ page, browser, hasTouch }) => {

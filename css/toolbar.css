@@ -555,6 +555,16 @@
   overflow-wrap: anywhere;
 }
 
+.gdrive-full-guide {
+  margin-bottom: 16px;
+  font-size: var(--text-sm);
+}
+
+.gdrive-full-guide a {
+  color: var(--gdrive-guide-link);
+  font-weight: 600;
+}
+
 .gdrive-method {
   margin-bottom: 20px;
 }

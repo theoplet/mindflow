@@ -30,11 +30,11 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=141.0';
+import { I18n } from './i18n.js?v=142.0';
 import { AI } from './ai.js';
-import { GDrive } from './gdrive.js?v=141.0';
-import { DRIVE_CLIENT_ID } from './drive_config.js?v=141.0';
-import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=141.0';
+import { GDrive } from './gdrive.js?v=142.0';
+import { DRIVE_CLIENT_ID } from './drive_config.js?v=142.0';
+import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=142.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
@@ -133,7 +133,8 @@ export class App {
     });
     this.gdrive.shareSession();
     this.gdrive.init();
-    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0));
+    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0.5));
+    this.gdrive.onAutoSaved = () => this.updateDriveLink();
     this.gdrive.onAutoSaveError = error => showToast(this.i18n.t(
       error.code === 'DRIVE_CONFLICT' ? 'gdrive.conflictKept' : 'gdrive.autoSaveFailed'), 'error', 6000);
     $('#btn-drive-signin').addEventListener('click', () => this.signInForDriveLink());

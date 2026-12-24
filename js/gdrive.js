@@ -4,7 +4,7 @@
  */
 
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
-export const DRIVE_AUTO_SAVE_MINUTES = [0, 1, 5, 10, 15, 30];
+export const DRIVE_AUTO_SAVE_MINUTES = [0, 0.5, 1, 5, 10, 15, 30];
 export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install';
 
 const CLIENT_ID = /^\d+(?:-[a-z\d_-]+)?\.apps\.googleusercontent\.com$/i;
@@ -436,6 +436,7 @@ export class GDrive {
         const { name, tree } = job;
         const content = JSON.stringify({ version: '1.0', name, savedAt: new Date().toISOString(), tree });
         await this.saveLinkedMap(job.mapId, name, content, {});
+        this.onAutoSaved?.();
       } catch (error) {
         if (error.code === 'DRIVE_RECONNECT' && this.needsReconnect && this.autoSaveMinutes && !this.autoSaveJobs.has(fileId)) {
           job.paused = true;
