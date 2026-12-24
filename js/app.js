@@ -31,7 +31,7 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=150.0';
+import { I18n } from './i18n.js?v=151.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=148.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -4111,6 +4111,7 @@ export class App {
       });
     };
     rememberRow($('#right-fmt-expand'), $('#right-text-tools'), 'mindflow_text_tools');
+    rememberRow($('#right-fmt-insert'), $('#right-insert-tools'), 'mindflow_insert_row');
     rememberRow($('#right-fmt-more'), $('#right-more-tools'), 'mindflow_insert_tools');
     const toolsToggle = $('#right-typing-tools');
     const updateTypingLayout = () => {
