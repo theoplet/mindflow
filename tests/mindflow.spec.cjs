@@ -504,16 +504,19 @@ async function useDrive(page, files, { signIn = true } = {}) {
       const q = url.searchParams.get('q');
       const inside = [...q.matchAll(/'([\w-]+)' in parents/g)].map(match => match[1]);
       const match = file => inside.length ? inside.includes(file.parent)
-        : q.startsWith('sharedWithMe') ? file.sharedWithMe : !file.parent && !file.sharedWithMe;
+        : q.startsWith('sharedWithMe') ? file.sharedWithMe : /mindflow/.test(file.name + file.mimeType) && file.parent !== 'top' && file.parent !== 'sub';
       return route.fulfill({ json: {
-        files: [...files].filter(([, file]) => match(file)).map(([id, { body, parent, sharedWithMe, ...file }]) => ({ id, ...file }))
+        files: [...files].filter(([, file]) => match(file)).map(([id, { body, parent, sharedWithMe, ...file }]) => ({ id, ...file, parents: parent && [parent] }))
       } });
     }
     if (req.method() === 'GET') {
-      const file = files.get(id);
+      const file = id === 'root' ? { name: 'My Drive' } : files.get(id);
       if (!file) return route.fulfill({ status: 404, json: {} });
       return url.searchParams.get('alt') ? route.fulfill({ body: file.body })
-        : route.fulfill({ json: { id, name: file.name, md5Checksum: file.md5, capabilities: file.capabilities } });
+        : route.fulfill({ json: {
+          id: id === 'root' ? 'root-id' : id, name: file.name, md5Checksum: file.md5, capabilities: file.capabilities,
+          parents: file.parent && [file.parent]
+        } });
     }
     const parts = req.postData().split('\r\n\r\n').slice(1).map(part => part.split('\r\n--')[0]);
     const meta = JSON.parse(parts[0]);
@@ -686,11 +689,13 @@ test('Open from Drive finds maps in shared folders and follows the rights set in
     md5: 'a', body, mimeType: 'application/octet-stream', ownedByMe: false, owners: [{ displayName: 'Lan' }]
   };
   const files = new Map([
-    ['top', { ...folder, name: 'Lớp 12', sharedWithMe: true }],
+    ['top', { ...folder, name: 'share mindflow', sharedWithMe: true }],
     ['sub', { ...folder, name: 'Toán', parent: 'top' }],
     ['edit', { ...lan, name: 'Được sửa.mindflow', parent: 'sub', modifiedTime: '2026-12-03T00:00:00Z', capabilities: { canEdit: true } }],
     ['view', { ...lan, name: 'Chỉ xem.mindflow', parent: 'top', modifiedTime: '2026-12-02T00:00:00Z', capabilities: { canEdit: false } }],
-    ['mine', { name: 'Của tôi.json', mimeType: 'application/vnd.mindflow+json', md5: 'b', body, ownedByMe: true, modifiedTime: '2026-12-01T00:00:00Z' }]
+    ['own', { ...folder, name: 'Riêng', parent: 'root-id' }],
+    ['notes', { ...lan, name: 'mindflow notes.docx' }],
+    ['mine', { parent: 'own', name: 'Của tôi.json', mimeType: 'application/vnd.mindflow+json', md5: 'b', body, ownedByMe: true, modifiedTime: '2026-12-01T00:00:00Z' }]
   ]);
   await useDrive(page, files);
   const openItem = async text => {
@@ -702,7 +707,11 @@ test('Open from Drive finds maps in shared folders and follows the rights set in
   await activate(page.locator('#btn-gdrive'), hasTouch);
   await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
   await expect(page.locator('#gdrive-file-list .map-name')).toHaveText(['📄 Được sửa.mindflow', '📄 Chỉ xem.mindflow', '📄 Của tôi.json']);
-  await expect(page.locator('#gdrive-file-list .map-date')).toHaveText([/Shared by Lan · can edit$/, /Shared by Lan · view only$/, /^(?!.*Shared by)/]);
+  await expect(page.locator('#gdrive-file-list .map-date')).toHaveText([
+    / · 📁 Shared with me \/ share mindflow \/ Toán · Shared by Lan · can edit$/,
+    / · 📁 Shared with me \/ share mindflow · Shared by Lan · view only$/,
+    / · 📁 My Drive \/ Riêng$/
+  ]);
   await page.evaluate(() => window.app.closeAllModals());
 
   // View only: a separate copy, saved as this person's own file.
@@ -710,8 +719,8 @@ test('Open from Drive finds maps in shared folders and follows the rights set in
   await expect(page).not.toHaveURL(/drive=/);
   await setRoot(page, 'Bài của tôi');
   await page.evaluate(() => window.app.handleGDriveSave());
-  await expect(page).toHaveURL(/drive=file-6$/);
-  expect(files.get('file-6').body).toContain('Bài của tôi');
+  await expect(page).toHaveURL(/drive=file-8$/);
+  expect(files.get('file-8').body).toContain('Bài của tôi');
   expect(files.get('view').body).toBe(body);
 
   // Can edit: the shared file itself changes.
@@ -727,6 +736,40 @@ test('Open from Drive finds maps in shared folders and follows the rights set in
   await expect.poll(() => rootText(page)).toBe('Bài của Lan');
   await expect(page).not.toHaveURL(/drive=/);
   expect(await page.evaluate(async () => (await window.app.storage.getMapListAsync()).map(map => map.name))).toContain('Được sửa');
+});
+
+test('a file renamed on Drive keeps its new name when opened and saved', async ({ page, hasTouch }) => {
+  const files = new Map();
+  await useDrive(page, files);
+  const rename = name => files.set('file-1', { ...files.get('file-1'), name });
+  const save = () => page.evaluate(() => window.app.handleGDriveSave());
+  const mapName = page.locator('#map-name');
+  await mapName.fill('Tên cũ');
+  await save();
+  expect(files.get('file-1').name).toBe('Tên cũ.mindflow');
+  Object.assign(files.get('file-1'), { mimeType: 'application/vnd.mindflow+json' });
+
+  // Opened from the list: the content is unchanged, so this device's copy is used, under the new name.
+  rename('Tên mới.mindflow');
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
+  await activate(page.locator('#gdrive-file-list .map-list-item'), hasTouch);
+  await expect(mapName).toHaveValue('Tên mới');
+  await save();
+  expect(files.get('file-1').name).toBe('Tên mới.mindflow');
+
+  // Renamed while the map is open here: the next save takes the new name over.
+  rename('Tên mới nữa.mindflow');
+  await setRoot(page, 'Sửa');
+  await save();
+  expect(files.get('file-1').name).toBe('Tên mới nữa.mindflow');
+  await expect(mapName).toHaveValue('Tên mới nữa');
+
+  // A rename made here still wins.
+  await mapName.fill('Đặt ở đây');
+  await save();
+  expect(files.get('file-1').name).toBe('Đặt ở đây.mindflow');
+  await expect(mapName).toHaveValue('Đặt ở đây');
 });
 
 test('a link opens the copy on this device at once, then updates after sign-in', async ({ page, hasTouch }) => {
