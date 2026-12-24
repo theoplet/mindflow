@@ -226,13 +226,20 @@ export class Renderer {
 
   /**
    * Where nodes overlap, the one closer to its central topic is on top, whatever
-   * branch it is in. At equal depth the order of the branches decides, so the
-   * earlier node (or the child of the earlier parent, and so on) is on top.
+   * branch it is in. Of two children of one parent, the one higher on the map is
+   * on top. Nodes of one level with different parents follow their parents.
    */
   updateStacking(layoutData) {
+    const layout = new Map(layoutData.map(info => [info.id, info]));
+    const center = ({ y, height }) => y + height / 2;
+    const byHeight = infos => infos.sort((a, b) => center(a) - center(b));
     const levels = [];
-    // The layout lists nodes branch by branch, which already gives the order inside a level.
-    for (const { id, depth } of layoutData) (levels[depth] ??= []).push(id);
+    let level = byHeight(layoutData.filter(info => info.depth === 0));
+    while (level.length) {
+      levels.push(level.map(info => info.id));
+      level = level.flatMap(({ node }) => node.collapsed ? []
+        : byHeight((node.children || []).map(child => layout.get(child.id)).filter(Boolean)));
+    }
     let stack = 0;
     for (const ids of levels.reverse()) {
       const top = stack + ids.length;
