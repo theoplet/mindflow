@@ -77,6 +77,10 @@ test.beforeEach(async ({ page, baseURL }) => {
   const origin = new URL(baseURL).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
+  // Tests bring their own Client ID, whatever this copy has built in.
+  await page.route('**/js/drive_config.js*', route => route.fulfill({
+    contentType: 'text/javascript', body: "export const DRIVE_CLIENT_ID = '';"
+  }));
   await page.goto('/');
   await expect(page.locator('.mindmap-node')).toHaveCount(4);
 });
@@ -479,6 +483,120 @@ test('Client ID connects and saves searchable maps, including after token expiry
   expect(uploads.map(entry => entry.title)).toEqual(['Central Topic', 'Central Topic updated']);
   expect(uploads.map(entry => entry.token)).toEqual(['Bearer mock-1', 'Bearer mock-2']);
   expect(uploads.every(entry => typeof entry.text === 'string' && entry.text.includes('Central Topic'))).toBe(true);
+});
+
+// One Drive shared by every page that calls this, as if from several computers.
+async function useDrive(page, files, { signIn = true } = {}) {
+  await page.addInitScript(() => {
+    localStorage.setItem('mindflow_gdrive_client_id', '123456-mock.apps.googleusercontent.com');
+    window.google = { accounts: { oauth2: { initTokenClient: config => ({ requestAccessToken() {
+      window.signIns = (window.signIns || 0) + 1;
+      config.callback({ access_token: 'mock', scope: config.scope, expires_in: 3600 });
+    } }) } } };
+  });
+  await page.route('https://accounts.google.com/**', route => route.fulfill({ body: '' }));
+  await page.route('https://www.googleapis.com/**', async route => {
+    const req = route.request(), url = new URL(req.url()), id = url.pathname.split('/').pop();
+    if (id === 'about') return route.fulfill({ json: { user: { displayName: 'Test', emailAddress: 'qa@example.invalid' } } });
+    if (id === 'generateIds') return route.fulfill({ json: { ids: ['file-' + (files.size + 1)] } });
+    if (req.method() === 'GET') {
+      const file = files.get(id);
+      if (!file) return route.fulfill({ status: 404, json: {} });
+      return url.searchParams.get('alt') ? route.fulfill({ body: file.body })
+        : route.fulfill({ json: { id, name: file.name, md5Checksum: file.md5 } });
+    }
+    const parts = req.postData().split('\r\n\r\n').slice(1).map(part => part.split('\r\n--')[0]);
+    const meta = JSON.parse(parts[0]);
+    const file = { name: meta.name, body: parts[1], md5: 'v' + (files.writes = (files.writes || 0) + 1) };
+    files.set(meta.id || id, file);
+    return route.fulfill({ json: { id: meta.id || id, name: file.name, md5Checksum: file.md5 } });
+  });
+  if (signIn) await page.goto('/');
+}
+
+const rootText = page => page.evaluate(() => window.app.mindmap.root?.text);
+const setRoot = (page, text) => page.evaluate(value => window.app.mindmap.updateNode(window.app.mindmap.root.id, { text: value }), text);
+
+test('the built-in Client ID signs in without any setup and keeps the error list', async ({ page, hasTouch }) => {
+  await page.unroute('**/js/drive_config.js*');
+  await page.reload();
+  const id = await page.evaluate(async () => (await import('/js/drive_config.js')).DRIVE_CLIENT_ID);
+  expect(await page.evaluate(() => window.app.gdrive.clientId)).toBe(id);
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await expect(page.locator('#gdrive-client-id')).toBeHidden();
+  await expect(page.getByText('Hướng dẫn cách 2')).toBeHidden();
+  await expect(page.locator('#gdrive-error-guide')).toBeVisible();
+  await expect(page.locator('#gdrive-access-token')).toBeVisible();
+});
+
+test('a map saved to Drive gets a link that reopens it on another computer and saves to the same file', async ({ page, browser, hasTouch }) => {
+  const files = new Map();
+  await useDrive(page, files);
+  await setRoot(page, 'Ôn thi');
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  await expect(page.locator('#gdrive-link-row')).toBeHidden();
+  await activate(page.locator('#btn-gdrive-save-current'), hasTouch);
+  await expect(page).toHaveURL(/\/\?drive=file-1$/);
+  await expect(page.locator('#gdrive-map-link')).toHaveValue(page.url());
+
+  const context = await browser.newContext({ hasTouch });
+  const other = await context.newPage();
+  await useDrive(other, files, { signIn: false });
+  await other.goto(page.url());
+  await expect(other.locator('#drive-link-modal')).toHaveClass(/open/);
+  await expect(other).toHaveURL(/\?drive=file-1$/);
+  await activate(other.locator('#btn-drive-signin'), hasTouch);
+  await expect.poll(() => rootText(other)).toBe('Ôn thi');
+  await expect(other.locator('#drive-link-modal')).not.toHaveClass(/open/);
+
+  await setRoot(other, 'Sửa ở máy khác');
+  await expect(other.locator('#btn-gdrive')).toHaveClass(/drive-unsaved/);
+  await other.evaluate(() => window.app.saveCurrentMap());
+  await expect(other.locator('#btn-gdrive')).not.toHaveClass(/drive-unsaved/);
+  expect(files.size).toBe(1);
+  expect(files.get('file-1').body).toContain('Sửa ở máy khác');
+
+  // This page is now behind. Saving asks first; declining leaves Drive alone.
+  await setRoot(page, 'Bản cũ');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.evaluate(() => window.app.saveCurrentMap());
+  expect(files.get('file-1').body).toContain('Sửa ở máy khác');
+  // Reopening takes the Drive version and keeps the unsaved one as its own map.
+  await page.reload();
+  await expect.poll(() => rootText(page)).toBe('Sửa ở máy khác');
+  const names = await page.evaluate(async () => (await window.app.storage.getMapListAsync()).length);
+  expect(names).toBe(2);
+  await context.close();
+});
+
+test('a link opens the copy on this device at once, then updates after sign-in', async ({ page, hasTouch }) => {
+  const files = new Map();
+  await useDrive(page, files);
+  await setRoot(page, 'Bản một');
+  await page.evaluate(() => window.app.handleGDriveSave());
+  await expect(page).toHaveURL(/\?drive=file-1$/);
+  await page.evaluate(() => sessionStorage.clear());
+  files.set('file-1', { ...files.get('file-1'), md5: 'newer', body: files.get('file-1').body.replaceAll('Bản một', 'Bản hai') });
+
+  await page.reload();
+  await expect.poll(() => rootText(page)).toBe('Bản một');
+  await expect(page.locator('#drive-link-bar')).toBeVisible();
+  expect(await page.evaluate(() => window.signIns)).toBeUndefined();
+  await activate(page.locator('#btn-drive-bar-signin'), hasTouch);
+  await expect.poll(() => rootText(page)).toBe('Bản hai');
+  await expect(page.locator('#drive-link-bar')).toBeHidden();
+
+  // A second tab borrows the session, and a map without a link clears the address.
+  const tab = await page.context().newPage();
+  await useDrive(tab, files, { signIn: false });
+  await tab.goto('/?drive=file-1');
+  await expect.poll(() => rootText(tab)).toBe('Bản hai');
+  expect(await tab.evaluate(() => window.signIns)).toBeUndefined();
+  await expect(tab.locator('#drive-link-bar')).toBeHidden();
+  await tab.evaluate(() => window.app.createNewMap());
+  await expect(tab).toHaveURL(/\/$/);
+  await tab.goto('/?drive=missing');
+  await expect(tab.locator('.toast-error')).toBeVisible();
 });
 
 test('canvas palettes stay independent across themes and the node editor keeps rounded corners', async ({ page, hasTouch }) => {

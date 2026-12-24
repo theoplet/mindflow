@@ -65,3 +65,26 @@ export function clearDriveState() {
     console.warn('Failed to clear Google Drive state from URL:', err);
   }
 }
+
+/**
+ * A map's own link carries its Drive file ID: /?drive=<file ID>.
+ * @param {string} [search=window.location.search] Query string to parse
+ * @returns {{action: 'open', ids: string[], resourceKeys: {}}|null} Same shape as parseDriveState
+ */
+export function parseDriveLink(search = window.location.search) {
+  const id = new URLSearchParams(search).get('drive');
+  return id && /^[\w-]+$/.test(id) ? { action: 'open', ids: [id], resourceKeys: {} } : null;
+}
+
+export function driveLinkURL(fileId) {
+  return `${window.location.origin}/?drive=${encodeURIComponent(fileId)}`;
+}
+
+/** Keep the address bar on the open map's link, or plain when the map is not on Drive. */
+export function showDriveLink(fileId) {
+  const url = new URL(window.location.href);
+  if ((url.searchParams.get('drive') || '') === (fileId || '')) return;
+  if (fileId) url.searchParams.set('drive', fileId);
+  else url.searchParams.delete('drive');
+  window.history.replaceState(window.history.state, document.title, url);
+}

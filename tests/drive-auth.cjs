@@ -59,7 +59,7 @@ function fixture(t) {
   };
   const GDrive = script.runInNewContext(context);
   api.drive = new GDrive();
-  api.reload = () => new GDrive();
+  api.reload = builtIn => new GDrive(builtIn);
   return api;
 }
 
@@ -393,4 +393,45 @@ test('a slow first sign-in still connects, and a later click replaces a lost pop
   await drive.authorize();
   await lost;
   assert.equal(drive.isConnected(), true);
+});
+
+test('a built-in Client ID replaces an older one saved in the browser', t => {
+  const api = fixture(t);
+  api.drive.setClientId(clientId);
+  const builtIn = '999-builtin.apps.googleusercontent.com';
+  const drive = api.reload(builtIn);
+  assert.equal(drive.clientId, builtIn);
+  drive.setClientId(clientId);
+  assert.equal(drive.clientId, builtIn);
+});
+
+test('a save stops when the Drive file changed elsewhere, unless told to overwrite', async t => {
+  const api = fixture(t);
+  await login(api);
+  const { drive } = api;
+  let remote = 'v1', next = 'v2';
+  const writes = [];
+  api.files = req => {
+    if (req.method === 'GET') return Response.json({ id: 'f', md5Checksum: remote });
+    writes.push(req);
+    remote = next;
+    return Response.json({ id: 'f', md5Checksum: remote });
+  };
+  drive.setMapLink('m', { fileId: 'f', md5: 'v1', edited: true });
+  await drive.saveLinkedMap('m', 'Map', '{}', {});
+  assert.equal(drive.getMapLink('m').md5, 'v2');
+  assert.equal(drive.getMapLink('m').edited, undefined);
+
+  remote = 'other-computer';
+  drive.markEdited('m');
+  await assert.rejects(drive.saveLinkedMap('m', 'Map', '{}', {}), { code: 'DRIVE_CONFLICT' });
+  assert.equal(writes.length, 1);
+  assert.equal(drive.getMapLink('m').edited, true);
+
+  next = 'v3';
+  const saving = drive.saveLinkedMap('m', 'Map', '{}', {}, true);
+  drive.markEdited('m');
+  await saving;
+  assert.equal(drive.getMapLink('m').md5, 'v3');
+  assert.equal(drive.getMapLink('m').edited, true, 'an edit made during the upload is still unsaved');
 });

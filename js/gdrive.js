@@ -32,9 +32,12 @@ function cleanInput(value) {
 }
 
 export class GDrive {
-  constructor() {
+  constructor(builtInClientId = '') {
     const savedId = cleanInput(localStorage.getItem('mindflow_gdrive_client_id'));
     this.clientId = CLIENT_ID.test(savedId) ? savedId : '';
+    // The built-in ID wins, so an older ID that never worked cannot linger in one browser.
+    this.builtInClientId = CLIENT_ID.test(builtInClientId);
+    if (this.builtInClientId) this.clientId = builtInClientId;
     if (savedId && !this.clientId) localStorage.removeItem('mindflow_gdrive_client_id');
     // Migrate legacy tokens once. Only the public client ID belongs in persistent storage.
     this.token = sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
@@ -46,6 +49,7 @@ export class GDrive {
     this.user = null;
     this.listeners = [];
     this.mapSaves = new Map();
+    this.edits = 0;
     this.autoSaveMinutes = 0;
     this.autoSaveJobs = new Map();
     // Honour the previous desktop build's deadline during one-time migration.
@@ -70,7 +74,38 @@ export class GDrive {
     }
   }
 
+  // A link opens in a new tab, where sessionStorage is empty. Open MindFlow tabs lend their
+  // session, so the token still never reaches persistent storage.
+  shareSession() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    this.channel = new BroadcastChannel('mindflow_gdrive');
+    this.channel.onmessage = ({ data }) => {
+      if (data?.type === 'ask' && this.isConnected()) {
+        this.channel.postMessage({ type: 'session', token: this.token, expiresAt: this.expiresAt, hint: this.loginHint });
+      } else if (data?.type === 'session') {
+        this.receiveSession?.(data);
+      }
+    };
+  }
+
+  async borrowSession(wait = 300) {
+    if (this.isConnected() || !this.channel) return;
+    const session = await new Promise(resolve => {
+      this.receiveSession = resolve;
+      setTimeout(resolve, wait);
+      this.channel.postMessage({ type: 'ask' });
+    });
+    this.receiveSession = null;
+    if (!session || this.isConnected() || !(session.expiresAt > Date.now())) return;
+    this.loginHint = session.hint || '';
+    sessionStorage.setItem(HINT_KEY, this.loginHint);
+    this.storeSession(session.token, session.expiresAt);
+    this.notify();
+    this.init();
+  }
+
   setClientId(value) {
+    if (this.builtInClientId) return;
     const clientId = cleanInput(value);
     if (!CLIENT_ID.test(clientId)) {
       throw driveError('DRIVE_CLIENT_ID', 'Enter a Web OAuth Client ID ending in .apps.googleusercontent.com.');
@@ -273,10 +308,11 @@ export class GDrive {
    */
   async getFileMeta(fileId, resourceKey) {
     const headers = this._headers(fileId, resourceKey);
-    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime`, {
+    const res = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,modifiedTime,md5Checksum`, {
       headers
     });
 
+    if (res.status === 404) throw driveError('DRIVE_MISSING_FILE', 'Drive file not found or not available to this app.');
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error?.message || `Failed to fetch file metadata: ${res.statusText}`);
@@ -337,6 +373,22 @@ export class GDrive {
 
   setMapLink(mapId, link) {
     localStorage.setItem(`mindflow_drive_link_${mapId}`, JSON.stringify(link));
+  }
+
+  /** Local map IDs that were saved to, or opened from, this Drive file. */
+  linkedMapIds(fileId) {
+    const prefix = 'mindflow_drive_link_';
+    return Object.keys(localStorage)
+      .filter(key => key.startsWith(prefix))
+      .map(key => key.slice(prefix.length))
+      .filter(mapId => this.getMapLink(mapId).fileId === fileId);
+  }
+
+  /** Remember that the local copy is ahead of Drive, until a save catches up. */
+  markEdited(mapId) {
+    this.edits++;
+    const link = this.getMapLink(mapId);
+    if (link.fileId && !link.edited) this.setMapLink(mapId, { ...link, edited: true });
   }
 
   setAutoSaveMinutes(minutes) {
@@ -405,8 +457,10 @@ export class GDrive {
   }
 
   // Serialize snapshots in submission order. Web Locks also coordinates open tabs.
-  async saveLinkedMap(mapId, name, content, options) {
+  // Unless overwrite is set, a file changed elsewhere since our last read is left alone.
+  async saveLinkedMap(mapId, name, content, options, overwrite = false) {
     const version = this.authVersion;
+    const edits = this.edits;
     const checkSession = () => {
       if (version !== this.authVersion) throw driveError('DRIVE_CHANGED', 'Google Drive session changed.');
       if (!this.isConnected()) throw reconnectError();
@@ -423,13 +477,25 @@ export class GDrive {
         // Persist before uploading so a lost response or reload can retry the same ID.
         this.setMapLink(mapId, link);
       }
+      if (link.fileId && link.md5 && !overwrite) {
+        const { md5Checksum } = await this.getFileMeta(link.fileId, link.resourceKey);
+        if (md5Checksum && md5Checksum !== link.md5) {
+          throw driveError('DRIVE_CONFLICT', 'The Drive file was changed elsewhere.');
+        }
+      }
       const hints = await options;
       checkSession();
       const result = await this.saveFile(name, content, link.fileId, {
         ...hints, createId: link.reservedId, folderId: link.folderId, resourceKey: link.resourceKey
       });
       checkSession();
-      if (!link.fileId) this.setMapLink(mapId, { fileId: requireDriveId(result.id) });
+      this.setMapLink(mapId, {
+        fileId: link.fileId || requireDriveId(result.id),
+        resourceKey: link.resourceKey,
+        md5: result.md5Checksum,
+        account: this.loginHint || undefined,
+        edited: this.edits !== edits || undefined
+      });
       return result;
     };
 
@@ -517,8 +583,8 @@ export class GDrive {
       close_delim;
 
     const url = driveFileId
-      ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(driveFileId)}?uploadType=multipart&fields=id,name,hasThumbnail,thumbnailLink`
-      : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,hasThumbnail,thumbnailLink`;
+      ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(driveFileId)}?uploadType=multipart&fields=id,name,md5Checksum,hasThumbnail,thumbnailLink`
+      : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,md5Checksum,hasThumbnail,thumbnailLink`;
 
     const method = driveFileId ? 'PATCH' : 'POST';
 
