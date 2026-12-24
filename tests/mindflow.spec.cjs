@@ -638,16 +638,89 @@ test('double-clicking a node shows the caret at the end of its text', async ({ p
   await page.keyboard.type('B');
   await expect(field).toHaveText('Topic 2AB');
 
-  // A touchscreen computer with a mouse.
+});
+
+test('a mouse shows the caret and the formatting tools on a laptop that reports only its touchscreen', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Needs the size of a laptop.');
   await page.addInitScript(() => {
     const matchMedia = window.matchMedia.bind(window);
-    window.matchMedia = query => query === '(pointer: coarse)' ? { ...matchMedia(query), matches: true } : matchMedia(query);
+    const reported = { '(pointer: coarse)': true, '(any-pointer: fine)': false };
+    window.matchMedia = query => query in reported ? { matches: reported[query] } : matchMedia(query);
   });
-  page.on('dialog', dialog => dialog.accept());
   await page.reload();
-  await nodes.nth(0).dblclick();
+  await page.locator('.mindmap-node:not(.root-node) .node-text').first().dblclick();
   await page.keyboard.type('C');
-  await expect(field).toHaveText('Topic 1C');
+  await expect(page.locator('#right-editor-content')).toHaveText('Topic 1C');
+  await expect(page.locator('#right-fmt-expand')).toBeVisible();
+});
+
+test('Escape saves the open node and closes the editor', async ({ page }) => {
+  const panel = page.locator('#right-editor-panel');
+  const field = page.locator('#right-editor-content');
+  const state = () => page.evaluate(() => {
+    const { app } = window;
+    return { text: app.mindmap.root.children[0].text, saves: window.saves };
+  });
+  await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const { updateNode } = mindmap;
+    window.saves = 0;
+    mindmap.updateNode = function (...args) { window.saves++; return updateNode.apply(this, args); };
+  });
+  const open = () => page.evaluate(() => window.app.startEditing(window.app.mindmap.root.children[0].id));
+  const type = async text => {
+    await open();
+    await field.focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(text);
+  };
+
+  await type('A');
+  await page.keyboard.press('Escape');
+  await expect(panel).not.toHaveClass(/open/);
+  expect((await state()).text).toContain('Topic 1A');
+
+  // Nothing typed: closing does not touch the node.
+  const before = await state();
+  await open();
+  await field.focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).not.toHaveClass(/open/);
+  expect(await state()).toEqual(before);
+
+  // The focus is on the page, not in the text.
+  await type('B');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await expect(panel).not.toHaveClass(/open/);
+  expect((await state()).text).toContain('Topic 1AB');
+
+  // A menu or an open palette closes first.
+  await type('C');
+  await page.evaluate(() => { document.activeElement.blur(); document.getElementById('context-menu').classList.add('open'); });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#context-menu')).not.toHaveClass(/open/);
+  await expect(panel).toHaveClass(/open/);
+  await field.focus();
+  await page.evaluate(() => document.getElementById('right-color-palette').classList.remove('hidden'));
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#right-color-palette')).toBeHidden();
+  await expect(panel).toHaveClass(/open/);
+  await page.keyboard.press('Escape');
+  await expect(panel).not.toHaveClass(/open/);
+  expect((await state()).text).toContain('Topic 1ABC');
+
+  // From a table cell.
+  await page.evaluate(() => {
+    const { mindmap } = window.app;
+    mindmap.updateNode(mindmap.root.children[0].id, { text: '<table class="mf-table"><tbody><tr><td>ô</td></tr></tbody></table>' });
+  });
+  await open();
+  await field.locator('td').click();
+  await page.keyboard.type('D');
+  await page.keyboard.press('Escape');
+  await expect(panel).not.toHaveClass(/open/);
+  expect((await state()).text).toContain('D');
 });
 
 test('switching nodes saves edits in the node that was open, and leaves an unedited one alone', async ({ page }) => {
