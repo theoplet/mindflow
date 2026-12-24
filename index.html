@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=151.0">
   <link rel="stylesheet" href="css/canvas.css?v=155.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=150.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=152.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -593,8 +593,31 @@
     <div class="right-editor-body">
       <!-- Full MS Word Style Formatting Toolbar -->
       <div id="right-formatting-toolbar" class="right-formatting-toolbar">
-        <div class="format-scroll">
         <div class="fmt-row">
+          <button id="right-fmt-undo" class="fmt-btn" title="Hoàn tác trong Text (Ctrl+Z)" disabled>↩</button>
+          <button id="right-fmt-redo" class="fmt-btn" title="Làm lại trong Text (Ctrl+Y)" disabled>↪</button>
+
+          <div class="fmt-separator"></div>
+
+          <button id="right-fmt-bullet-list" class="fmt-btn" title="Danh sách dấu đầu dòng (• / * / -)">•≡</button>
+          <button id="right-fmt-numbered-list" class="fmt-btn" title="Danh sách số (1., 2.,...)">1.≡</button>
+
+          <div class="fmt-separator"></div>
+
+          <button id="right-fmt-color-btn" class="fmt-btn" title="Màu chữ">🎨</button>
+          <button id="right-fmt-highlight-btn" class="fmt-btn" title="Màu nền Highlight">🖍️</button>
+
+          <div class="fmt-separator"></div>
+
+          <button id="right-fmt-align-left" class="fmt-btn" title="Căn trái">⬅️</button>
+          <button id="right-fmt-align-center" class="fmt-btn" title="Căn giữa">↔️</button>
+          <button id="right-fmt-align-right" class="fmt-btn" title="Căn phải">➡️</button>
+          <button id="right-fmt-expand" type="button" class="fmt-btn" data-i18n-title="editor.textMenu" data-i18n-aria-label="editor.textMenu" title="Text formatting" aria-label="Text formatting" aria-expanded="false" aria-controls="right-text-tools">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+
+        <div id="right-text-tools" class="fmt-row" hidden>
           <select id="right-fmt-font-family" class="fmt-select" title="Font Family">
             <option value="Inter">Inter</option>
             <option value="Roboto">Roboto</option>
@@ -616,38 +639,19 @@
           <button id="right-fmt-font-grow" class="fmt-btn" title="Tăng cỡ chữ">A+</button>
           <button id="right-fmt-font-shrink" class="fmt-btn" title="Giảm cỡ chữ">A-</button>
 
-          <div style="width: 1px; height: 20px; background: var(--color-border); margin: 0 2px;"></div>
+          <div class="fmt-separator"></div>
 
-          <button id="right-fmt-undo" class="fmt-btn" title="Hoàn tác trong Text (Ctrl+Z)" disabled>↩</button>
-          <button id="right-fmt-redo" class="fmt-btn" title="Làm lại trong Text (Ctrl+Y)" disabled>↪</button>
-        </div>
-
-        <div class="fmt-row">
           <button id="right-fmt-bold" class="fmt-btn" title="In đậm (Bold)" aria-pressed="false"><b>B</b></button>
           <button id="right-fmt-italic" class="fmt-btn" title="In nghiêng (Italic)"><i>I</i></button>
           <button id="right-fmt-underline" class="fmt-btn" title="Gạch chân (Underline)"><u>U</u></button>
           <button id="right-fmt-strike" class="fmt-btn" title="Gạch ngang (Strikethrough)"><s>S</s></button>
 
-          <div style="width: 1px; height: 20px; background: var(--color-border); margin: 0 2px;"></div>
+          <div class="fmt-separator"></div>
 
-          <button id="right-fmt-bullet-list" class="fmt-btn" title="Danh sách dấu đầu dòng (• / * / -)">•≡</button>
-          <button id="right-fmt-numbered-list" class="fmt-btn" title="Danh sách số (1., 2.,...)">1.≡</button>
           <button id="right-fmt-indent" class="fmt-btn" title="Thụt lề nhanh (Tab)">⇥</button>
           <button id="right-fmt-outdent" class="fmt-btn" title="Lùi lề nhanh (Shift+Tab)">⇤</button>
-
-          <div style="width: 1px; height: 20px; background: var(--color-border); margin: 0 2px;"></div>
-
-          <button id="right-fmt-color-btn" class="fmt-btn" title="Màu chữ">🎨</button>
-          <button id="right-fmt-highlight-btn" class="fmt-btn" title="Màu nền Highlight">🖍️</button>
-
-          <div style="width: 1px; height: 20px; background: var(--color-border); margin: 0 2px;"></div>
-
-          <button id="right-fmt-align-left" class="fmt-btn" title="Căn trái">⬅️</button>
-          <button id="right-fmt-align-center" class="fmt-btn" title="Căn giữa">↔️</button>
-          <button id="right-fmt-align-right" class="fmt-btn" title="Căn phải">➡️</button>
         </div>
 
-        </div>
         <div class="fmt-row rich-insert insert-main">
           <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-math-btn">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6V4H5l8 8-8 8h14v-2"/></svg><span data-i18n="insert.math-btn">Formula</span>
@@ -1530,7 +1534,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=156.0"></script>
+  <script type="module" src="js/app.js?v=157.0"></script>
 </body>
 </html>
 

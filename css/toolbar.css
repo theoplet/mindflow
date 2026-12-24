@@ -2453,6 +2453,24 @@
 }
 #right-formatting-toolbar .fmt-row:not(.insert-main) > * { flex: none; }
 #right-formatting-toolbar .fmt-btn { padding-inline: 7px; }
+.fmt-separator { width: 1px; height: 20px; margin: 0 2px; background: var(--color-border); }
+/* Text formatting opens as a second row, and wraps rather than hiding tools,
+   on narrow panels, except on very short screens, where the text needs the height. */
+#right-text-tools[hidden] { display: none; }
+/* Large buttons that narrow a little before the row would overflow. */
+#right-formatting-toolbar .fmt-row:not(.insert-main) > .fmt-btn {
+  flex: 0 1 42px; min-width: 30px; height: 42px; padding-inline: 2px; font-size: 18px;
+}
+#right-text-tools .fmt-select { height: 42px; padding-inline: 6px 2px; font-size: 15px; }
+#right-formatting-toolbar #right-text-tools #right-fmt-font-family { flex: 1 1 80px; min-width: 0; max-width: 180px; }
+#right-formatting-toolbar #right-text-tools #right-fmt-font-size { width: 68px; }
+#right-fmt-expand { margin-left: auto; }
+#right-fmt-expand svg {
+  width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  transition: transform var(--transition-fast);
+}
+#right-fmt-expand[aria-expanded=true] svg { transform: rotate(180deg); }
 /* Text actions fill their grid tracks instead of the 28px icon button. */
 #right-formatting-toolbar .rich-insert .fmt-btn {
   width: 100%; min-width: 0; height: auto; min-height: 44px;
@@ -2464,7 +2482,7 @@
   min-width: 0; overflow-wrap: anywhere; text-wrap: balance;
 }
 #right-formatting-toolbar .rich-insert .fmt-btn:hover,
-#right-formatting-toolbar #right-fmt-more[aria-expanded=true] { border-color: var(--color-primary); color: var(--color-primary); }
+#right-formatting-toolbar :is(#right-fmt-more, #right-fmt-expand)[aria-expanded=true] { border-color: var(--color-primary); color: var(--color-primary); }
 #right-formatting-toolbar .insert-main {
   display: grid; gap: 6px;
   grid-template-columns: minmax(0,1.15fr) minmax(0,1.06fr) minmax(0,.94fr) 44px;
@@ -2490,6 +2508,14 @@
   #right-formatting-toolbar .rich-insert .fmt-btn { padding-inline: 5px; }
   #right-editor-content { padding: 9px 10px; }
 }
+@container (max-width: 400px) {
+  /* Keep every first-row button, the expand one included, on screen. */
+  #right-formatting-toolbar .fmt-row:first-child { gap: 2px; }
+  #right-formatting-toolbar .fmt-row:first-child .fmt-separator { display: none; }
+  #right-formatting-toolbar .fmt-row:first-child > .fmt-btn { flex: 1 1 0; min-width: 24px; }
+  #right-editor-panel:not(.compact-tools) #right-text-tools { flex-wrap: wrap; }
+  #right-formatting-toolbar #right-text-tools > .fmt-btn { flex-basis: 36px; }
+}
 @container (max-width: 360px) {
   #right-formatting-toolbar .insert-main { gap: 4px; grid-template-columns: 1.15fr 1fr .95fr 40px; }
   #right-formatting-toolbar .rich-insert .fmt-btn { font-size: 13px; padding-inline: 3px; gap: 4px; }
@@ -2501,13 +2527,10 @@
 #right-editor-panel.compact-tools .right-editor-body { padding: 4px 6px; gap: 4px; }
 #right-editor-panel.compact-tools #right-formatting-toolbar { padding: 3px; gap: 3px; }
 #right-editor-panel.compact-tools .editor-label { display: none; }
-#right-editor-panel.compact-tools .format-scroll { display:flex; overflow-x:auto; scrollbar-width:none; gap:5px; }
-#right-editor-panel.compact-tools .format-scroll .fmt-row { flex: none; overflow: visible; }
 #right-editor-panel.compact-tools #image-controls:not([hidden]) { flex-wrap: nowrap; overflow-x:auto; margin-bottom: 2px; padding:0; }
 #right-editor-panel.compact-tools #image-controls > * { flex-shrink: 0; }
-#right-editor-panel.compact-tools #right-formatting-toolbar .format-scroll .fmt-btn { height: 31px; min-height: 30px; }
+#right-editor-panel.compact-tools #right-formatting-toolbar .fmt-row:not(.insert-main) > :is(.fmt-btn, .fmt-select) { height: 31px; min-height: 30px; }
 #right-editor-panel.compact-tools #right-formatting-toolbar .rich-insert .fmt-btn { min-height: 38px; }
-.format-scroll { display:contents; }
 .map-tool-popover {
   position:fixed; z-index:1050; border-radius:14px; border:1px solid var(--color-border);
   box-shadow:0 10px 32px rgb(0 0 0 / 26%); padding:6px; gap:4px; align-items:center;
