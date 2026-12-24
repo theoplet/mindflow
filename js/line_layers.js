@@ -1,9 +1,10 @@
-// Lines belong to the level of the node they lead to. A branch line lies over the
-// nodes below that level and under the nodes of that level, so all children of one
-// parent lie over the lines between them. Free lines lie under everything.
+// A branch line goes with the node it leads to: it lies over every node and line
+// that this node lies over. Only the children of one parent all lie over the lines
+// between them. Free lines lie under everything.
 //
 // All lines are drawn under the nodes and the pen drawings. Where a branch line
-// has to lie over a node, a copy of it, cut to that node, is drawn between the levels.
+// has to lie over a node, a copy of it, cut to that node, is drawn right below
+// the children of its parent.
 const NS = 'http://www.w3.org/2000/svg';
 let clipId = 0;
 
@@ -54,7 +55,7 @@ export class LineLayers {
 
   /**
    * @param lines   branch lines as { from, to, key }
-   * @param levels  z-index for the lines of each depth
+   * @param levels  z-index for the lines from each parent, on the scale of stack
    * @param moving  nodes being dragged, which are in front of everything
    * @param changed start nodes whose lines changed since the last update; all when left out
    */
@@ -68,17 +69,12 @@ export class LineLayers {
       if (!byParent.has(line.from)) byParent.set(line.from, []);
       byParent.get(line.from).push(line);
     }
-    const depths = new Map(layoutData.map(info => [info.id, info.depth]));
-    const contents = new Map();
-    const parents = [...byParent].sort(([a], [b]) => stack.get(a) - stack.get(b));
-    for (const [parent, ownLines] of parents) {
-      const depth = depths.get(parent) + 1;
+    for (const [parent, ownLines] of byParent) {
       if (changed && !changed.has(parent)) {
-        const kept = before.get(parent);
-        if (kept) this.keep(contents, parent, depth, kept);
+        if (before.has(parent)) this.drawn.set(parent, before.get(parent));
         continue;
       }
-      const lower = nodes.filter(info => info.depth > depth);
+      const lower = nodes.filter(info => stack.get(info.id) < levels.get(parent));
       if (!lower.length) continue;
       const covered = new Set();
       const crossing = [];
@@ -102,31 +98,23 @@ export class LineLayers {
         group.append(copyLine(path));
         if (label) group.append(copyLine(label));
       }
-      this.keep(contents, parent, depth, [clip, group]);
+      this.drawn.set(parent, [clip, group]);
     }
 
-    for (const [depth, layer] of this.layers) {
-      if (contents.has(depth)) continue;
+    for (const [parent, layer] of this.layers) {
+      if (this.drawn.has(parent)) continue;
       layer.remove();
-      this.layers.delete(depth);
+      this.layers.delete(parent);
     }
-    for (const [depth, content] of contents) {
-      let layer = this.layers.get(depth);
+    for (const [parent, content] of this.drawn) {
+      let layer = this.layers.get(parent);
       if (!layer) {
         layer = svgElement('svg', { class: 'line-layer', 'aria-hidden': 'true' });
-        this.layers.set(depth, layer);
+        this.layers.set(parent, layer);
         this.container.append(layer);
       }
-      layer.style.zIndex = levels.get(depth);
-      if (content.length !== layer.children.length || content.some((element, index) => element !== layer.children[index])) {
-        layer.replaceChildren(...content);
-      }
+      layer.style.zIndex = levels.get(parent);
+      if (content[0] !== layer.firstChild) layer.replaceChildren(...content);
     }
-  }
-
-  keep(contents, parent, depth, elements) {
-    this.drawn.set(parent, elements);
-    if (!contents.has(depth)) contents.set(depth, []);
-    contents.get(depth).push(...elements);
   }
 }
