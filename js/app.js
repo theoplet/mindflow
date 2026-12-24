@@ -31,9 +31,9 @@ import { Exporter } from './export.js';
 import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
-import { I18n } from './i18n.js?v=147.0';
+import { I18n } from './i18n.js?v=148.0';
 import { AI } from './ai.js';
-import { GDrive, mapTitle } from './gdrive.js?v=147.0';
+import { GDrive, mapTitle } from './gdrive.js?v=148.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
 import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=144.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
@@ -43,6 +43,7 @@ import { portableFormulas } from './formula_clipboard.js';
 import { resizeInlineImage } from './image_resize.js';
 import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
 import { alignEditorParagraphs } from './text_alignment.js';
+import { caretRange, readCaret, revealCaret } from './editor_caret.js';
 import { editorImageClipboardHTML, editorImageWidth, readEditorClipboardImage, selectionClipboardHTML, writeEditorClipboardImage } from './editor_image_clipboard.js';
 import {
   attachSmartEditor,
@@ -86,7 +87,7 @@ export class App {
     // State
     this.currentMapId = null;
     this.thumbnailDirty = true;
-    this.currentMapName = 'Untitled Map';
+    this.currentMapName = '____untitled';
     this.clipboard = null;
     this.pendingBranchCut = null;
     this.isEditing = false;
@@ -134,7 +135,7 @@ export class App {
     });
     this.gdrive.shareSession();
     this.gdrive.init();
-    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 0.5));
+    this.gdrive.setAutoSaveMinutes(this.storage.getPreference('driveAutoSaveMinutes', 5 / 60));
     this.gdrive.onAutoSaved = (mapId, savedName, fileName) => {
       this.adoptDriveName(mapId, savedName, fileName);
       this.updateDriveLink();
@@ -544,7 +545,7 @@ export class App {
       const mapData = await this.storage.loadMapAsync(lastMapId);
       if (mapData && mapData.tree) {
         this.currentMapId = lastMapId;
-        this.currentMapName = mapData.name || 'Untitled Map';
+        this.currentMapName = mapData.name || this.i18n.t('map.untitled');
         this.mindmap.fromJSON(mapData.tree);
         if (this.mindmap.root) {
           this.mindmap.selectNode(this.mindmap.root.id);
@@ -634,6 +635,7 @@ export class App {
     if (this.renderPending) return;
     this.renderPending = true;
     requestAnimationFrame(() => {
+      if (!this.renderPending) return;
       this.renderPending = false;
       this._doRenderMap();
     });
@@ -916,15 +918,24 @@ export class App {
     if (!selected) return;
     if (this.mindmap.isRoot(selected.id)) {
       $('#btn-add-central-topic').click();
-      this.startEditing();
       return;
     }
-    const sibling = this.mindmap.addSibling(selected.id);
-    if (!sibling) return;
-    this.mindmap.selectNode(sibling.id);
-    requestAnimationFrame(() => {
-      if (this.mindmap.getSelectedNode() === sibling) this.startEditing(sibling.id);
-    });
+    this.editNewNode(this.mindmap.addSibling(selected.id));
+  }
+
+  // A new node opens with the caret in its text, ready to type.
+  async editNewNode(node) {
+    if (!node) return;
+    // Keep what was being typed in the node that was open before.
+    if (this.editingRightNodeId && this.getRightEditorSnapshot() !== this.openedEditorSnapshot) {
+      await this.applyRightEditorToNode();
+    }
+    this.mindmap.selectNode(node.id);
+    // The editor takes its font size from the drawn node.
+    this.renderPending = false;
+    this._doRenderMap();
+    this.startEditing(node.id);
+    $('#right-editor-content').focus({ preventScroll: true });
   }
 
   startEditing(nodeId) {
@@ -1148,10 +1159,7 @@ export class App {
         const selected = this.mindmap.getSelectedNode() || this.mindmap.root;
         if (selected) {
           const newNode = this.mindmap.addChild(selected.id);
-          if (newNode) {
-            this.mindmap.selectNode(newNode.id);
-            setTimeout(() => this.startEditing(newNode.id), 100);
-          }
+          this.editNewNode(newNode);
         }
       },
       addSibling: () => {
@@ -1424,8 +1432,8 @@ export class App {
       const spawnY = 0;
       const newRoot = this.mindmap.addCentralTopic('', spawnX, spawnY);
       if (newRoot) {
-        this.mindmap.selectNode(newRoot.id);
         this.canvas.centerOnPoint(spawnX, spawnY, true);
+        this.editNewNode(newRoot);
         showToast('+ Central Topic Created', 'success', 2000);
       }
     });
@@ -1434,10 +1442,7 @@ export class App {
       const selected = this.mindmap.getSelectedNode() || this.mindmap.root;
       if (selected) {
         const newNode = this.mindmap.addChild(selected.id);
-        if (newNode) {
-          this.mindmap.selectNode(newNode.id);
-          setTimeout(() => this.startEditing(newNode.id), 100);
-        }
+        this.editNewNode(newNode);
       }
     });
 
@@ -2331,10 +2336,7 @@ export class App {
         switch (action) {
           case 'addChild': {
             const newNode = this.mindmap.addChild(selected.id);
-            if (newNode) {
-              this.mindmap.selectNode(newNode.id);
-              setTimeout(() => this.startEditing(newNode.id), 100);
-            }
+            this.editNewNode(newNode);
             break;
           }
           case 'addSibling':
@@ -2964,11 +2966,11 @@ export class App {
     }
 
     const interval = $('#gdrive-auto-save-interval');
-    interval.value = String(this.gdrive.autoSaveMinutes);
+    interval.value = String(this.gdrive.autoSaveMinutes * 60);
     if (!interval._hasDriveListener) {
       interval._hasDriveListener = true;
       interval.addEventListener('change', () => {
-        this.gdrive.setAutoSaveMinutes(interval.value);
+        this.gdrive.setAutoSaveMinutes(interval.value / 60);
         this.storage.setPreference('driveAutoSaveMinutes', this.gdrive.autoSaveMinutes);
       });
     }
@@ -3388,7 +3390,10 @@ export class App {
     if (content) content.scrollLeft = 0;
     if (!window.matchMedia('(pointer: coarse)').matches) {
       setTimeout(() => {
-        if (this.editingRightNodeId === node.id) content?.focus({ preventScroll: true });
+        // A dialog opened in the meantime, such as the formula one, keeps the focus.
+        if (this.editingRightNodeId === node.id && !document.activeElement?.closest('.modal-overlay.open')) {
+          content?.focus({ preventScroll: true });
+        }
       }, 50);
     }
   }
@@ -3417,6 +3422,7 @@ export class App {
 
   loadOrCreateRightEditorHistory(nodeId) {
     const currentSnapJson = this.getRightEditorSnapshot();
+    this.openedEditorSnapshot = currentSnapJson;
 
     if (this.nodeEditorHistories.has(nodeId)) {
       this.rightEditorHistory = this.nodeEditorHistories.get(nodeId);
@@ -3426,7 +3432,7 @@ export class App {
       // If the node content changed externally (e.g. from canvas or global undo), record the transition
       if (this.rightEditorHistory.lastSnapshot !== currentSnapJson) {
         if (this.rightEditorHistory.lastSnapshot !== null) {
-          this.rightEditorHistory.undoStack.push(this.rightEditorHistory.lastSnapshot);
+          this.rightEditorHistory.undoStack.push({ snapshot: this.rightEditorHistory.lastSnapshot });
           if (this.rightEditorHistory.undoStack.length > 50) {
             this.rightEditorHistory.undoStack.shift();
           }
@@ -3434,11 +3440,13 @@ export class App {
         this.rightEditorHistory.lastSnapshot = currentSnapJson;
         this.rightEditorHistory.redoStack = [];
       }
+      this.rightEditorHistory.caret = null;
     } else {
       this.rightEditorHistory = {
         undoStack: [],
         redoStack: [],
         isPerforming: false,
+        caret: null, // The selection just before the next edit.
         lastSnapshot: currentSnapJson
       };
       this.nodeEditorHistories.set(nodeId, this.rightEditorHistory);
@@ -3458,10 +3466,12 @@ export class App {
     });
   }
 
-  restoreRightEditorSnapshot(json) {
+  restoreRightEditorSnapshot(json, caret) {
     this.editorMoves?.reset();
     const snapshot = JSON.parse(json);
     const content = $('#right-editor-content');
+    caret ||= readCaret(content) || this.rightEditorHistory.caret;
+    const { scrollTop, scrollLeft } = content;
     this.selectRightEditorImage(null);
     content.innerHTML = snapshot.html;
     this.citations?.restore(snapshot.citeLines);
@@ -3473,6 +3483,18 @@ export class App {
     this.savedRightRange = null;
     setFontSizeOption($('#right-fmt-font-size'), parseFloat(content.style.fontSize) || 14);
     $('#right-fmt-font-family').value = snapshot.fontFamily || 'Inter';
+    if (!caret) return;
+    const range = caretRange(content, caret);
+    this.savedRightRange = range.cloneRange();
+    this.rightEditorHistory.caret = caret;
+    content.scrollTo(scrollLeft, scrollTop);
+    // On a phone, the undo button must not bring up a keyboard that was closed.
+    if (document.activeElement !== content && window.matchMedia('(pointer: coarse)').matches) return;
+    content.focus({ preventScroll: true });
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    revealCaret(content, range);
   }
 
   saveRightEditorLocalState() {
@@ -3484,13 +3506,17 @@ export class App {
       return;
     }
 
+    const caret = readCaret($('#right-editor-content')) || this.rightEditorHistory.caret;
     if (this.rightEditorHistory.lastSnapshot !== null) {
-      this.rightEditorHistory.undoStack.push(this.rightEditorHistory.lastSnapshot);
+      this.rightEditorHistory.undoStack.push({
+        snapshot: this.rightEditorHistory.lastSnapshot, before: this.rightEditorHistory.caret, after: caret
+      });
       if (this.rightEditorHistory.undoStack.length > 50) {
         this.rightEditorHistory.undoStack.shift();
       }
     }
     this.rightEditorHistory.lastSnapshot = snapJson;
+    this.rightEditorHistory.caret = caret;
     this.rightEditorHistory.redoStack = [];
     this.updateRightEditorUndoRedoButtons();
   }
@@ -3500,9 +3526,10 @@ export class App {
     if (!this.rightEditorHistory || this.rightEditorHistory.undoStack.length === 0) return;
     this.rightEditorHistory.isPerforming = true;
     try {
-      this.rightEditorHistory.redoStack.push(this.rightEditorHistory.lastSnapshot);
-      this.rightEditorHistory.lastSnapshot = this.rightEditorHistory.undoStack.pop();
-      this.restoreRightEditorSnapshot(this.rightEditorHistory.lastSnapshot);
+      const { snapshot, before, after } = this.rightEditorHistory.undoStack.pop();
+      this.rightEditorHistory.redoStack.push({ snapshot: this.rightEditorHistory.lastSnapshot, before, after });
+      this.rightEditorHistory.lastSnapshot = snapshot;
+      this.restoreRightEditorSnapshot(snapshot, before);
     } finally {
       this.rightEditorHistory.isPerforming = false;
       this.updateRightEditorUndoRedoButtons();
@@ -3514,9 +3541,10 @@ export class App {
     if (!this.rightEditorHistory || this.rightEditorHistory.redoStack.length === 0) return;
     this.rightEditorHistory.isPerforming = true;
     try {
-      this.rightEditorHistory.undoStack.push(this.rightEditorHistory.lastSnapshot);
-      this.rightEditorHistory.lastSnapshot = this.rightEditorHistory.redoStack.pop();
-      this.restoreRightEditorSnapshot(this.rightEditorHistory.lastSnapshot);
+      const { snapshot, before, after } = this.rightEditorHistory.redoStack.pop();
+      this.rightEditorHistory.undoStack.push({ snapshot: this.rightEditorHistory.lastSnapshot, before, after });
+      this.rightEditorHistory.lastSnapshot = snapshot;
+      this.restoreRightEditorSnapshot(snapshot, after);
     } finally {
       this.rightEditorHistory.isPerforming = false;
       this.updateRightEditorUndoRedoButtons();
@@ -4219,6 +4247,16 @@ export class App {
     const debouncedInputSave = debounce(session => {
       if (session === this.imageSession) this.saveRightEditorLocalState();
     }, 400);
+
+    // Until the next edit, the history follows the caret. Undoing that edit brings it back there.
+    const followCaret = () => {
+      const history = this.rightEditorHistory;
+      if (!history || history.pendingInput) return;
+      history.caret = readCaret(contentEl) || history.caret;
+    };
+    document.addEventListener('selectionchange', followCaret);
+    // An edit right after moving the caret can come before its selectionchange.
+    for (const type of ['keydown', 'beforeinput']) contentEl?.addEventListener(type, followCaret, true);
 
     contentEl?.addEventListener('input', () => {
       if (!this.rightEditorHistory) return;

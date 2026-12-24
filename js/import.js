@@ -185,7 +185,7 @@ export class Importer {
           this._regenerateIds(treeData);
 
           // Extract title from root node if name is default
-          if ((!name || name === 'Imported Map' || name === 'Untitled Map') && treeData.roots && treeData.roots[0] && treeData.roots[0].text) {
+          if ((!name || name === 'Imported Map' || name === 'Untitled Map' || name === '____untitled') && treeData.roots && treeData.roots[0] && treeData.roots[0].text) {
             name = treeData.roots[0].text.replace(/<[^>]*>/g, '').trim().substring(0, 40) || name;
           }
 
@@ -229,7 +229,7 @@ export class Importer {
       treeData = this._cleanTreeData(treeData);
       this._regenerateIds(treeData);
 
-      if ((!name || name === 'Imported Map' || name === 'Untitled Map') && treeData.roots && treeData.roots[0] && treeData.roots[0].text) {
+      if ((!name || name === 'Imported Map' || name === 'Untitled Map' || name === '____untitled') && treeData.roots && treeData.roots[0] && treeData.roots[0].text) {
         name = treeData.roots[0].text.replace(/<[^>]*>/g, '').trim().substring(0, 40) || name;
       }
 

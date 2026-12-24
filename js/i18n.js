@@ -317,6 +317,8 @@ export class I18n {
         'gdrive.listFailed': 'Could not refresh the Drive file list',
         'gdrive.autoSave': 'Drive auto-save',
         'gdrive.autoSaveOff': 'Off',
+        'gdrive.autoSave1s': '1 second',
+        'gdrive.autoSave5s': '5 seconds',
         'gdrive.autoSaveHalf': '30 seconds',
         'gdrive.autoSave1': '1 minute',
         'gdrive.autoSave5': '5 minutes',
@@ -381,7 +383,7 @@ export class I18n {
         'gdrive.openedCopy': 'You can only view this file, so it opened as your own copy. Save to Drive to keep it as your file. The original stays as it is.',
 
         // Map management
-        'map.untitled': 'Untitled Map',
+        'map.untitled': '____untitled',
         'map.new': 'Create New Map',
         'map.open': 'Open Map',
         'map.delete': 'Delete Map',
@@ -714,6 +716,8 @@ export class I18n {
         'gdrive.listFailed': 'Không thể tải lại danh sách tệp Drive',
         'gdrive.autoSave': 'Tự lưu lên Google Drive',
         'gdrive.autoSaveOff': 'Tắt',
+        'gdrive.autoSave1s': '1 giây',
+        'gdrive.autoSave5s': '5 giây',
         'gdrive.autoSaveHalf': '30 giây',
         'gdrive.autoSave1': '1 phút',
         'gdrive.autoSave5': '5 phút',
@@ -778,7 +782,7 @@ export class I18n {
         'gdrive.openedCopy': 'Bạn chỉ có quyền xem file này, nên nó mở thành bản sao của bạn. Bấm lưu lên Drive để giữ thành file của bạn. File gốc không đổi.',
 
         // Map management
-        'map.untitled': 'Bản đồ chưa đặt tên',
+        'map.untitled': '____untitled',
         'map.new': 'Tạo bản đồ mới',
         'map.open': 'Mở bản đồ',
         'map.delete': 'Xóa bản đồ',
