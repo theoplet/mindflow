@@ -65,6 +65,10 @@ function editorCaretAtPoint(editor, x, y) {
   return result;
 }
 
+// With a touchscreen alone, a caret would bring up the keyboard over a note that is only being read.
+// A touchscreen computer with a mouse or touchpad gets the caret.
+const opensWithCaret = () => !window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: fine)').matches;
+
 export class App {
   constructor() {
     window.app = this;
@@ -935,7 +939,9 @@ export class App {
   }
 
   handleNodeDoubleClick(nodeId) {
-    this.startEditing(nodeId);
+    // Opening the same node again would drop what is being typed in it.
+    if (this.editingRightNodeId === nodeId) this.placeCaretAtEnd();
+    else this.startEditing(nodeId);
   }
 
   handleTextChange(nodeId, newText) {
@@ -1053,6 +1059,21 @@ export class App {
       else return;
     }
     this.openRightEditorPanel(nodeId);
+    this.placeCaretAtEnd();
+  }
+
+  // A click on the map clears the selection, so focus alone may show no caret.
+  placeCaretAtEnd() {
+    if (!opensWithCaret()) return;
+    const content = $('#right-editor-content');
+    const range = document.createRange();
+    range.selectNodeContents(content);
+    range.collapse(false);
+    content.focus({ preventScroll: true });
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    revealCaret(content, range);
   }
 
   stopEditing() {
@@ -2509,7 +2530,7 @@ export class App {
             if (selected) this.editNote(selected.id);
             break;
           case 'edit':
-            this.openRightEditorPanel(selected ? selected.id : null);
+            this.startEditing(selected?.id);
             break;
           case 'delete':
             if (this.deleteSelectedGroup()) return;
@@ -3533,7 +3554,7 @@ export class App {
     const body = drawer?.querySelector('.right-editor-body');
     if (body) body.scrollTop = 0;
     if (content) content.scrollLeft = 0;
-    if (!window.matchMedia('(pointer: coarse)').matches) {
+    if (opensWithCaret()) {
       setTimeout(() => {
         // A dialog opened in the meantime, such as the formula one, keeps the focus.
         if (this.editingRightNodeId === node.id && !document.activeElement?.closest('.modal-overlay.open')) {

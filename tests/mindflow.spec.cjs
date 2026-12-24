@@ -620,6 +620,34 @@ test('Shift+Enter saves the text to the node like the button, also from a list o
   await expect.poll(() => text.locator('td').first().innerText()).toBe('a1\n2');
 });
 
+test('double-clicking a node shows the caret at the end of its text', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'A touchscreen alone opens the note without its keyboard.');
+  const field = page.locator('#right-editor-content');
+  const nodes = page.locator('.mindmap-node:not(.root-node) .node-text');
+  // Also while another node is open, when the click on the map clears the selection.
+  for (const [i, text] of ['Topic 1', 'Topic 2'].entries()) {
+    await nodes.nth(i).dblclick();
+    await expect(field).toHaveText(text);
+    await page.keyboard.type('A');
+    await expect(field).toHaveText(text + 'A');
+  }
+  // The same node keeps what is being typed.
+  await nodes.nth(1).dblclick();
+  await page.keyboard.type('B');
+  await expect(field).toHaveText('Topic 2AB');
+
+  // A touchscreen computer with a mouse.
+  await page.addInitScript(() => {
+    const matchMedia = window.matchMedia.bind(window);
+    window.matchMedia = query => query === '(pointer: coarse)' ? { ...matchMedia(query), matches: true } : matchMedia(query);
+  });
+  page.on('dialog', dialog => dialog.accept());
+  await page.reload();
+  await nodes.nth(0).dblclick();
+  await page.keyboard.type('C');
+  await expect(field).toHaveText('Topic 1C');
+});
+
 test('undo and redo put the caret back at the edit', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');
