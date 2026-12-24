@@ -316,10 +316,16 @@ export function initInlineTables(app, content, {editorSelection, restoreSelectio
     place(table.rows[Math.floor(index/w)]?.cells[index%w], true);
   }
   content.addEventListener('keydown', e => {
-    if (e.isComposing || e.keyCode === 229 || e.altKey) return;
+    if (e.isComposing || e.keyCode === 229 || (e.altKey && e.key !== 'Enter')) return;
     const range = editorSelection();
     const cell = cellOf(range?.startContainer);
     if (!cell) return;
+    if (e.altKey) {
+      // As in Excel. Enter goes to the next row and Shift+Enter saves the node.
+      e.preventDefault();
+      if (cell.contains(range.endContainer)) document.execCommand('insertLineBreak');
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       if (e.key.toLowerCase() === 'a') {
         e.preventDefault();

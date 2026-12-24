@@ -465,6 +465,61 @@ test('a new node is ready to type in at once, and keeps text typed in the node o
   await expect(root).toHaveText('Đang gõ dở');
 });
 
+test('Shift+Enter saves the text to the node like the button, also from a list or a table cell', async ({ page }) => {
+  const field = page.locator('#right-editor-content');
+  const panel = page.locator('#right-editor-panel');
+  const text = page.locator('.root-node .node-text').first();
+  const open = html => page.evaluate(value => {
+    const { app } = window;
+    app.mindmap.updateNode(app.mindmap.root.id, { text: value, customWidth: 300 });
+    app.startEditing(app.mindmap.root.id);
+  }, html);
+  const typeAtEnd = async (selector, words) => {
+    await field.evaluate((editor, target) => {
+      editor.focus();
+      getSelection().selectAllChildren(target ? editor.querySelector(target) : editor);
+      getSelection().collapseToEnd();
+    }, selector);
+    await page.keyboard.type(words);
+  };
+  const root = () => page.evaluate(() => {
+    const { root } = window.app.mindmap;
+    return { text: root.text, width: root.customWidth, children: root.children.length };
+  });
+
+  await open('Đầu');
+  const { children } = await root();
+  await typeAtEnd(null, ' thêm');
+  // A phone keyboard about to write a capital: Shift is reported, no Shift key was pressed.
+  await field.evaluate(editor => editor.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })));
+  await expect(panel).toHaveClass(/\bopen\b/);
+  // Enter alone still starts a new line.
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('dòng hai');
+  await expect(panel).toHaveClass(/\bopen\b/);
+  await page.keyboard.press('Shift+Enter');
+  await expect(panel).not.toHaveClass(/\bopen\b/);
+  await expect.poll(() => text.innerText()).toMatch(/^Đầu thêm\n+dòng hai$/);
+  expect(await root()).toMatchObject({ width: 300, children });
+
+  // A list line does not get a new marker.
+  await open('• một');
+  await typeAtEnd(null, ' hai');
+  await page.keyboard.press('Shift+Enter');
+  await expect(panel).not.toHaveClass(/\bopen\b/);
+  await expect(text).toHaveText('• một hai');
+
+  await open('<table class="mf-table" style="width: 200px;"><tbody><tr><td>a</td><td>b</td></tr></tbody></table>');
+  await typeAtEnd('td', '1');
+  await page.keyboard.press('Alt+Enter');
+  await page.keyboard.type('2');
+  await page.keyboard.press('Shift+Enter');
+  await expect(panel).not.toHaveClass(/\bopen\b/);
+  await expect(text.locator('td')).toHaveCount(2);
+  await expect.poll(() => text.locator('td').first().innerText()).toBe('a1\n2');
+});
+
 test('undo and redo put the caret back at the edit', async ({ page, hasTouch }) => {
   await openRootEditor(page, hasTouch);
   const field = page.locator('#right-editor-content');

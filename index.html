@@ -745,7 +745,7 @@
     </div>
 
     <div class="right-editor-footer">
-      <button id="btn-apply-right-editor" class="btn btn-primary" style="flex: 1; background: linear-gradient(135deg, #8B5CF6, #EC4899); font-weight: 700;" title="Lưu nội dung vào node (giữ nguyên kích thước đã chỉnh nếu có)">
+      <button id="btn-apply-right-editor" class="btn btn-primary" style="flex: 1; background: linear-gradient(135deg, #8B5CF6, #EC4899); font-weight: 700;" title="Lưu nội dung vào node (Shift+Enter; giữ nguyên kích thước đã chỉnh nếu có)">
         💾 <span data-i18n="editor.saveNode">Lưu vào Node</span>
       </button>
       <button id="btn-autofit-right-editor" class="btn btn-secondary" style="background: rgba(139, 92, 246, 0.18); border: 1px solid #8B5CF6; color: #C4B5FD; font-weight: 600;" title="Tự động căn chỉnh kích thước node vừa khít với nội dung">
@@ -1140,7 +1140,8 @@
         <tr><td class="section-header" colspan="2" data-i18n="shortcuts.editing">Editing</td></tr>
         <tr><td><kbd>Enter</kbd></td><td data-i18n="toolbar.addSibling">Add sibling node</td></tr>
         <tr><td><kbd>Tab</kbd></td><td>Add child node</td></tr>
-        <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Insert newline in text</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td data-i18n="shortcuts.saveNode">Save the text to the node</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>Enter</kbd></td><td data-i18n="shortcuts.cellLine">New line in a table cell</td></tr>
         <tr><td><kbd>Space</kbd> / <kbd>F2</kbd></td><td>Edit node text</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>Delete selected node</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Click</kbd></td><td data-i18n="shortcuts.selectSeveral">Select several nodes (⌘ on a Mac)</td></tr>
@@ -1528,7 +1529,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=151.0"></script>
+  <script type="module" src="js/app.js?v=152.0"></script>
 </body>
 </html>
 
