@@ -4,7 +4,8 @@
  */
 
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
-export const DRIVE_AUTO_SAVE_MINUTES = [0, 0.5, 1, 5, 10, 15, 30];
+export const DRIVE_AUTO_SAVE_MINUTES = [0, 1 / 60, 5 / 60, 0.5, 1, 5, 10, 15, 30];
+const RETRY_AFTER_ERROR = 30_000;
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const MAX_SHARED_FOLDERS = 500;
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -65,6 +66,8 @@ export class GDrive {
     this.edits = 0;
     this.autoSaveMinutes = 0;
     this.autoSaveJobs = new Map();
+    this.autoSavesRunning = new Set();
+    this.failedAutoSaves = new Set();
     // Honour the previous desktop build's deadline during one-time migration.
     const legacyExpiry = Number(localStorage.getItem('mindflow_gdrive_expires_at'));
     localStorage.removeItem('mindflow_gdrive_expires_at');
@@ -430,6 +433,7 @@ export class GDrive {
   }
 
   cancelAutoSave(fileId) {
+    this.failedAutoSaves.delete(fileId);
     const job = this.autoSaveJobs.get(fileId);
     if (!job) return;
     clearTimeout(job.timer);
@@ -438,25 +442,40 @@ export class GDrive {
 
   scheduleAutoSave(fileId, job, delay = this.autoSaveMinutes * 60_000) {
     job.paused = false;
+    job.due = false;
+    // With a short interval, a save that keeps failing must not retry and warn every second.
+    if (delay && this.failedAutoSaves.has(fileId)) delay = Math.max(delay, RETRY_AFTER_ERROR);
     job.timer = setTimeout(async () => {
       if (this.getMapLink(job.mapId).fileId !== fileId) return this.cancelAutoSave(fileId);
       if (!this.isConnected()) {
         job.paused = true;
         return;
       }
+      // An upload can outlast the interval. The job stays, so it takes later edits, and runs next.
+      if (this.autoSavesRunning.has(fileId)) {
+        job.due = true;
+        return;
+      }
       this.autoSaveJobs.delete(fileId);
+      this.autoSavesRunning.add(fileId);
       try {
         const { name, tree } = job;
         const content = JSON.stringify({ version: '1.0', name, savedAt: new Date().toISOString(), tree });
         const result = await this.saveLinkedMap(job.mapId, name, content, {});
+        this.failedAutoSaves.delete(fileId);
         this.onAutoSaved?.(job.mapId, name, result.name);
       } catch (error) {
         if (error.code === 'DRIVE_RECONNECT' && this.needsReconnect && this.autoSaveMinutes && !this.autoSaveJobs.has(fileId)) {
           job.paused = true;
           this.autoSaveJobs.set(fileId, job);
         } else {
+          this.failedAutoSaves.add(fileId);
           this.onAutoSaveError?.(error);
         }
+      } finally {
+        this.autoSavesRunning.delete(fileId);
+        const next = this.autoSaveJobs.get(fileId);
+        if (next?.due) this.scheduleAutoSave(fileId, next, this.failedAutoSaves.has(fileId) ? undefined : 0);
       }
     }, delay);
   }

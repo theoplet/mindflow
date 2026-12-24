@@ -269,7 +269,7 @@
     <div class="toolbar-separator"></div>
 
     <!-- Map name -->
-    <input type="text" id="map-name" aria-label="Map name" value="Untitled Map" spellcheck="false" data-i18n-placeholder="map.untitled">
+    <input type="text" id="map-name" aria-label="Map name" value="____untitled" spellcheck="false" data-i18n-placeholder="map.untitled">
 
     <div class="toolbar-separator"></div>
 
@@ -1087,12 +1087,14 @@
         <label for="gdrive-auto-save-interval" data-i18n="gdrive.autoSave">Drive auto-save</label>
         <select id="gdrive-auto-save-interval" class="input" aria-describedby="gdrive-auto-save-hint">
           <option value="0" data-i18n="gdrive.autoSaveOff">Off</option>
-          <option value="0.5" data-i18n="gdrive.autoSaveHalf">30 seconds</option>
-          <option value="1" data-i18n="gdrive.autoSave1">1 minute</option>
-          <option value="5" data-i18n="gdrive.autoSave5">5 minutes</option>
-          <option value="10" data-i18n="gdrive.autoSave10">10 minutes</option>
-          <option value="15" data-i18n="gdrive.autoSave15">15 minutes</option>
-          <option value="30" data-i18n="gdrive.autoSave30">30 minutes</option>
+          <option value="1" data-i18n="gdrive.autoSave1s">1 second</option>
+          <option value="5" data-i18n="gdrive.autoSave5s">5 seconds</option>
+          <option value="30" data-i18n="gdrive.autoSaveHalf">30 seconds</option>
+          <option value="60" data-i18n="gdrive.autoSave1">1 minute</option>
+          <option value="300" data-i18n="gdrive.autoSave5">5 minutes</option>
+          <option value="600" data-i18n="gdrive.autoSave10">10 minutes</option>
+          <option value="900" data-i18n="gdrive.autoSave15">15 minutes</option>
+          <option value="1800" data-i18n="gdrive.autoSave30">30 minutes</option>
         </select>
         <p id="gdrive-auto-save-hint" data-i18n="gdrive.autoSaveHint">Applies to maps already saved to or opened from Drive, while you are signed in.</p>
       </div>
@@ -1524,7 +1526,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=147.0"></script>
+  <script type="module" src="js/app.js?v=148.0"></script>
 </body>
 </html>
 

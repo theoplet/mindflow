@@ -496,6 +496,30 @@ export class Renderer {
     return element;
   }
 
+  /** The width a node needs to show its widest picture, formula or table whole. */
+  mediaWidth(element) {
+    const media = element.querySelectorAll('.node-images-container, .node-drawing:not([hidden]), .node-text :is(img, table, .katex-rendered)');
+    if (!media.length) return 0;
+    const around = element.offsetWidth - element.querySelector('.node-text').offsetWidth;
+    // On-screen sizes include the zoom of the canvas.
+    const scale = element.getBoundingClientRect().width / element.offsetWidth || 1;
+    let widest = 0;
+    for (const item of media) {
+      let width = item.offsetWidth;
+      // These fill the line, so measure what is in them.
+      if (item.matches('.katex-block, .node-images-container')) {
+        const range = document.createRange();
+        range.selectNodeContents(item.querySelector('.katex-html') || item);
+        width = Math.ceil(range.getBoundingClientRect().width / scale);
+      }
+      const { marginLeft, marginRight } = getComputedStyle(item);
+      width += (parseFloat(marginLeft) || 0) + (parseFloat(marginRight) || 0);
+      width += parseFloat(item.closest('.list-line')?.style.getPropertyValue('--list-indent')) || 0;
+      widest = Math.max(widest, width);
+    }
+    return widest + around;
+  }
+
   measureNode(node) {
     const element = this.nodeElements.get(node.id);
     const isRoot = element.matches('.root-node:not([data-basic-node-style])');
@@ -508,9 +532,9 @@ export class Renderer {
     // Measure the height at the exact width that layout will use.
     element.style.width = node.customWidth ? `${node.customWidth}px` : 'max-content';
     const automaticMinWidth = isRoot ? 0 : BASIC_NODE_MIN_WIDTH;
-    // Nodes stop growing at 720 px, except for tables created at a set width.
-    // Older tables have no such mark, so existing maps keep their layout.
-    let maxWidth = 720;
+    // Text wraps at 360 px. Pictures, formulas and tables may widen a node to 720 px,
+    // and tables created at a set width take all of it.
+    let maxWidth = Math.max(360, Math.min(720, this.mediaWidth(element)));
     for (const table of element.querySelectorAll('.node-text table[data-full-width]')) {
       const around = element.offsetWidth - table.closest('.node-text').offsetWidth;
       maxWidth = Math.max(maxWidth, table.offsetWidth + around);

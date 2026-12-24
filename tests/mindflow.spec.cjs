@@ -405,6 +405,154 @@ test('connector labels are centered and arrow dimensions can be applied across t
   await expectArrowSize(free, 24, 16);
 });
 
+test('a new map is named ____untitled in both languages', async ({ page }) => {
+  const name = page.locator('#map-name');
+  await expect(name).toHaveValue('____untitled');
+  for (const language of ['vi', 'en']) {
+    await name.fill('Tên khác');
+    await page.evaluate(code => { app.i18n.setLang(code); app.createNewMap(); }, language);
+    await expect(name).toHaveValue('____untitled');
+  }
+});
+
+test('long text wraps at 360 px, while pictures, tables and hand-set widths keep their size', async ({ page }) => {
+  const widths = await page.evaluate(async () => {
+    const node = app.mindmap.root.children[0];
+    const text = 'Nội dung dài để node phải xuống dòng. '.repeat(20);
+    const table = '<table class="mf-table" style="width:600px"><tbody><tr><td>1</td></tr></tbody></table>';
+    const picture = document.createElement('canvas');
+    picture.width = 500;
+    picture.height = 20;
+    const image = '<img src="' + picture.toDataURL() + '" style="width:500px">';
+    const result = {};
+    for (const [name, update] of Object.entries({
+      text: { text }, picture: { text: text + image }, table: { text: text + table }, custom: { text, customWidth: 600 }
+    })) {
+      app.mindmap.updateNode(node.id, update);
+      app._doRenderMap();
+      await Promise.all([...document.querySelectorAll('.node-text img')].map(item => item.decode()));
+      app._doRenderMap();
+      result[name] = node.measuredWidth;
+      const shown = app.renderer.nodeElements.get(node.id).querySelector('.node-text :is(img, table)');
+      if (shown) result[name + 'Shown'] = shown.offsetWidth;
+    }
+    return result;
+  });
+  expect(widths).toMatchObject({ text: 360, pictureShown: 500, tableShown: 600, custom: 600 });
+  expect(widths.picture).toBeLessThan(560);
+});
+
+test('a new node is ready to type in at once, and keeps text typed in the node open before', async ({ page }) => {
+  const field = page.locator('#right-editor-content');
+  const root = page.locator('.root-node .node-text').first();
+  const ways = [
+    () => page.evaluate(() => document.querySelector('#btn-add-child').click()),
+    () => page.evaluate(() => document.querySelector('#btn-add-central-topic').click()),
+    () => page.keyboard.press('Tab'),
+  ];
+  for (const [i, add] of ways.entries()) {
+    await page.evaluate(() => { app.centerView(); app.mindmap.selectNode(app.mindmap.root.id); });
+    await add();
+    await page.keyboard.type('Chữ ' + i);
+    await expect(field).toHaveText('Chữ ' + i);
+    await page.keyboard.press('Control+Enter');
+    await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+  }
+  await page.evaluate(() => { app.createNewMap(); app.startEditing(app.mindmap.root.id); });
+  await field.fill('Đang gõ dở');
+  await page.evaluate(() => document.querySelector('#btn-add-child').click());
+  await expect(field).toHaveText('');
+  await expect(root).toHaveText('Đang gõ dở');
+});
+
+test('undo and redo put the caret back at the edit', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  const field = page.locator('#right-editor-content');
+  const caret = () => field.evaluate(element => {
+    const range = getSelection().getRangeAt(0);
+    if (!element.contains(range.commonAncestorContainer)) return null;
+    const before = document.createRange();
+    before.selectNodeContents(element);
+    before.setEnd(range.startContainer, range.startOffset);
+    const { top, bottom } = element.getBoundingClientRect();
+    const rect = range.getClientRects()[0];
+    return { before: before.toString().slice(-9), selected: range.toString(), visible: rect.top >= top && rect.bottom <= bottom };
+  });
+  await field.evaluate(element => {
+    element.innerHTML = Array.from({ length: 60 }, (_, i) => `<div>dòng ${i} <b>đậm</b> cuối</div>`).join('');
+    app.saveRightEditorLocalState();
+  });
+  // Typed text, in the middle of a long note.
+  await selectEditorText(field, 'dòng 40');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('XYZ');
+  await page.keyboard.press('Control+z');
+  await expect(field).not.toContainText('XYZ');
+  expect(await caret()).toEqual({ before: 'ốidòng 40', selected: '', visible: true });
+  await page.keyboard.press('Control+y');
+  expect(await caret()).toMatchObject({ before: 'òng 40XYZ', selected: '' });
+  // Typing goes on from there.
+  await page.keyboard.type('!');
+  await expect(field).toContainText('dòng 40XYZ!');
+  // A pause ends the undo step. A deleted selection comes back selected.
+  await expect.poll(() => page.evaluate(() => app.rightEditorHistory.pendingInput)).toBe(false);
+  await selectEditorText(field, 'dòng 50');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Control+z');
+  expect(await caret()).toMatchObject({ selected: 'dòng 50', visible: true });
+});
+
+test('auto-save every second waits for a slow upload and warns once about a failing one', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-gdrive'), hasTouch);
+  const interval = page.locator('#gdrive-auto-save-interval');
+  for (const [seconds, label] of [['1', '1 second'], ['5', '5 seconds']]) {
+    await interval.selectOption({ label });
+    await expect(interval).toHaveValue(seconds);
+    expect(await page.evaluate(() => app.gdrive.autoSaveMinutes * 60)).toBe(Number(seconds));
+  }
+  await interval.selectOption('1');
+  await page.reload();
+  await page.clock.install();
+  await page.evaluate(() => {
+    const drive = app.gdrive;
+    drive.token = 'test-drive-token';
+    drive.setMapLink(app.currentMapId, { fileId: 'map' });
+    window.saved = [];
+    window.warnings = 0;
+    window.uploading = 0;
+    window.most = 0;
+    drive.saveLinkedMap = (id, name, content) => {
+      saved.push(JSON.parse(content).tree.roots[0].text);
+      most = Math.max(most, ++uploading);
+      return new Promise((resolve, reject) => { window.finish = ok => { uploading--; ok ? resolve({}) : reject(new Error('offline')); }; });
+    };
+    drive.onAutoSaveError = () => warnings++;
+  });
+  const edit = text => page.evaluate(value => app.mindmap.updateNode(app.mindmap.root.id, { text: value }), text);
+  const saved = () => page.evaluate(() => window.saved);
+  await edit('một');
+  await page.clock.runFor(1000);
+  expect(await saved()).toEqual(['một']);
+  // Edits made during the upload wait, then go up together.
+  await edit('hai');
+  await page.clock.runFor(3000);
+  await edit('ba');
+  await page.clock.runFor(3000);
+  expect(await saved()).toEqual(['một']);
+  await page.evaluate(() => finish(true));
+  await page.clock.runFor(10);
+  expect(await saved()).toEqual(['một', 'ba']);
+  await page.evaluate(() => finish(false));
+  // After an error the next try waits 30 seconds.
+  await edit('bốn');
+  await page.clock.runFor(29_000);
+  expect(await saved()).toHaveLength(2);
+  await page.clock.runFor(1500);
+  expect(await saved()).toEqual(['một', 'ba', 'bốn']);
+  await page.evaluate(() => finish(true));
+  expect(await page.evaluate(() => [most, warnings])).toEqual([1, 1]);
+});
+
 test('Drive refresh replaces the file list and remembers the auto-save interval', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const drive = window.app.gdrive;
@@ -416,12 +564,12 @@ test('Drive refresh replaces the file list and remembers the auto-save interval'
   await activate(page.locator('#btn-gdrive'), hasTouch);
   const files = page.locator('#gdrive-file-list .map-name');
   const interval = page.locator('#gdrive-auto-save-interval');
-  await expect(interval).toHaveValue('0.5');
+  await expect(interval).toHaveValue('30');
   await activate(page.locator('#btn-gdrive-open-file'), hasTouch);
   await expect(files).toHaveText('📄 Tên cũ.mindflow');
   await activate(page.locator('#btn-gdrive-reload-files'), hasTouch);
   await expect(files).toHaveText('📄 Tên mới.mindflow');
-  await interval.selectOption('5');
+  await interval.selectOption('300');
 
   await page.clock.install();
   await page.evaluate(() => {
@@ -439,7 +587,7 @@ test('Drive refresh replaces the file list and remembers the auto-save interval'
 
   await page.reload();
   await activate(page.locator('#btn-gdrive'), hasTouch);
-  await expect(interval).toHaveValue('5');
+  await expect(interval).toHaveValue('300');
 });
 
 test('Client ID connects and saves searchable maps, including after token expiry', async ({ page, hasTouch }) => {

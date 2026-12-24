@@ -120,6 +120,7 @@ test('Drive auto-save uses the selected interval and uploads only the latest lin
   assert.deepEqual(saves, []);
   t.mock.timers.tick(1);
   assert.deepEqual(saves, [['local-map', 'Edited', { revision: 4 }]]);
+  await new Promise(resolve => setImmediate(resolve)); // The next save waits for this one to finish.
 
   drive.queueAutoSave('local-map', 'Next', draft(5));
   drive.setAutoSaveMinutes(5);
@@ -127,6 +128,7 @@ test('Drive auto-save uses the selected interval and uploads only the latest lin
   assert.equal(saves.length, 1);
   t.mock.timers.tick(1);
   assert.deepEqual(saves[1], ['local-map', 'Next', { revision: 5 }]);
+  await new Promise(resolve => setImmediate(resolve));
 
   drive.queueAutoSave('local-map', 'Superseded by manual save', draft(6));
   drive.cancelAutoSave('drive-file');
