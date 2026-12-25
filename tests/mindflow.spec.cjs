@@ -1817,6 +1817,29 @@ test('a formula next to text keeps the condition under max, and only then change
   ]);
 });
 
+test('a formula next to text has scrollbars only when it is too long for the node', async ({ page }) => {
+  const overflow = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const node = document.querySelector('.root-node .node-text');
+    const measure = async tex => {
+      node.innerHTML = window.app.renderer.formatNodeText('a \\[' + tex + '\\] b');
+      await document.fonts.ready;
+      const formula = node.querySelector('.katex-rendered:not(.katex-block)');
+      return {
+        x: formula.scrollWidth > formula.clientWidth,
+        y: formula.scrollHeight > formula.clientHeight && getComputedStyle(formula).overflowY !== 'hidden'
+      };
+    };
+    const short = {};
+    for (const tex of ['x_n', '\\sqrt{x}', '\\max_{x \\in S} f(x)', '\\begin{aligned} x &amp;= 1 \\\\ y &amp;= 2 \\end{aligned}']) {
+      short[tex] = await measure(tex);
+    }
+    return { short, long: await measure('\\overline{' + Array(80).fill('a').join('+') + '}') };
+  });
+  for (const formula of Object.values(overflow.short)) expect(formula).toEqual({ x: false, y: false });
+  expect(overflow.long).toEqual({ x: true, y: false });
+});
+
 test('Enter inside a formula starts a new line in the node and in the preview', async ({ page, hasTouch }) => {
   const cases = '\\begin{cases} x = 2, & \\text{if } a > 0 \\\\\n x = 5, & \\text{if } a \\le 0 \\end{cases}';
   const source = '\\max_{x \\in X} \\min_{y \\in Y} f(x, y)\n\n\nfgfg\ngf ' + cases;
