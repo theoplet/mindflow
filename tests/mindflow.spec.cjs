@@ -1756,11 +1756,11 @@ test('new formulas are stored as \\[...\\]: large on a line of their own, inside
   expect(prices).toEqual([0, 0, 1]);
 });
 
-test('max, min and branch templates render and survive a copy to Word and back', async ({ page }) => {
+test('sum, max, min and branch templates render and survive a copy to Word and back', async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { formulaMarkup } = await import('/js/formula_clipboard.js');
     const { mathToLatex } = await import('/js/math_to_latex.js');
-    const buttons = [...document.querySelectorAll('.math-sym-btn')].filter(b => /\\(?:max|min|text)/.test(b.dataset.latex));
+    const buttons = [...document.querySelectorAll('.math-sym-btn')].filter(b => /\\(?:sum|max|min|text)/.test(b.dataset.latex));
     return buttons.map(({ dataset: { latex } }) => {
       const box = document.createElement('div');
       box.innerHTML = window.app.renderer.formatNodeText('\\[' + latex + '\\]');
@@ -1770,8 +1770,10 @@ test('max, min and branch templates render and survive a copy to Word and back',
       return { latex, errors: box.querySelectorAll('.katex-error').length, under, back: mathToLatex(word.querySelector('math')) };
     });
   });
-  const tight = tex => tex.replace(/\s+/g, '');
-  expect(results.map(r => r.under)).toEqual([[], [], ['max'], ['min'], ['max', 'min'], []]);
+  // Brackets around low content come back from Word as plain ones.
+  const tight = tex => tex.replace(/\\(?:left|right)(?![a-z])|\s+/g, '').replace(/_\{(\w)\}/g, '_$1');
+  expect(results.map(r => r.under)).toEqual([[], [], [], ['max'], ['min'], ['max', 'min'], []]);
+  expect(results.filter(r => r.latex.endsWith('\\right)')).length).toBe(6);
   for (const { latex, errors, back } of results) {
     expect(errors, latex).toBe(0);
     expect(tight(back)).toBe(tight(latex));
