@@ -675,6 +675,17 @@
   pointer-events: auto;
 }
 
+/*
+ * KaTeX draws a few pixels outside of its own box, which would show scrollbars
+ * beside a formula that fits. The padding holds them, and the smaller margin
+ * keeps the formula in place. Too long formulas still scroll sideways.
+ */
+.node-text .katex-rendered:not(.katex-block) {
+  overflow-y: hidden;
+  padding: 4px 3px;
+  margin: -2px 1px;
+}
+
 .node-text .katex-rendered.katex-block {
   max-height: none;
   margin-inline: 0;
