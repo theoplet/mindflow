@@ -33,7 +33,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=172.0';
+import { I18n } from './i18n.js?v=177.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=148.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
