@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Hướng dẫn nhiều người dùng chung một trang MindFlow, mỗi người lưu sơ đồ vào Google Drive của mình.">
+  <title>Dùng chung một trang MindFlow với Google Drive</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/vendor/inter.css">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fff; --text: #1f2333; --muted: #555c72; --line: #d9dce8; --soft: #f3f4fa; --accent: #5140a8; --warn: #fff5e0; --warn-line: #d98c10;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #141526; --text: #eceef8; --muted: #a9afc6; --line: #34374f; --soft: #1e2036; --accent: #b9adff; --warn: #33290f; --warn-line: #e59d26; }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.65 Inter, system-ui, sans-serif; overflow-wrap: break-word; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+    h1 { font-size: 32px; line-height: 1.25; margin: 0 0 12px; }
+    h2 { font-size: 24px; line-height: 1.3; margin: 48px 0 12px; padding-top: 24px; border-top: 1px solid var(--line); }
+    h3 { font-size: 18px; margin: 28px 0 8px; }
+    a { color: var(--accent); }
+    li { margin: 8px 0; }
+    li::marker { font-weight: 600; }
+    code { font-size: .9em; background: var(--soft); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+    pre { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+    pre code { background: none; border: 0; padding: 0; }
+    .lead, figcaption { color: var(--muted); }
+    .note { background: var(--warn); border: 1px solid var(--warn-line); border-radius: 8px; padding: 12px 16px; margin: 16px 0; }
+    .note p { margin: 0; }
+    .note p + p { margin-top: 8px; }
+    nav { background: var(--soft); border-radius: 8px; padding: 12px 16px; }
+    nav ol { margin: 4px 0; padding-left: 24px; }
+    nav li { margin: 4px 0; }
+    figure { margin: 20px 0; }
+    figure img { display: block; width: 100%; max-width: 520px; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+    figcaption { font-size: 15px; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 16px; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+    th:first-child, td:first-child { width: 38%; }
+    dt { font-weight: 600; margin-top: 18px; }
+    dd { margin: 4px 0 0; }
+    @media (max-width: 560px) {
+      h1 { font-size: 27px; }
+      table, tbody, tr, td { display: block; width: auto !important; }
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      td:first-child { border: 0; padding-bottom: 0; font-weight: 600; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Dùng chung một trang MindFlow, mỗi người một Google Drive</h1>
+  <p class="lead">Chỉ cần một kho mã và một trang web. Chủ trang thêm Gmail của từng người, sau đó ai cũng mở cùng địa chỉ và lưu sơ đồ vào Drive của chính mình.</p>
+  <p>Giống một tòa nhà có danh sách khách ở quầy lễ tân. Chủ trang ghi Gmail của Lan vào danh sách. Lan tới, đưa đúng Gmail đó thì vào được, còn đồ của Lan vẫn nằm trong tủ riêng của Lan.</p>
+
+  <nav aria-label="Mục lục">
+    <ol>
+      <li><a href="#nguoi-duoc-moi">Bạn được mời dùng: đăng nhập trong 3 bước</a></li>
+      <li><a href="#chu-trang">Bạn là chủ trang: thiết lập một lần</a></li>
+      <li><a href="#them-nguoi">Thêm người mới về sau</a></li>
+      <li><a href="#gioi-han">Hai loại hết hạn và các giới hạn</a></li>
+      <li><a href="#loi">Gặp lỗi thì làm gì</a></li>
+      <li><a href="#hoi-dap">Câu hỏi thường gặp</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="nguoi-duoc-moi">Bạn được mời dùng: đăng nhập trong 3 bước</h2>
+  <p>Bạn chỉ cần một tài khoản Google. Không cần GitHub, Vercel hay Client ID. Trước tiên, gửi địa chỉ Gmail của bạn cho chủ trang và đợi họ báo đã thêm.</p>
+  <ol>
+    <li>Mở <a href="/">trang MindFlow</a>, bấm biểu tượng <strong>Google Drive</strong> trên thanh công cụ, rồi bấm <strong>Kết nối Google Drive</strong> (Connect Google Drive).</li>
+    <li>Chọn đúng Gmail đã gửi cho chủ trang. Google có thể cảnh báo ứng dụng chưa được xác minh. Kiểm tra tên ứng dụng và email chủ trang đúng là người bạn biết, rồi mới bấm <strong>Continue</strong> (Tiếp tục).</li>
+    <li>Nếu Google hiện các ô quyền Drive, đánh dấu tất cả, rồi bấm <strong>Continue</strong>.</li>
+  </ol>
+  <p>Sau đó bấm <strong>Lưu lên Google Drive</strong> (Save to Drive) một lần cho mỗi sơ đồ mới. Từ đó MindFlow tự lưu vào Drive của bạn.</p>
+
+  <h2 id="chu-trang">Bạn là chủ trang: thiết lập một lần</h2>
+  <p>Phần này dành cho người đã có trang MindFlow chạy trên Vercel. Nếu chưa có, làm <a href="/huong-dan-drive.html#phan-1">Phần 1 của hướng dẫn tạo trang riêng</a> trước. Hãy dùng cùng một tài khoản Google và cùng một dự án trong mọi bước.</p>
+
+  <h3>Bước 1: Tạo dự án mới</h3>
+  <ol>
+    <li>Mở <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">trang tạo dự án của Google Cloud</a>.</li>
+    <li>Đặt tên, ví dụ <code>mindflow-chung</code>. Nếu được hỏi về tổ chức, chọn <strong>No organization</strong>. Bấm <strong>Create</strong>.</li>
+    <li>Chọn dự án vừa tạo ở thanh trên cùng.</li>
+  </ol>
+  <div class="note"><p>Phải tạo dự án mới. Google không cho đổi dự án loại Personal sang External.</p></div>
+
+  <h3>Bước 2: Khai báo ứng dụng</h3>
+  <ol>
+    <li>Mở <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, kiểm tra đúng dự án, rồi bấm <strong>Get started</strong>.</li>
+    <li><strong>App name</strong>: điền <code>MindFlow</code>. <strong>User support email</strong>: chọn Gmail của bạn. Người được mời có thể nhìn thấy hai thông tin này. Bấm <strong>Next</strong>.</li>
+    <li><strong>Audience</strong>: chọn <strong>External</strong>. Bấm <strong>Next</strong>.</li>
+    <li><strong>Contact Information</strong>: điền Gmail của bạn. Bấm <strong>Next</strong>.</li>
+    <li>Đọc và đồng ý chính sách, bấm <strong>Continue</strong>, rồi <strong>Create</strong>.</li>
+  </ol>
+
+  <h3>Bước 3: Thêm người được dùng</h3>
+  <ol>
+    <li>Mở <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">trang Audience</a>. Giữ nguyên trạng thái <strong>Testing</strong>.</li>
+    <li>Ở <strong>Test users</strong>, bấm <strong>Add users</strong>.</li>
+    <li>Nhập Gmail từng người, <strong>kể cả Gmail của bạn</strong>, rồi bấm <strong>Save</strong>.</li>
+  </ol>
+
+  <h3>Bước 4: Tạo Client ID</h3>
+  <ol>
+    <li>Mở <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">trang Clients</a>, bấm <strong>Create client</strong>.</li>
+    <li><strong>Application type</strong>: chọn <strong>Web application</strong>.</li>
+    <li>Ở <strong>Authorized JavaScript origins</strong>, bấm <strong>Add URI</strong> và dán địa chỉ trang, không có dấu / ở cuối:
+      <pre><code id="dia-chi">https://ten-cua-ban.vercel.app</code></pre>
+      Ô <strong>Authorized redirect URIs</strong> để trống.</li>
+    <li>Bấm <strong>Create</strong> và chép <strong>Client ID</strong>, mã kết thúc bằng <code>.apps.googleusercontent.com</code>.</li>
+  </ol>
+  <div class="note"><p>Client ID thì công khai được. <strong>Client Secret thì không</strong>, và MindFlow không cần nó. Đừng gửi cho ai và che nó đi khi chụp màn hình.</p></div>
+
+  <h3>Bước 5: Bật Google Drive API</h3>
+  <p>Mở <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">trang Google Drive API</a>, kiểm tra vẫn đúng dự án mới, rồi bấm <strong>Enable</strong>.</p>
+
+  <h3>Bước 6: Gắn Client ID vào trang</h3>
+  <p>Trong kho mã trên GitHub, mở <code>js/drive_config.js</code>, thay mã nằm giữa hai dấu nháy đơn ở dòng cuối bằng Client ID mới, rồi lưu vào nhánh <code>main</code>. Vercel tự cập nhật trang. Đợi vài phút rồi nhấn <kbd>Ctrl</kbd> + <kbd>F5</kbd>.</p>
+
+  <h3>Bước 7: Thử trước khi mời nhiều người</h3>
+  <p>Tự đăng nhập, lưu một sơ đồ và mở lại. Sau đó nhờ một người trong danh sách thử. Đạt khi sơ đồ của họ nằm trong Drive của họ, không phải Drive của bạn.</p>
+
+  <h2 id="them-nguoi">Thêm người mới về sau</h2>
+  <p>Chỉ cần làm lại Bước 3 với Gmail của người đó, rồi gửi họ địa chỉ trang này. Không phải sửa mã hay tạo Client ID mới. Khi bạn cập nhật MindFlow, mọi người tự nhận bản mới vì dùng chung một trang.</p>
+
+  <h2 id="gioi-han">Hai loại hết hạn và các giới hạn</h2>
+  <table>
+    <thead><tr><th>Khi nào</th><th>Phải làm gì</th></tr></thead>
+    <tbody>
+      <tr><td>Khoảng 1 giờ sau khi đăng nhập</td><td>Bấm nút đăng nhập trên thanh cảnh báo viền cam. Thường không phải đồng ý quyền lại từ đầu.</td></tr>
+      <tr><td>7 ngày sau khi đồng ý quyền</td><td>Đăng nhập và đồng ý quyền lại, giống 3 bước lần đầu. Áp dụng cho mọi người, kể cả chủ trang.</td></tr>
+      <tr><td>Quá 100 người</td><td>Google chỉ cho tối đa 100 người ở chế độ Testing. Mỗi Gmail đã thêm chiếm một chỗ.</td></tr>
+    </tbody>
+  </table>
+  <p>Hết hạn không làm mất file. Sơ đồ đã lưu vẫn ở trong Drive, và phần đang gõ được giữ trong trình duyệt trên máy bạn đang dùng.</p>
+
+  <h2 id="loi">Gặp lỗi thì làm gì</h2>
+  <dl>
+    <dt>Error 403: access_denied</dt>
+    <dd>Gmail đang dùng chưa có trong danh sách. Kiểm tra đã chọn đúng Gmail chưa, rồi nhờ chủ trang thêm ở Bước 3.</dd>
+    <dt>client_user_mismatch</dt>
+    <dd>Trang vẫn dùng Client ID loại Personal, chỉ nhận chủ của nó. Chủ trang cần làm Bước 6. Nếu vừa làm xong, nhấn <kbd>Ctrl</kbd> + <kbd>F5</kbd>.</dd>
+    <dt>Error 400: origin_mismatch</dt>
+    <dd>Địa chỉ ở Bước 4 bị thiếu hoặc sai. Sửa lại trên trang Clients. Google có thể cần từ 5 phút đến vài giờ để nhận thay đổi.</dd>
+    <dt>Error 403: org_internal</dt>
+    <dd>Dự án đang để Internal hoặc thuộc một tổ chức. Tạo dự án mới với No organization và chọn External.</dd>
+    <dt>MindFlow báo chưa bật Google Drive API</dt>
+    <dd>Chủ trang làm lại Bước 5 ở đúng dự án mới, đợi vài phút rồi thử lại.</dd>
+    <dt>Tài khoản trường hoặc công ty không đăng nhập được</dt>
+    <dd>Quản trị viên của tổ chức có thể đã chặn. Hãy dùng Gmail cá nhân.</dd>
+  </dl>
+
+  <h2 id="hoi-dap">Câu hỏi thường gặp</h2>
+  <dl>
+    <dt>Chủ trang có xem được sơ đồ của tôi không?</dt>
+    <dd>Không tự xem được. Sơ đồ nằm trong Drive của bạn, và MindFlow không có máy chủ riêng để nhận dữ liệu. Tuy vậy, MindFlow xin toàn quyền Drive và chủ trang là người quyết định mã chạy trên trang, nên chỉ đăng nhập ở trang của người bạn tin tưởng.</dd>
+    <dt>Muốn cho người khác xem hoặc sửa sơ đồ của tôi thì sao?</dt>
+    <dd>Chia sẻ file trong Google Drive cho Gmail của họ. Họ đăng nhập MindFlow, bấm <strong>Mở từ Google Drive</strong> (Open from Drive) và thấy file trong danh sách.</dd>
+    <dt>Tôi muốn ngừng cho MindFlow truy cập Drive?</dt>
+    <dd>Mở <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">trang kết nối của tài khoản Google</a>, chọn MindFlow và xóa quyền truy cập. File đã lưu vẫn còn.</dd>
+    <dt>Cách tạo trang riêng còn dùng được không?</dt>
+    <dd>Còn. Nếu chỉ một mình bạn dùng, cách đó không vướng hạn 7 ngày. Xem <a href="/huong-dan-drive.html">hướng dẫn tạo trang riêng</a>.</dd>
+  </dl>
+
+  <h2>Tài liệu gốc</h2>
+  <ul>
+    <li><a href="https://support.google.com/cloud/answer/15549945" target="_blank" rel="noopener">Google: loại người dùng, Test users và hạn 7 ngày</a></li>
+    <li><a href="https://developers.google.com/workspace/guides/configure-oauth-consent" target="_blank" rel="noopener">Google: khai báo màn hình xin quyền</a></li>
+    <li><a href="https://support.google.com/cloud/answer/15549257" target="_blank" rel="noopener">Google: quản lý OAuth Client</a></li>
+  </ul>
+  <p><a href="/">Mở MindFlow</a></p>
+</main>
+<script>
+  // The owner copies the address of the site they are reading this on.
+  if (location.protocol === 'https:') document.getElementById('dia-chi').textContent = location.origin;
+</script>
+</body>
+</html>
