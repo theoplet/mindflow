@@ -60,13 +60,13 @@ test('pasted branches retain styled edges, internal links and surviving same-map
   assert.deepEqual(reopened.getConnectionsForNode(other.children[0].id).map(link => link.toId), [other.id]);
 });
 
-test('new free links default to dashed and forward; saved styles survive a round trip', () => {
+test('new free links default to 1 px, dashed and forward; saved styles survive a round trip', () => {
   const map = new MindMap();
   map.createDefault();
   const [a, b, c] = map.getAllNodes();
   const fresh = map.addConnection(a.id, b.id);
   const old = map.addConnection(b.id, c.id, { lineDash: 'solid', lineArrow: 'none', lineWidth: 5 });
-  assert.deepEqual([fresh.lineDash, fresh.lineArrow], ['dashed', 'end']);
+  assert.deepEqual([fresh.lineWidth, fresh.lineDash, fresh.lineArrow], [1, 'dashed', 'end']);
   const restored = new MindMap();
   assert.ok(restored.fromJSON(map.toJSON()));
   assert.deepEqual(restored.connections, [fresh, old]);
