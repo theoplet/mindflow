@@ -396,7 +396,11 @@ export class I18n {
         'gdrive.canView': 'view only',
         'gdrive.myDrive': 'My Drive',
         'gdrive.sharedWithMe': 'Shared with me',
-        'gdrive.openedCopy': 'You can only view this file, so it opened as your own copy. Save to Drive to keep it as your file. The original stays as it is.',
+        'gdrive.viewOnly': 'You can only view this map.',
+        'gdrive.makeCopy': 'Make my own copy',
+        'gdrive.ownCopy': '(my copy)',
+        'gdrive.copyMade': 'This is your own copy and you can edit it. Save it to Drive to keep it as your file. The original stays as it is.',
+        'freeze.viewOnly': 'You can only view this map, so it stays frozen. Make your own copy to edit.',
 
         // Map management
         'map.untitled': '____untitled',
@@ -819,7 +823,11 @@ export class I18n {
         'gdrive.canView': 'chỉ xem',
         'gdrive.myDrive': 'Drive của tôi',
         'gdrive.sharedWithMe': 'Được chia sẻ với tôi',
-        'gdrive.openedCopy': 'Bạn chỉ có quyền xem file này, nên nó mở thành bản sao của bạn. Bấm lưu lên Drive để giữ thành file của bạn. File gốc không đổi.',
+        'gdrive.viewOnly': 'Bạn chỉ có quyền xem sơ đồ này.',
+        'gdrive.makeCopy': 'Tạo bản sao của tôi',
+        'gdrive.ownCopy': '(bản sao của tôi)',
+        'gdrive.copyMade': 'Đây là bản sao của bạn, sửa được. Bấm lưu lên Drive để giữ thành file của bạn. File gốc không đổi.',
+        'freeze.viewOnly': 'Bạn chỉ có quyền xem sơ đồ này nên nó luôn đóng băng. Hãy tạo bản sao của bạn để sửa.',
 
         // Map management
         'map.untitled': '____untitled',

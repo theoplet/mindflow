@@ -1,6 +1,7 @@
 /**
  * The snowflake button. While the map is frozen it can only be looked at (moved and zoomed)
  * and exported, or another map opened. This browser remembers which maps are frozen.
+ * A map that Google Drive only lets this person view is always frozen.
  *
  * Everything else is made inert, nodes and lines included, so a press on a node reaches the
  * canvas behind it and moves the map. Keys, the clipboard and dropped files are stopped here.
@@ -14,7 +15,7 @@ const PREFERENCE = 'frozenMaps';
 
 /**
  * Call before anything else listens on the window, so that the keys are stopped first.
- * @returns {() => void} to call when another map is being opened, before it is drawn
+ * @returns {() => void} to call when another map is being opened, or its rights in Drive are known
  */
 export function initFreeze(app, showToast) {
   const button = document.getElementById('btn-freeze');
@@ -79,6 +80,12 @@ export function initFreeze(app, showToast) {
 
   button.addEventListener('click', async () => {
     if (busy) return;
+    if (app.isViewOnly()) {
+      app.dismissedDriveBar = null;
+      app.updateDriveBar();
+      showToast(app.i18n.t('freeze.viewOnly'), 'info', 5000);
+      return;
+    }
     busy = true;
     try {
       if (!frozen) await finishEditing();
@@ -114,7 +121,7 @@ export function initFreeze(app, showToast) {
   }
 
   return () => {
-    setFrozen(frozenMaps().includes(app.currentMapId));
+    setFrozen(app.isViewOnly() || frozenMaps().includes(app.currentMapId));
     // Opening a map goes on to select its central topic.
     if (frozen) queueMicrotask(() => { if (frozen) closeEditing(); });
   };

@@ -402,8 +402,9 @@ export class GDrive {
 
   /** Remember that the local copy is ahead of Drive, until a save catches up. */
   markEdited(mapId) {
-    this.edits++;
     const link = this.getMapLink(mapId);
+    if (link.viewOnly) return;
+    this.edits++;
     if (link.fileId && !link.edited) this.setMapLink(mapId, { ...link, edited: true });
   }
 
@@ -419,8 +420,8 @@ export class GDrive {
 
   queueAutoSave(mapId, name, snapshot) {
     if (!this.autoSaveMinutes || (!this.isConnected() && !this.needsReconnect)) return;
-    const fileId = this.getMapLink(mapId).fileId;
-    if (!fileId) return;
+    const { fileId, viewOnly } = this.getMapLink(mapId);
+    if (!fileId || viewOnly) return;
     const tree = snapshot();
     const pending = this.autoSaveJobs.get(fileId);
     if (pending) {

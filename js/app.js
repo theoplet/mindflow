@@ -34,9 +34,9 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=179.0';
+import { I18n } from './i18n.js?v=180.0';
 import { AI } from './ai.js';
-import { GDrive, mapTitle } from './gdrive.js?v=148.0';
+import { GDrive, mapTitle } from './gdrive.js?v=180.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
 import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=144.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
@@ -158,9 +158,12 @@ export class App {
     this.gdrive.onAutoSaveError = error => showToast(this.i18n.t(
       error.code === 'DRIVE_CONFLICT' ? 'gdrive.conflictKept' : 'gdrive.autoSaveFailed'), 'error', 6000);
     $('#btn-drive-signin').addEventListener('click', () => this.signInForDriveLink());
-    $('#btn-drive-bar-signin').addEventListener('click', () => this.signInForDriveLink());
+    $('#btn-drive-bar-signin').addEventListener('click', () => {
+      if ($('#drive-link-bar-text').dataset.i18n === 'gdrive.viewOnly') this.copyViewOnlyMap();
+      else this.signInForDriveLink();
+    });
     $('#btn-drive-bar-close').addEventListener('click', () => {
-      this.dismissedDriveBar = $('#drive-link-bar-text').dataset.i18n;
+      this.dismissedDriveBar = this.driveBarShown;
       this.updateDriveBar();
     });
     // Closing the page now would leave Drive behind this tab's edits.
@@ -433,8 +436,11 @@ export class App {
     showToast(this.i18n.t('gdrive.loading'), 'info', 3000);
     try {
       const meta = await this.gdrive.getFileMeta(fileId, resourceKey);
-      if (local && link.md5 && link.md5 === meta.md5Checksum && meta.capabilities?.canEdit !== false) {
+      const viewOnly = meta.capabilities?.canEdit === false;
+      // Edits made before the right to edit was taken back are not the shared file. They are kept apart below.
+      if (local && link.md5 && link.md5 === meta.md5Checksum && !(viewOnly && link.edited)) {
         showLocal();
+        this.setViewOnly(local.id, viewOnly);
         // Renaming a file on Drive leaves its content, and so its checksum, unchanged.
         if (meta.name && meta.name !== link.name) {
           this.adoptDriveName(local.id, this.currentMapName, meta.name);
@@ -446,15 +452,6 @@ export class App {
       const text = await this.gdrive.downloadFileText(fileId, resourceKey);
       const saved = await this.parseDriveMap(text);
       const title = mapTitle(meta.name || name) || saved.name;
-      // Without the right to edit, the map opens as this person's own copy. Any local version stays, unlinked.
-      if (meta.capabilities?.canEdit === false) {
-        this.gdrive.cancelAutoSave(fileId);
-        if (local) this.gdrive.setMapLink(local.id, {});
-        this.pendingDriveEntry = null;
-        this.openMapData(generateId(), title, saved.tree);
-        showToast(this.i18n.t('gdrive.openedCopy'), 'info', 7000);
-        return true;
-      }
       // Both sides changed, or an old link cannot tell: keep this browser's version as its own map.
       if (local && (link.edited || !link.md5)) {
         const tree = this.currentMapId === local.id ? this.mindmap.toJSON() : local.tree;
@@ -468,6 +465,7 @@ export class App {
       this.gdrive.setMapLink(mapId, {
         fileId, resourceKey, md5: meta.md5Checksum, name: meta.name, account: this.gdrive.loginHint || undefined
       });
+      this.setViewOnly(mapId, viewOnly);
       this.pendingDriveEntry = null;
       this.updateDriveLink();
       return true;
@@ -486,6 +484,24 @@ export class App {
     this.currentMapName = title;
     $('#map-name').value = title;
     this.saveCurrentMap(false);
+  }
+
+  /** Without the right to edit its Drive file, the open map stays frozen. Asked again at each opening. */
+  setViewOnly(mapId, viewOnly) {
+    this.gdrive.setMapLink(mapId, { ...this.gdrive.getMapLink(mapId), viewOnly: viewOnly || undefined });
+    this.restoreFreeze();
+    this.updateDriveBar();
+  }
+
+  isViewOnly() {
+    return Boolean(this.gdrive.getMapLink(this.currentMapId).viewOnly);
+  }
+
+  /** Someone who can only view the map goes on with a map of their own. */
+  copyViewOnlyMap() {
+    this.pendingDriveEntry = null;
+    this.openMapData(generateId(), `${this.currentMapName} ${this.i18n.t('gdrive.ownCopy')}`, this.mindmap.toJSON());
+    showToast(this.i18n.t('gdrive.copyMade'), 'info', 7000);
   }
 
   /** The most recent map in this browser that belongs to a Drive file. */
@@ -529,17 +545,21 @@ export class App {
   /** Stays on screen while the open map cannot reach Drive, since a missed toast could lose work. */
   updateDriveBar() {
     const connected = this.gdrive.isConnected();
-    if (connected) this.dismissedDriveBar = null;
-    const { fileId, edited } = this.gdrive.getMapLink(this.currentMapId);
-    const key = connected || !fileId ? null
+    const { fileId, edited, viewOnly } = this.gdrive.getMapLink(this.currentMapId);
+    const waiting = this.pendingDriveEntry?.ids?.[0] === fileId;
+    const key = viewOnly && (connected || !waiting) ? 'gdrive.viewOnly'
+      : connected || !fileId ? null
       : edited ? 'gdrive.notOnDrive'
-      : this.pendingDriveEntry?.ids?.[0] === fileId ? 'gdrive.linkLocal'
+      : waiting ? 'gdrive.linkLocal'
       : this.gdrive.needsReconnect ? 'gdrive.sessionEnded' : null;
     const bar = $('#drive-link-bar');
-    bar.hidden = !key || key === this.dismissedDriveBar;
+    if (connected && key !== 'gdrive.viewOnly') this.dismissedDriveBar = null;
+    // Closing the view-only notice closes it for this map only.
+    this.driveBarShown = key === 'gdrive.viewOnly' ? `${key} ${this.currentMapId}` : key;
+    bar.hidden = !key || this.driveBarShown === this.dismissedDriveBar;
     if (bar.hidden) return;
-    bar.classList.toggle('warning', key !== 'gdrive.linkLocal');
-    const labels = { '#drive-link-bar-text': key, '#btn-drive-bar-signin': edited ? 'gdrive.signInSave' : 'gdrive.signIn' };
+    bar.classList.toggle('warning', !['gdrive.linkLocal', 'gdrive.viewOnly'].includes(key));
+    const labels = { '#drive-link-bar-text': key, '#btn-drive-bar-signin': key === 'gdrive.viewOnly' ? 'gdrive.makeCopy' : edited ? 'gdrive.signInSave' : 'gdrive.signIn' };
     for (const [selector, label] of Object.entries(labels)) {
       const element = $(selector);
       if (element.dataset.i18n === label && element.textContent === this.i18n.t(label)) continue;
@@ -3365,6 +3385,10 @@ export class App {
   async handleGDriveSave() {
     const mapId = this.currentMapId;
     if (!mapId || !this.mindmap.root) return;
+    if (this.isViewOnly()) {
+      showToast(this.i18n.t('freeze.viewOnly'), 'info', 5000);
+      return;
+    }
     const account = this.gdrive.loginHint;
     if (!this.gdrive.isConnected() && !await this.connectDrive()) return;
     if (mapId !== this.currentMapId) return;
