@@ -4557,7 +4557,7 @@ test('Delete removes the selected line, never a node', async ({ page, hasTouch }
   await expect(nodes).toHaveCount(3);
 });
 
-test('the snowflake freezes the map: it can be moved and zoomed, and nothing else works', async ({ page, hasTouch, browserName }) => {
+test('the snowflake freezes the map: it can be moved, zoomed and exported, and nothing else works', async ({ page, hasTouch, browserName }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch gestures are sent through Chromium');
   const freeze = page.locator('#btn-freeze');
   const root = page.locator('.root-node');
@@ -4598,7 +4598,7 @@ test('the snowflake freezes the map: it can be moved and zoomed, and nothing els
     await page.mouse.dblclick(...middle);
     await page.mouse.click(...middle, { button: 'right' });
   }
-  for (const key of ['Tab', 'Enter', 'Delete', 'F2', '/', 'Control+z', 'Control+f', 'Control+o', 'Control+e', '?']) {
+  for (const key of ['Tab', 'Enter', 'Delete', 'F2', '/', 'Control+z', 'Control+f', 'Control+o', '?']) {
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press(key);
   }
@@ -4617,7 +4617,7 @@ test('the snowflake freezes the map: it can be moved and zoomed, and nothing els
 
   // Every other button is out of use; zooming is not.
   expect(await page.locator('#toolbar :is(button, input, select), #action-bubble button, #status-bar button').evaluateAll(fields =>
-    fields.filter(field => !field.closest('[inert]')).map(field => field.id))).toEqual(['btn-freeze']);
+    fields.filter(field => !field.closest('[inert]')).map(field => field.id))).toEqual(['btn-export', 'btn-freeze']);
   const zoom = () => page.evaluate(() => window.app.canvas.scale);
   const scale = await zoom();
   await activate(page.locator('#btn-zoom-in'), hasTouch);
@@ -4625,10 +4625,36 @@ test('the snowflake freezes the map: it can be moved and zoomed, and nothing els
   await page.keyboard.press('Control+-');
   expect(await zoom()).toBeLessThan(scale * 1.15);
 
+  // Exporting works, from the button and with Ctrl + E.
+  const exporting = page.locator('#export-modal');
+  await page.keyboard.press('Control+e');
+  await expect(exporting).toHaveClass(/\bopen\b/);
+  await page.keyboard.press('Escape');
+  await expect(exporting).not.toHaveClass(/\bopen\b/);
+  await activate(page.locator('#btn-export'), hasTouch);
+  const download = page.waitForEvent('download');
+  await activate(page.locator('.export-option[data-format="svg"]'), hasTouch);
+  const svg = require('node:fs').readFileSync(await (await download).path(), 'utf8');
+  expect(svg).toContain('Đang gõ');
+  expect(svg).not.toContain('inert');
+  await expect(exporting).not.toHaveClass(/\bopen\b/);
+
+  // A reload keeps the map frozen.
+  await page.reload();
+  await expect(root).toContainText('Đang gõ');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#canvas-transform')).toHaveJSProperty('inert', true);
+  await expect.poll(() => page.evaluate(() => window.app.mindmap.selectedNodeId)).toBeNull();
+  await page.keyboard.press('Tab');
+  expect(await content()).toBe(before);
+
   // Off again: a node can be dragged and opened as before.
   await activate(freeze, hasTouch);
   await expect(freeze).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#toolbar [inert], #canvas-transform[inert], #action-bubble[inert]')).toHaveCount(0);
   await expect(page.locator('#properties-panel')).toHaveJSProperty('inert', true);
   await openRootEditor(page, hasTouch);
+  await page.reload();
+  await expect(root).toContainText('Đang gõ');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
 });
