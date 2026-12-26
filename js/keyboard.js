@@ -46,7 +46,7 @@ export class Keyboard {
       }
     }
 
-    const combo = this._getComboString(e);
+    const combo = this.comboOf(e);
     // Let the browser fire paste with real Word/HTML/image data. A cut
     // remains an internal move. Native selection can copy a citation.
     if (combo === 'ctrl+c') return; // Write both formats in the native copy event.
@@ -74,7 +74,7 @@ export class Keyboard {
     }
   }
 
-  _getComboString(e) {
+  comboOf(e) {
     let keys = [];
     if (e.ctrlKey || e.metaKey) keys.push('ctrl');
     if (e.shiftKey) keys.push('shift');

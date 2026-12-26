@@ -20,12 +20,13 @@ import { Renderer, addsToSelection } from './renderer.js';
 import { safeHTML } from './safe_html.js';
 import { Canvas } from './canvas.js';
 import { initActionBubble } from './action_bubble.js?v=100.0';
+import { initFreeze } from './freeze.js';
 import { initStatusBar } from './status_bar.js';
 import { initClipboardActions } from './clipboard_actions.js';
 import { Drawing } from './drawing.js';
 import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
 import { NodeDrawingEditor } from './node_drawing_editor.js';
-import { Keyboard } from './keyboard.js?v=93.0';
+import { Keyboard } from './keyboard.js?v=177.0';
 import { History } from './history.js';
 import { Storage } from './storage.js';
 import { Exporter } from './export.js';
@@ -33,7 +34,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=172.0';
+import { I18n } from './i18n.js?v=177.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=148.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -134,6 +135,7 @@ export class App {
     this.theme.init();
     buildColorPickers();
     this.i18n.init();
+    initFreeze(this, showToast);
     this.clipboardActions = initClipboardActions(this);
     this.refreshBubble = initActionBubble($('#action-bubble'), this);
     this.refreshStatus = initStatusBar(this);
@@ -189,9 +191,7 @@ export class App {
       onToggle: active => {
         if (!active) return;
         this.drawingMapId = this.currentMapId;
-        this.renderer.nodeElements.get(this.connectingSourceNodeId)?.classList.remove('connecting-source');
-        this.connectingSourceNodeId = null;
-        this.connectMode = null;
+        this.cancelConnecting();
         this.stopEditing();
         this.hideAllContextBoxes();
         this.hidePropertiesPanel();
@@ -637,6 +637,13 @@ export class App {
     $('#line-context-box')?.classList.add('hidden');
     this.clearLineSelection();
     return true;
+  }
+
+  /** Stop waiting for the second node of a line. */
+  cancelConnecting() {
+    this.renderer.nodeElements.get(this.connectingSourceNodeId)?.classList.remove('connecting-source');
+    this.connectingSourceNodeId = null;
+    this.connectMode = null;
   }
 
   /** Nodes and a line are never selected together, or Delete could remove the wrong one. */

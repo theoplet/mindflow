@@ -95,6 +95,9 @@ export class I18n {
         'app.tagline': 'Visual Thinking, Simplified',
         
         // Toolbar
+        'freeze.toggle': 'Freeze the map: view only',
+        'freeze.on': 'The map is frozen. You can only move and zoom it. Press the snowflake again to edit.',
+        'freeze.off': 'The map can be edited again.',
         'toolbar.collapse': 'Collapse toolbar',
         'toolbar.expand': 'Expand toolbar',
         'toolbar.newMap': 'New Map',
@@ -515,6 +518,9 @@ export class I18n {
         'app.tagline': 'Tư Duy Trực Quan, Đơn Giản Hóa',
         
         // Toolbar
+        'freeze.toggle': 'Đóng băng sơ đồ: chỉ xem',
+        'freeze.on': 'Sơ đồ đã đóng băng, chỉ di chuyển và phóng to, thu nhỏ được. Bấm lại nút bông tuyết để sửa.',
+        'freeze.off': 'Đã tắt đóng băng, sửa được như thường.',
         'toolbar.collapse': 'Thu gọn thanh công cụ',
         'toolbar.expand': 'Mở rộng thanh công cụ',
         'toolbar.newMap': 'Bản đồ mới',

@@ -109,12 +109,13 @@
 #toolbar #canvas-palette { width: 170px; height: 44px; font-size: 16px; }
 
 /* Give the larger buttons the room first, so a 1536px screen shows them all. */
-@media (max-width: 1900px) {
+@media (max-width: 1960px) {
   #toolbar { gap: 0; padding-inline: 8px; }
   #toolbar .toolbar-group { gap: 0; }
+  #toolbar > .toolbar-separator { margin-inline: 2px; }
   #toolbar .logo, #toolbar .logo + .toolbar-separator { display: none; }
-  #toolbar #map-name { width: clamp(110px, calc(50vw - 642px), 185px); }
-  #toolbar #canvas-palette { width: clamp(100px, calc(50vw - 658px), 170px); }
+  #toolbar #map-name { width: clamp(110px, calc(50vw - 654px), 185px); }
+  #toolbar #canvas-palette { width: clamp(100px, calc(50vw - 668px), 170px); }
 }
 
 .toolbar-btn {
@@ -156,6 +157,16 @@
 .icon-import { color: #34d399; }
 [data-theme='light'] .icon-export { color: #b45309; }
 [data-theme='light'] .icon-import { color: #047857; }
+
+/* The snowflake. Whatever cannot be used while the map is frozen is faded. */
+#btn-freeze { color: #7dd3fc; }
+[data-theme='light'] #btn-freeze { color: #0369a1; }
+#btn-freeze.active,
+[data-theme='light'] #btn-freeze.active { color: #082f49; background: #7dd3fc; }
+.map-frozen #toolbar [inert],
+.map-frozen > :is(#action-bubble, #status-bar)[inert] { opacity: 0.35; }
+/* A folded toolbar hides the snowflake, so its handle shows the state. */
+.map-frozen #toolbar-toggle { color: #0ea5e9; }
 
 /* 3. Toolbar separator */
 .toolbar-separator {
