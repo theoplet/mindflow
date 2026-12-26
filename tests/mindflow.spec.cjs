@@ -138,6 +138,30 @@ test('zoom and free-link controls work on the visible canvas', async ({ page, ha
   await expect(page.locator('path.connector-path')).toHaveCount(3);
 });
 
+test('a new free line is 1 px thick, and lines in older maps keep their thickness', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+  const link = page.locator('path.free-connector-path');
+  await expect(link).toHaveCSS('stroke-width', '1px');
+  await activateLine(page, link, hasTouch);
+  await expect(page.locator('#line-context-box .line-val-btn[data-width].active')).toHaveText('1px');
+  await activate(page.locator('#line-box-close'), hasTouch);
+
+  for (const saved of [2, undefined]) {
+    await page.evaluate(lineWidth => {
+      const { mindmap } = window.app;
+      const data = JSON.parse(JSON.stringify(mindmap.toJSON()));
+      data.connections[0].lineWidth = lineWidth;
+      mindmap.fromJSON(data);
+      window.app.renderMap();
+    }, saved);
+    await expect(link).toHaveCSS('stroke-width', '2px');
+  }
+});
+
 test('the zoom group has the percentage, minus and plus, and a small fit button in three rows', async ({ page }) => {
   const [group, level, minus, plus, fit] = await Promise.all(
     ['#zoom-controls', '#zoom-level', '#btn-zoom-out', '#btn-zoom-in', '#btn-fit-zoom'].map(id => page.locator(id).boundingBox()));
@@ -3844,10 +3868,10 @@ test('the node menu starts with the colors and applies the picked one', async ({
   await page.evaluate(() => window.app.undo());
   await expect(node).toHaveAttribute('data-node-color', '#92400e');
 
-  // Five icons, then three commands, come right after the colors.
+  // Seven icons, then three commands, come right after the colors.
   const icons = menu.locator('.icon-option');
   const badge = node.locator('.node-icon-badge');
-  expect(await icons.evaluateAll(all => all.map(el => el.dataset.icon))).toEqual(['🦋', '🧠', '❤️', '💡', '👍']);
+  expect(await icons.evaluateAll(all => all.map(el => el.dataset.icon))).toEqual(['🦋', '🧠', '❤️', '💡', '👍', '❌', '🐞']);
   expect(await menu.locator('.dropdown-item').evaluateAll(all => all.slice(0, 3).map(el => el.dataset.action)))
     .toEqual(['properties', 'citedBy', 'copyFormulas']);
   await openMenu();
@@ -3862,6 +3886,15 @@ test('the node menu starts with the colors and applies the picked one', async ({
   await expect(badge).toHaveCount(0);
   await page.evaluate(() => window.app.undo());
   await expect(badge.getByRole('img', { name: '🦋' })).toBeVisible();
+  // The red X and the ladybug from the menu are marked in the properties panel too.
+  for (const icon of ['❌', '🐞']) {
+    await openMenu();
+    await activate(menu.locator(`[data-icon="${icon}"]`), hasTouch);
+    await expect(badge).toHaveText(icon);
+  }
+  await openMenu();
+  await activate(menu.locator('[data-action="properties"]'), hasTouch);
+  await expect(page.locator('#icon-picker [data-icon="🐞"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('each Drive connection guide is followed by its own input', async ({ page, hasTouch }) => {
