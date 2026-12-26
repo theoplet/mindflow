@@ -138,6 +138,30 @@ test('zoom and free-link controls work on the visible canvas', async ({ page, ha
   await expect(page.locator('path.connector-path')).toHaveCount(3);
 });
 
+test('a new free line is 1 px thick, and lines in older maps keep their thickness', async ({ page, hasTouch }) => {
+  await activate(page.locator('#btn-fit-zoom'), hasTouch);
+  const children = page.locator('.mindmap-node:not(.root-node) .node-text');
+  await activate(children.nth(0), hasTouch);
+  await activate(page.locator('#btn-draw-free-line'), hasTouch);
+  await activate(children.nth(1), hasTouch);
+  const link = page.locator('path.free-connector-path');
+  await expect(link).toHaveCSS('stroke-width', '1px');
+  await activateLine(page, link, hasTouch);
+  await expect(page.locator('#line-context-box .line-val-btn[data-width].active')).toHaveText('1px');
+  await activate(page.locator('#line-box-close'), hasTouch);
+
+  for (const saved of [2, undefined]) {
+    await page.evaluate(lineWidth => {
+      const { mindmap } = window.app;
+      const data = JSON.parse(JSON.stringify(mindmap.toJSON()));
+      data.connections[0].lineWidth = lineWidth;
+      mindmap.fromJSON(data);
+      window.app.renderMap();
+    }, saved);
+    await expect(link).toHaveCSS('stroke-width', '2px');
+  }
+});
+
 test('the zoom group has the percentage, minus and plus, and a small fit button in three rows', async ({ page }) => {
   const [group, level, minus, plus, fit] = await Promise.all(
     ['#zoom-controls', '#zoom-level', '#btn-zoom-out', '#btn-zoom-in', '#btn-fit-zoom'].map(id => page.locator(id).boundingBox()));

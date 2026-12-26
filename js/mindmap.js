@@ -123,7 +123,7 @@ export class MindMap {
       id: generateId(),
       fromId,
       toId,
-      lineWidth: style.lineWidth || 2,
+      lineWidth: style.lineWidth || 1,
       lineOpacity: style.lineOpacity !== undefined ? style.lineOpacity : 1.0,
       lineDash: style.lineDash ?? 'dashed',
       lineColor: style.lineColor || null,
