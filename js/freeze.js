@@ -1,20 +1,20 @@
 /**
  * The snowflake button. While the map is frozen it can only be looked at (moved and zoomed)
- * and exported. The state is remembered in this browser, so a reload keeps it.
+ * and exported, or another map opened. This browser remembers which maps are frozen.
  *
  * Everything else is made inert, nodes and lines included, so a press on a node reaches the
  * canvas behind it and moves the map. Keys, the clipboard and dropped files are stopped here.
  */
 const STILL_USED = ['btn-freeze', 'toolbar-toggle', 'mindmap-canvas', 'zoom-controls', 'toast-container',
   'btn-export', 'export-modal',
-  // A map kept in Google Drive may need a sign-in before it can be shown.
-  'drive-link-modal', 'drive-link-bar', 'gdrive-modal'];
-const KEYS_STILL_USED = ['ctrl+=', 'ctrl+-', 'ctrl+0', 'ctrl+e'];
-const PREFERENCE = 'mapFrozen';
+  // Going to another map leaves this one frozen. One in Google Drive may need a sign-in first.
+  'btn-open-map', 'open-modal', 'btn-gdrive', 'gdrive-modal', 'drive-link-modal', 'drive-link-bar'];
+const KEYS_STILL_USED = ['ctrl+=', 'ctrl+-', 'ctrl+0', 'ctrl+e', 'ctrl+o'];
+const PREFERENCE = 'frozenMaps';
 
 /**
  * Call before anything else listens on the window, so that the keys are stopped first.
- * @returns {() => void} to call once the first map is shown
+ * @returns {() => void} to call when another map is being opened, before it is drawn
  */
 export function initFreeze(app, showToast) {
   const button = document.getElementById('btn-freeze');
@@ -38,10 +38,7 @@ export function initFreeze(app, showToast) {
     }
   }
 
-  /** Keep what is being typed, then close all that is open for editing. */
-  async function finishEditing() {
-    document.activeElement?.blur();
-    if (app.hasUnsavedText()) await app.applyRightEditorToNode();
+  function closeEditing() {
     if (app.editingRightNodeId) app.closeRightEditorPanel();
     app.drawing.setActive(false);
     app.cancelConnecting();
@@ -51,6 +48,13 @@ export function initFreeze(app, showToast) {
     app.hideAllContextBoxes();
     app.hidePropertiesPanel();
     app.closeAllModals();
+  }
+
+  /** Keep what is being typed, then close all that is open for editing. */
+  async function finishEditing() {
+    document.activeElement?.blur();
+    if (app.hasUnsavedText()) await app.applyRightEditorToNode();
+    closeEditing();
     // Do not leave the last edits to the timed save, or a quick reload would lose them.
     if (app.unsavedLocally) await app.saveCurrentMap(false);
   }
@@ -70,6 +74,7 @@ export function initFreeze(app, showToast) {
     button.setAttribute('aria-pressed', String(on));
   }
 
+  const frozenMaps = () => app.storage.getPreference(PREFERENCE, []);
   const inDialog = event => Boolean(event.target.closest?.('.modal-content'));
 
   button.addEventListener('click', async () => {
@@ -78,7 +83,8 @@ export function initFreeze(app, showToast) {
     try {
       if (!frozen) await finishEditing();
       setFrozen(!frozen);
-      app.storage.setPreference(PREFERENCE, frozen);
+      const others = frozenMaps().filter(id => id !== app.currentMapId);
+      app.storage.setPreference(PREFERENCE, frozen ? [...others, app.currentMapId] : others);
     } finally {
       busy = false;
     }
@@ -107,7 +113,9 @@ export function initFreeze(app, showToast) {
     }, true);
   }
 
-  if (app.storage.getPreference(PREFERENCE, false) === true) setFrozen(true);
-  // Opening a map selects its central topic.
-  return () => { if (frozen) app.deselectNodes(); };
+  return () => {
+    setFrozen(frozenMaps().includes(app.currentMapId));
+    // Opening a map goes on to select its central topic.
+    if (frozen) queueMicrotask(() => { if (frozen) closeEditing(); });
+  };
 }

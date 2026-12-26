@@ -165,6 +165,8 @@
 [data-theme='light'] #btn-freeze.active { color: #082f49; background: #7dd3fc; }
 .map-frozen #toolbar [inert],
 .map-frozen > :is(#action-bubble, #status-bar)[inert] { opacity: 0.35; }
+/* The list of maps is only for opening one then. */
+.map-frozen .btn-delete-map { display: none; }
 /* A folded toolbar hides the snowflake, so its handle shows the state. */
 .map-frozen #toolbar-toggle { color: #0ea5e9; }
 

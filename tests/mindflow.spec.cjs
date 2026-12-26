@@ -4598,7 +4598,7 @@ test('the snowflake freezes the map: it can be moved, zoomed and exported, and n
     await page.mouse.dblclick(...middle);
     await page.mouse.click(...middle, { button: 'right' });
   }
-  for (const key of ['Tab', 'Enter', 'Delete', 'F2', '/', 'Control+z', 'Control+f', 'Control+o', '?']) {
+  for (const key of ['Tab', 'Enter', 'Delete', 'F2', '/', 'Control+z', 'Control+f', '?']) {
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press(key);
   }
@@ -4617,7 +4617,7 @@ test('the snowflake freezes the map: it can be moved, zoomed and exported, and n
 
   // Every other button is out of use; zooming is not.
   expect(await page.locator('#toolbar :is(button, input, select), #action-bubble button, #status-bar button').evaluateAll(fields =>
-    fields.filter(field => !field.closest('[inert]')).map(field => field.id))).toEqual(['btn-export', 'btn-freeze']);
+    fields.filter(field => !field.closest('[inert]')).map(field => field.id))).toEqual(['btn-open-map', 'btn-gdrive', 'btn-export', 'btn-freeze']);
   const zoom = () => page.evaluate(() => window.app.canvas.scale);
   const scale = await zoom();
   await activate(page.locator('#btn-zoom-in'), hasTouch);
@@ -4657,4 +4657,57 @@ test('the snowflake freezes the map: it can be moved, zoomed and exported, and n
   await page.reload();
   await expect(root).toContainText('Đang gõ');
   await expect(freeze).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('each map remembers for itself whether it is frozen', async ({ page, hasTouch }) => {
+  const freeze = page.locator('#btn-freeze');
+  const root = page.locator('.root-node');
+  const list = page.locator('#open-modal');
+  const open = async name => {
+    await activate(page.locator('#btn-open-map'), hasTouch);
+    await expect(list).toHaveClass(/\bopen\b/);
+    await activate(page.locator('.map-list-item', { hasText: name }).locator('.map-name'), hasTouch);
+    await expect(page.locator('#map-name')).toHaveValue(name);
+  };
+  const press = async pressed => {
+    await activate(freeze, hasTouch);
+    await expect(freeze).toHaveAttribute('aria-pressed', String(pressed));
+  };
+  await page.locator('#map-name').fill('Map A');
+  await page.locator('#map-name').press('Enter');
+  await activate(page.locator('#btn-new-map'), hasTouch);
+  await page.locator('#map-name').fill('Map B');
+  await page.locator('#map-name').press('Enter');
+  await open('Map A');
+  await press(true);
+
+  // A frozen map can be left, but not deleted from the list.
+  await page.keyboard.press('Control+o');
+  await expect(list).toHaveClass(/\bopen\b/);
+  await expect(page.locator('.btn-delete-map').first()).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(list).not.toHaveClass(/\bopen\b/);
+
+  await open('Map B');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#toolbar [inert], #canvas-transform[inert]')).toHaveCount(0);
+  await openRootEditor(page, hasTouch);
+  await page.keyboard.press('Escape');
+
+  await open('Map A');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#canvas-transform')).toHaveJSProperty('inert', true);
+  expect(await page.evaluate(() => window.app.mindmap.selectedNodeId)).toBeNull();
+  await page.reload();
+  await expect(page.locator('#map-name')).toHaveValue('Map A');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+
+  // Turning it off for one map leaves the others as they are.
+  await open('Map B');
+  await press(true);
+  await open('Map A');
+  await press(false);
+  await open('Map B');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+  await expect(root).toBeVisible();
 });
