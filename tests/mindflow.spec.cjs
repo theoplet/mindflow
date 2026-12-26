@@ -1241,8 +1241,59 @@ test('Open from Drive finds maps in shared folders and follows the rights set in
   ]);
   await page.evaluate(() => window.app.closeAllModals());
 
-  // View only: a separate copy, saved as this person's own file.
+  // View only: the shared file itself opens, frozen, and stays so until this person makes a copy.
+  const freeze = page.locator('#btn-freeze'), bar = page.locator('#drive-link-bar');
+  const locked = async () => {
+    await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#canvas-transform')).toHaveJSProperty('inert', true);
+  };
+  const stored = () => page.evaluate(async () => (await window.app.storage.getMapListAsync()).length);
   await openItem('Chỉ xem');
+  await expect(page).toHaveURL(/drive=view$/);
+  await locked();
+  await expect(bar).toContainText('You can only view this map.');
+  await activate(page.locator('#btn-drive-bar-close'), hasTouch);
+  await expect(bar).toBeHidden();
+  await activate(freeze, hasTouch);
+  await locked();
+  await expect(bar).toBeVisible();
+  await page.evaluate(() => window.app.handleGDriveSave());
+  expect(files.get('view').body).toBe(body);
+
+  // Opened again, it is the same map with the newest content, also from this device while signed out.
+  const count = await stored();
+  files.set('view', { ...files.get('view'), md5: 'a2', body: body.replace('Bài của Lan', 'Lan sửa') });
+  await page.reload();
+  await expect.poll(() => rootText(page)).toBe('Lan sửa');
+  await locked();
+  expect(await stored()).toBe(count);
+  await page.evaluate(() => window.app.gdrive.disconnect());
+  await page.reload();
+  await expect.poll(() => rootText(page)).toBe('Lan sửa');
+  await locked();
+  await expect(bar).toContainText('Sign in to get the latest');
+  await activate(page.locator('#btn-drive-bar-signin'), hasTouch);
+  await expect(bar).toContainText('You can only view this map.');
+
+  // Lan allows editing, then takes it back.
+  const allow = canEdit => files.set('view', { ...files.get('view'), capabilities: { canEdit } });
+  allow(true);
+  await page.reload();
+  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
+  await expect(bar).toBeHidden();
+  allow(false);
+  await page.reload();
+  await locked();
+
+  // The copy is a separate map, saved as this person's own file.
+  files.set('view', { ...files.get('view'), md5: 'a', body });
+  await page.reload();
+  await expect.poll(() => rootText(page)).toBe('Bài của Lan');
+  await locked();
+  await activate(page.locator('#btn-drive-bar-signin'), hasTouch);
+  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
+  await expect(bar).toBeHidden();
+  await expect(page.locator('#map-name')).toHaveValue('Chỉ xem (my copy)');
   await expect(page).not.toHaveURL(/drive=/);
   await setRoot(page, 'Bài của tôi');
   await page.evaluate(() => window.app.handleGDriveSave());
@@ -1257,12 +1308,18 @@ test('Open from Drive finds maps in shared folders and follows the rights set in
   await page.evaluate(() => window.app.handleGDriveSave());
   await expect.poll(() => files.get('edit').body).toContain('Cả nhóm sửa');
 
-  // The owner takes the edit right back: this device's version stays as a separate map.
+  // The owner takes the edit right back: edits that are not on Drive yet stay as a separate map.
+  await page.evaluate(() => window.app.gdrive.setAutoSaveMinutes(0));
+  await setRoot(page, 'Chưa lưu');
+  await page.evaluate(() => window.app.saveCurrentMap(false));
   files.set('edit', { ...files.get('edit'), body, capabilities: { canEdit: false } });
+  page.once('dialog', dialog => dialog.accept());
   await page.reload();
   await expect.poll(() => rootText(page)).toBe('Bài của Lan');
-  await expect(page).not.toHaveURL(/drive=/);
-  expect(await page.evaluate(async () => (await window.app.storage.getMapListAsync()).map(map => map.name))).toContain('Được sửa');
+  await expect(page).toHaveURL(/drive=edit$/);
+  await locked();
+  expect(await page.evaluate(async () => (await window.app.storage.getMapListAsync()).map(map => map.name)))
+    .toEqual(expect.arrayContaining(['Được sửa', 'Được sửa (copy on this device)']));
 });
 
 test('a file renamed on Drive keeps its new name when opened and saved', async ({ page, hasTouch }) => {
