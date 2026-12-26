@@ -3406,9 +3406,9 @@ test('hold a touch selection to move formatted text, and cancel without deleting
 
 test('the toolbar keeps the requested button order, and images can still be added from the node editor', async ({page, hasTouch})=>{
   const ids = await page.locator('#toolbar .toolbar-btn').evaluateAll(buttons => buttons.map(button => button.id));
-  expect(ids.slice(0, 11)).toEqual(['btn-new-map', 'btn-open-map', 'btn-save-map', 'btn-gdrive',
+  expect(ids.slice(0, 12)).toEqual(['btn-new-map', 'btn-open-map', 'btn-save-map', 'btn-gdrive',
     'btn-add-sibling', 'btn-draw-free-line', 'btn-find', 'btn-export', 'btn-import',
-    'btn-add-central-topic', 'btn-bubble-settings']);
+    'btn-freeze', 'btn-add-central-topic', 'btn-bubble-settings']);
   await expect(page.locator('#btn-math-editor, #btn-add-image')).toHaveCount(0);
   await activate(page.locator('#btn-find'), hasTouch);
   await expect(page.locator('#map-find')).toBeVisible();
@@ -3429,7 +3429,7 @@ test('the top toolbar buttons are 1.5 times larger, fit common laptop widths, an
   }));
   expect(new Set(sizes.map(String))).toEqual(new Set(['54,48,27']));
   if (!hasTouch) {
-    for (const width of [1536, 1600, 1720, 1900, 1901, 1920]) {
+    for (const width of [1536, 1600, 1720, 1900, 1901, 1920, 1961]) {
       await page.setViewportSize({ width, height: 730 });
       expect(await page.locator('#toolbar').evaluate(el => el.scrollWidth - el.clientWidth), `${width}px`).toBe(0);
     }
@@ -4555,4 +4555,159 @@ test('Delete removes the selected line, never a node', async ({ page, hasTouch }
   await expect(selected).toHaveCount(0);
   await page.keyboard.press('Delete');
   await expect(nodes).toHaveCount(3);
+});
+
+test('the snowflake freezes the map: it can be moved, zoomed and exported, and nothing else works', async ({ page, hasTouch, browserName }) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch gestures are sent through Chromium');
+  const freeze = page.locator('#btn-freeze');
+  const root = page.locator('.root-node');
+  const touch = hasTouch ? await page.context().newCDPSession(page) : null;
+  const settled = () => page.waitForFunction(() => !window.app.renderPending && !window.app.renderer.connectorAnimFrame);
+  const content = () => page.evaluate(() => JSON.stringify([window.app.mindmap.toJSON(), window.app.mindmap.connections]));
+  const view = () => page.evaluate(() => [window.app.canvas.translateX, window.app.canvas.translateY].map(Math.round));
+  const dragRoot = async () => {
+    const { x, y, width, height } = await root.boundingBox();
+    const from = { x: x + width / 2, y: y + height / 2 };
+    await drawGesture(page, touch, [from, { x: from.x + 20, y: from.y + 30 }, { x: from.x + 40, y: from.y + 70 }]);
+  };
+
+  // Text still being typed is kept, and the editor closes.
+  await openRootEditor(page, hasTouch);
+  await page.locator('#right-editor-content').fill('Đang gõ');
+  if (hasTouch) await freeze.evaluate(button => button.click());
+  else await freeze.click();
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+  await expect(root).toContainText('Đang gõ');
+  await page.evaluate(() => window.app.canvas.centerOnPoint(0, 0, false));
+  await settled();
+  const before = await content();
+
+  // Dragging a node moves the map, by exactly as much.
+  const start = await view();
+  await dragRoot();
+  expect((await view()).map((value, i) => value - start[i])).toEqual([40, 70]);
+
+  // Neither presses on a node nor keys do anything.
+  const { x, y, width, height } = await root.boundingBox();
+  const middle = [x + width / 2, y + height / 2];
+  if (hasTouch) {
+    await page.touchscreen.tap(...middle);
+    await page.touchscreen.tap(...middle);
+  } else {
+    await page.mouse.dblclick(...middle);
+    await page.mouse.click(...middle, { button: 'right' });
+  }
+  for (const key of ['Tab', 'Enter', 'Delete', 'F2', '/', 'Control+z', 'Control+f', '?']) {
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press(key);
+  }
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'pasted\n\tbranch');
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['# Other map'], 'other.md'));
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(200);
+  await expect(page.locator('#right-editor-panel.open, .modal-overlay.open, #context-menu.open, #map-find:not([hidden])')).toHaveCount(0);
+  expect(await page.evaluate(() => window.app.mindmap.selectedNodeId)).toBeNull();
+  expect(await content()).toBe(before);
+
+  // Every other button is out of use; zooming is not.
+  expect(await page.locator('#toolbar :is(button, input, select), #action-bubble button, #status-bar button').evaluateAll(fields =>
+    fields.filter(field => !field.closest('[inert]')).map(field => field.id))).toEqual(['btn-open-map', 'btn-gdrive', 'btn-export', 'btn-freeze']);
+  const zoom = () => page.evaluate(() => window.app.canvas.scale);
+  const scale = await zoom();
+  await activate(page.locator('#btn-zoom-in'), hasTouch);
+  expect(await zoom()).toBeGreaterThan(scale);
+  await page.keyboard.press('Control+-');
+  expect(await zoom()).toBeLessThan(scale * 1.15);
+
+  // Exporting works, from the button and with Ctrl + E.
+  const exporting = page.locator('#export-modal');
+  await page.keyboard.press('Control+e');
+  await expect(exporting).toHaveClass(/\bopen\b/);
+  await page.keyboard.press('Escape');
+  await expect(exporting).not.toHaveClass(/\bopen\b/);
+  await activate(page.locator('#btn-export'), hasTouch);
+  const download = page.waitForEvent('download');
+  await activate(page.locator('.export-option[data-format="svg"]'), hasTouch);
+  const svg = require('node:fs').readFileSync(await (await download).path(), 'utf8');
+  expect(svg).toContain('Đang gõ');
+  expect(svg).not.toContain('inert');
+  await expect(exporting).not.toHaveClass(/\bopen\b/);
+
+  // A reload keeps the map frozen.
+  await page.reload();
+  await expect(root).toContainText('Đang gõ');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#canvas-transform')).toHaveJSProperty('inert', true);
+  await expect.poll(() => page.evaluate(() => window.app.mindmap.selectedNodeId)).toBeNull();
+  await page.keyboard.press('Tab');
+  expect(await content()).toBe(before);
+
+  // Off again: a node can be dragged and opened as before.
+  await activate(freeze, hasTouch);
+  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#toolbar [inert], #canvas-transform[inert], #action-bubble[inert]')).toHaveCount(0);
+  await expect(page.locator('#properties-panel')).toHaveJSProperty('inert', true);
+  await openRootEditor(page, hasTouch);
+  await page.reload();
+  await expect(root).toContainText('Đang gõ');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('each map remembers for itself whether it is frozen', async ({ page, hasTouch }) => {
+  const freeze = page.locator('#btn-freeze');
+  const root = page.locator('.root-node');
+  const list = page.locator('#open-modal');
+  const open = async name => {
+    await activate(page.locator('#btn-open-map'), hasTouch);
+    await expect(list).toHaveClass(/\bopen\b/);
+    await activate(page.locator('.map-list-item', { hasText: name }).locator('.map-name'), hasTouch);
+    await expect(page.locator('#map-name')).toHaveValue(name);
+  };
+  const press = async pressed => {
+    await activate(freeze, hasTouch);
+    await expect(freeze).toHaveAttribute('aria-pressed', String(pressed));
+  };
+  await page.locator('#map-name').fill('Map A');
+  await page.locator('#map-name').press('Enter');
+  await activate(page.locator('#btn-new-map'), hasTouch);
+  await page.locator('#map-name').fill('Map B');
+  await page.locator('#map-name').press('Enter');
+  await open('Map A');
+  await press(true);
+
+  // A frozen map can be left, but not deleted from the list.
+  await page.keyboard.press('Control+o');
+  await expect(list).toHaveClass(/\bopen\b/);
+  await expect(page.locator('.btn-delete-map').first()).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(list).not.toHaveClass(/\bopen\b/);
+
+  await open('Map B');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#toolbar [inert], #canvas-transform[inert]')).toHaveCount(0);
+  await openRootEditor(page, hasTouch);
+  await page.keyboard.press('Escape');
+
+  await open('Map A');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#canvas-transform')).toHaveJSProperty('inert', true);
+  expect(await page.evaluate(() => window.app.mindmap.selectedNodeId)).toBeNull();
+  await page.reload();
+  await expect(page.locator('#map-name')).toHaveValue('Map A');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+
+  // Turning it off for one map leaves the others as they are.
+  await open('Map B');
+  await press(true);
+  await open('Map A');
+  await press(false);
+  await open('Map B');
+  await expect(freeze).toHaveAttribute('aria-pressed', 'true');
+  await expect(root).toBeVisible();
 });
