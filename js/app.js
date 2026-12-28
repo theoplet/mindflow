@@ -1,6 +1,6 @@
 import { initOutline } from './outline.js?v=150.0';
 import { initFind } from './map_find.js';
-import { initCitedBy } from './cited_by.js';
+import { initCitedBy } from './cited_by.js?v=181.0';
 import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
 import { alignCells, initInlineTables, prepareTables } from './inline_table.js';
@@ -16,7 +16,7 @@ import { bindTableDrag, initRichContent, safeRichHTML } from './rich_content.js'
 import { $, showToast, generateId, debounce, deepClone, compressImageFile, escapeNodeText } from './utils.js';
 import { ARROW_DIMENSIONS, MindMap, resolveArrowSize } from './mindmap.js';
 import { Layout } from './layout.js';
-import { Renderer, addsToSelection } from './renderer.js';
+import { Renderer, addsToSelection } from './renderer.js?v=181.0';
 import { safeHTML } from './safe_html.js';
 import { Canvas } from './canvas.js';
 import { initActionBubble } from './action_bubble.js?v=100.0';
@@ -34,7 +34,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=180.0';
+import { I18n } from './i18n.js?v=181.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=180.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
