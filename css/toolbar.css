@@ -718,6 +718,10 @@
   gap: 8px;
 }
 
+.gdrive-token-row {
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+}
+
 .gdrive-field-row .input {
   min-width: 0;
 }

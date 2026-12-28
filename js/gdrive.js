@@ -44,6 +44,13 @@ function cleanInput(value) {
   return String(value ?? '').trim().replace(/^["']|["']$/g, '').trim();
 }
 
+/** The Google access token in copied text, alone or inside a Playground response, else ''. */
+export function findAccessToken(text) {
+  const value = String(text ?? '');
+  const token = cleanInput(value.match(/"access_token"\s*:\s*"([^"]+)"/)?.[1] ?? value);
+  return /^ya29\.[\w.-]+$/.test(token) ? token : '';
+}
+
 export class GDrive {
   constructor(builtInClientId = '') {
     const savedId = cleanInput(localStorage.getItem('mindflow_gdrive_client_id'));

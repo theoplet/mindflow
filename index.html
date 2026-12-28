@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
   <link rel="stylesheet" href="css/canvas.css?v=172.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=183.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=184.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -1007,9 +1007,10 @@
       <div class="gdrive-method">
         <div class="gdrive-field">
           <label for="gdrive-access-token">Access Token</label>
-          <div class="gdrive-field-row">
+          <div class="gdrive-field-row gdrive-token-row">
             <input type="password" id="gdrive-access-token" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gdrive-token-help" data-i18n-placeholder="gdrive.tokenPlaceholder" placeholder="Paste Access Token...">
             <button id="btn-save-gdrive-token" class="btn btn-secondary" data-i18n="gdrive.saveToken">Use</button>
+            <button id="btn-paste-gdrive-token" type="button" class="btn btn-primary" data-i18n="gdrive.pasteToken">Paste and use</button>
           </div>
           <p id="gdrive-token-help" data-i18n="gdrive.tokenHint" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
         </div>
@@ -1041,7 +1042,7 @@
                 </div>
                 Sao chép phần chữ nằm <strong>sau dấu hai chấm, bên trong cặp ngoặc kép</strong>, không lấy dấu ngoặc kép. Ví dụ với <code>"access_token": "ya29.abc123"</code> thì chỉ lấy <code>ya29.abc123</code>.
               </li>
-              <li>Dán vào ô <strong>Access Token</strong> ở phía trên hướng dẫn này rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
+              <li>Quay lại đây, bấm <strong data-i18n="gdrive.pasteToken">Dán và dùng</strong> ở phía trên hướng dẫn này. Nếu trình duyệt hỏi, bấm <strong>Allow</strong> (Cho phép) hoặc <strong>Paste</strong> (Dán). Bạn cũng có thể tự dán vào ô <strong>Access Token</strong> rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
             </ol>
           </div>
         </details>
@@ -1581,7 +1582,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=183.0"></script>
+  <script type="module" src="js/app.js?v=184.0"></script>
 </body>
 </html>
 
