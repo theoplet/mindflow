@@ -1150,11 +1150,15 @@ export class App {
     const palettes = document.querySelectorAll('#right-color-palette:not(.hidden), #right-highlight-palette:not(.hidden)');
     if (palettes.length) {
       for (const palette of palettes) palette.classList.add('hidden');
-    } else if (this.hasUnsavedText()) {
-      this.applyRightEditorToNode();
     } else {
-      this.closeRightEditorPanel();
+      this.saveAndCloseRightEditor();
     }
+  }
+
+  /** Save the node being edited, if anything changed, and close the editor. */
+  saveAndCloseRightEditor() {
+    if (this.hasUnsavedText()) this.applyRightEditorToNode();
+    else this.closeRightEditorPanel();
   }
 
   async startEditing(nodeId) {
@@ -1415,6 +1419,12 @@ export class App {
       addSibling: () => {
         if (this.isEditing || this.drawing.active || this.editingRightNodeId || document.querySelector('.modal-overlay.open')) return;
         this.addSiblingToSelection();
+      },
+      addChildToSelected: event => {
+        // Holding the keys down must not go on adding nodes.
+        if (event.repeat || this.isEditing || this.drawing.active || this.editingRightNodeId || document.querySelector('.modal-overlay.open')) return;
+        const selected = this.mindmap.getSelectedNode();
+        if (selected) this.editNewNode(this.mindmap.addChild(selected.id));
       },
       deleteNode: () => {
         if (this.deleteSelectedGroup()) return;
@@ -4250,7 +4260,7 @@ export class App {
   }
 
   setupRightEditorPanelListeners() {
-    $('#btn-close-right-editor')?.addEventListener('click', () => this.closeRightEditorPanel());
+    $('#btn-close-right-editor')?.addEventListener('click', () => this.saveAndCloseRightEditor());
     $('#btn-cancel-right-editor')?.addEventListener('click', () => this.closeRightEditorPanel());
     $('#btn-apply-right-editor')?.addEventListener('click', () => this.applyRightEditorToNode(false));
     $('#btn-autofit-right-editor')?.addEventListener('click', () => this.applyRightEditorToNode(true));
@@ -4542,7 +4552,8 @@ export class App {
         if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
         e.preventDefault();
         e.stopPropagation();
-        this.applyRightEditorToNode(false);
+        // Still held down from adding this node on the map.
+        if (!e.repeat) this.applyRightEditorToNode(false);
       }, true);
 
       attachSmartEditor(contentEl, {

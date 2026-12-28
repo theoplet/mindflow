@@ -104,6 +104,7 @@ export class Keyboard {
   registerDefaults(callbacks) {
     if (callbacks.addChild) this.register('tab', callbacks.addChild, 'Add child node');
     if (callbacks.addSibling) this.register('enter', callbacks.addSibling, 'Add sibling node');
+    if (callbacks.addChildToSelected) this.register('shift+enter', callbacks.addChildToSelected, 'Add child node');
     if (callbacks.deleteNode) {
       this.register('delete', callbacks.deleteNode, 'Delete selected node');
       this.register('backspace', callbacks.deleteNode, 'Delete selected node');
