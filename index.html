@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
   <link rel="stylesheet" href="css/canvas.css?v=172.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=181.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=183.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -988,16 +988,6 @@
       </div>
 
       <p id="gdrive-error" role="alert" hidden style="margin: 0 0 12px; font-size: var(--text-sm); overflow-wrap: anywhere;"></p>
-      <!-- The open map's own link -->
-      <div id="gdrive-link-row" class="gdrive-field" hidden>
-        <label for="gdrive-map-link" data-i18n="gdrive.mapLink">Link to this map</label>
-        <div class="gdrive-field-row">
-          <input type="text" id="gdrive-map-link" class="input" readonly aria-describedby="gdrive-map-link-help">
-          <button id="btn-gdrive-copy-link" type="button" class="btn btn-secondary" data-i18n="gdrive.copyLink">Copy link</button>
-        </div>
-        <p id="gdrive-map-link-help" data-i18n="gdrive.mapLinkHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
-      </div>
-
       <!-- Open from Drive -->
       <div class="gdrive-open-row">
         <button id="btn-gdrive-open-file" class="btn btn-secondary" data-i18n="gdrive.open">Open from Drive</button>
@@ -1015,20 +1005,6 @@
 
       <!-- Method 1: temporary access token -->
       <div class="gdrive-method">
-        <details class="gdrive-guide" lang="vi">
-          <summary><span>Hướng dẫn cách 1 · Access Token <small>(nhanh, dùng tạm thời)</small></span></summary>
-          <div class="gdrive-guide-body">
-            <ol>
-              <li>Mở <a href="https://developers.google.com/oauthplayground/#:~:text=Manager%20API%20v2-,Drive%20API%20v3,-Drive%20Activity%20API" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
-              <li>Trong <strong>Drive API v3</strong>, chọn hoặc nhập phạm vi quyền sau.
-                <code class="gdrive-code-block">https://www.googleapis.com/auth/drive.file</code>
-              </li>
-              <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
-              <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
-              <li>Dán <strong>Access Token</strong> vào ô tương ứng bên dưới rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
-            </ol>
-          </div>
-        </details>
         <div class="gdrive-field">
           <label for="gdrive-access-token">Access Token</label>
           <div class="gdrive-field-row">
@@ -1037,6 +1013,38 @@
           </div>
           <p id="gdrive-token-help" data-i18n="gdrive.tokenHint" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
         </div>
+        <details class="gdrive-guide" lang="vi">
+          <summary><span>Hướng dẫn cách 1 · Access Token <small>(nhanh, dùng tạm thời)</small></span></summary>
+          <div class="gdrive-guide-body">
+            <ol>
+              <li>Mở <a href="https://developers.google.com/oauthplayground/#:~:text=Manager%20API%20v2-,Drive%20API%20v3,-Drive%20Activity%20API" target="_blank" rel="noopener noreferrer">Google OAuth 2.0 Playground</a>.</li>
+              <li>Chọn <strong>một</strong> trong hai quyền dưới đây, bấm sao chép rồi dán vào ô <strong>Input your own scopes</strong> ở cuối <strong>Step 1</strong>. Đây là tên quyền, không phải link để mở.
+                <h4>Quyền hẹp: chỉ file của MindFlow</h4>
+                <div class="gdrive-origin-row">
+                  <code id="gdrive-scope-file" class="gdrive-code-block">https://www.googleapis.com/auth/drive.file</code>
+                  <button type="button" class="btn btn-secondary" data-copy-code="gdrive-scope-file" aria-describedby="gdrive-scope-file" data-i18n="gdrive.copy">Sao chép</button>
+                </div>
+                <p>Chỉ thấy file được tạo hoặc mở bằng cách này. File bạn tự copy trong Drive hoặc được người khác chia sẻ sẽ không hiện.</p>
+                <h4>Quyền mở rộng: mọi file trong Drive</h4>
+                <div class="gdrive-origin-row">
+                  <code id="gdrive-scope-full" class="gdrive-code-block">https://www.googleapis.com/auth/drive</code>
+                  <button type="button" class="btn btn-secondary" data-copy-code="gdrive-scope-full" aria-describedby="gdrive-scope-full" data-i18n="gdrive.copy">Sao chép</button>
+                </div>
+                <p>Thấy cả file tự copy và file được chia sẻ. Token này đọc, sửa và xóa được mọi file trong Drive của bạn, nên đừng gửi cho ai.</p>
+              </li>
+              <li>Bấm <strong>Authorize APIs</strong> và đăng nhập tài khoản Google.</li>
+              <li>Bấm <strong>Exchange authorization code for tokens</strong>.</li>
+              <li>Ở khung kết quả bên phải, bấm <strong>Ctrl + F</strong> (máy Mac: <strong>Cmd + F</strong>) và tìm dòng chữ sau.
+                <div class="gdrive-origin-row">
+                  <code id="gdrive-token-key" class="gdrive-code-block">"access_token":</code>
+                  <button type="button" class="btn btn-secondary" data-copy-code="gdrive-token-key" aria-describedby="gdrive-token-key" data-i18n="gdrive.copy">Sao chép</button>
+                </div>
+                Sao chép phần chữ nằm <strong>sau dấu hai chấm, bên trong cặp ngoặc kép</strong>, không lấy dấu ngoặc kép. Ví dụ với <code>"access_token": "ya29.abc123"</code> thì chỉ lấy <code>ya29.abc123</code>.
+              </li>
+              <li>Dán vào ô <strong>Access Token</strong> ở phía trên hướng dẫn này rồi bấm <strong data-i18n="gdrive.saveToken">Dùng Token</strong>.</li>
+            </ol>
+          </div>
+        </details>
       </div>
 
       <!-- Method 2: OAuth client ID -->
@@ -1107,6 +1115,16 @@
       <!-- Actions -->
       <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 16px; border-top: 1px solid var(--color-border); padding-top: 16px;">
         <button id="btn-gdrive-save-current" class="btn btn-primary" style="justify-content: center;" data-i18n="gdrive.save">☁️ Save Current Map to Drive (.mindflow)</button>
+      </div>
+
+      <!-- The open map's own link -->
+      <div id="gdrive-link-row" class="gdrive-field gdrive-map-link" hidden>
+        <label for="gdrive-map-link" data-i18n="gdrive.mapLink">Link to this map</label>
+        <div class="gdrive-field-row">
+          <input type="text" id="gdrive-map-link" class="input" readonly aria-describedby="gdrive-map-link-help">
+          <button id="btn-gdrive-copy-link" type="button" class="btn btn-secondary" data-i18n="gdrive.copyLink">Copy link</button>
+        </div>
+        <p id="gdrive-map-link-help" data-i18n="gdrive.mapLinkHelp" style="font-size: var(--text-xs); color: var(--color-text-secondary); margin: 6px 0;"></p>
       </div>
 
       <div class="gdrive-field gdrive-auto-save">
@@ -1563,7 +1581,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=182.0"></script>
+  <script type="module" src="js/app.js?v=183.0"></script>
 </body>
 </html>
 

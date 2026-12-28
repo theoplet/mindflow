@@ -3244,6 +3244,12 @@ export class App {
       }
     }
 
+    document.querySelectorAll('#gdrive-modal [data-copy-code]').forEach(button => {
+      if (button._hasDriveListener) return;
+      button._hasDriveListener = true;
+      button.addEventListener('click', () => this.copyDriveCode(document.getElementById(button.dataset.copyCode)));
+    });
+
     const interval = $('#gdrive-auto-save-interval');
     interval.value = String(this.gdrive.autoSaveMinutes * 60);
     if (!interval._hasDriveListener) {
@@ -3255,6 +3261,16 @@ export class App {
     }
 
     this.showModal('gdrive-modal');
+  }
+
+  /** Copies one boxed text of the Drive guides, or selects it when the clipboard is blocked. */
+  async copyDriveCode(code, message = 'clipboard.copied') {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      showToast(this.i18n.t(message), 'success');
+    } catch {
+      window.getSelection().selectAllChildren(code);
+    }
   }
 
   // Google asks for http://localhost as well as the address with its port.
@@ -3271,13 +3287,8 @@ export class App {
       copy.type = 'button';
       copy.className = 'btn btn-secondary';
       copy.textContent = this.i18n.t('gdrive.copy');
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(address);
-          showToast(this.i18n.t('gdrive.originCopied'), 'success');
-        } catch {
-          window.getSelection().selectAllChildren(code);
-        }
+      copy.addEventListener('click', () => {
+        this.copyDriveCode(code, 'gdrive.originCopied');
       });
       row.append(code, copy);
       return row;

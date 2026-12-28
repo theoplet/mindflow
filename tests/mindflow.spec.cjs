@@ -4038,7 +4038,7 @@ test('the node menu starts with the colors and applies the picked one', async ({
   await expect(page.locator('#icon-picker [data-icon="🐞"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('each Drive connection guide is followed by its own input', async ({ page, hasTouch }) => {
+test('each Drive connection guide sits next to its own input', async ({ page, hasTouch }) => {
   await page.goto('/');
   await activate(page.locator('#btn-gdrive'), hasTouch);
 
@@ -4059,8 +4059,32 @@ test('each Drive connection guide is followed by its own input', async ({ page, 
     await expect(guide.locator('ol')).toBeVisible();
     const guideBox = await guide.boundingBox();
     const inputBox = await method.locator(input).boundingBox();
-    expect(inputBox.y).toBeGreaterThanOrEqual(guideBox.y + guideBox.height);
+    // The token box is above its guide, the Client ID box is below.
+    if (index === 0) expect(guideBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
+    else expect(inputBox.y).toBeGreaterThanOrEqual(guideBox.y + guideBox.height);
   }
+
+  // One press copies each boxed text of the token guide.
+  await page.evaluate(() => {
+    window.copied = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.copied.push(text); } } });
+  });
+  const copies = methods.first().locator('[data-copy-code]');
+  await expect(copies).toHaveCount(3);
+  for (const copy of await copies.all()) await activate(copy, hasTouch);
+  expect(await page.evaluate(() => window.copied)).toEqual([
+    'https://www.googleapis.com/auth/drive.file',
+    'https://www.googleapis.com/auth/drive',
+    '"access_token":',
+  ]);
+
+  // The map's own link sits between the save button and auto-save.
+  await page.evaluate(() => { document.querySelector('#gdrive-link-row').hidden = false; });
+  const [save, link, auto] = await Promise.all(['#btn-gdrive-save-current', '#gdrive-link-row', '.gdrive-auto-save']
+    .map(selector => page.locator(selector).boundingBox()));
+  expect(link.y).toBeGreaterThanOrEqual(save.y + save.height);
+  expect(auto.y).toBeGreaterThanOrEqual(link.y + link.height);
+  expect(await page.locator('.gdrive-dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test('wrapped text of a list item lines up with the text after its marker', async ({ page }) => {
