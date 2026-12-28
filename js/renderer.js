@@ -95,7 +95,6 @@ export class Renderer {
     this.onNodeImagesUpdate = null;
     this.onLineClick = null;
     this.onFreeLineClick = null;
-    this.onLinesDrawn = null;
     this.selectedConnectionId = null;
     this.currentConnections = [];
 
@@ -1225,7 +1224,6 @@ export class Renderer {
       orderLines(this.svg, this.connectorElements, treeLines, freeLines, this.nodeStack);
     }
     this.updateLineLayers(layoutData);
-    this.onLinesDrawn?.(layoutData);
   }
 
   /** Show branch lines over the nodes of lower levels that they cross. */
@@ -1589,8 +1587,6 @@ export class Renderer {
     // The first frame takes the dragged nodes out. After that only the lines that follow them change.
     this.updateLineLayers(this.currentLayoutData, this.dragGeometry.layered && new Set(edges.map(edge => edge.from.id)));
     this.dragGeometry.layered = true;
-    this.onLinesDrawn?.(this.currentLayoutData.map(info =>
-      moving.has(info.id) ? { ...info, x: info.x + dx, y: info.y + dy } : info));
   }
 
   finishDragGeometry(dx = 0, dy = 0) {

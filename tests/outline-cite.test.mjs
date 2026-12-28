@@ -5,7 +5,7 @@ const source = new URL(existsSync(new URL('../js', import.meta.url)) ? '../js/' 
 const { MindMap } = await import(new URL('mindmap.js',source));
 const { plainOutline, outlineFormats, insertOutline } = await import(new URL('outline.js',source));
 const { wouldLoop } = await import(new URL('citations.js',source));
-const { findCitingNodes, citeLineEnds } = await import(new URL('cited_by.js',source));
+const { findCitingNodes } = await import(new URL('cited_by.js',source));
 const cite=id=>'<span class="mf-cite" data-cite="'+id+'" contenteditable="false"></span>';
 
 test('Word outline keeps sibling depth, tab indentation and paragraph spacing',()=>{
@@ -79,21 +79,4 @@ test('citing nodes are listed with their count and whether the map shows them',(
   assert.deepEqual(rows(),[[high.id,true,1],[low.id,true,1],[inside.id,false,2],[deeper.id,false,1]]);
   assert.deepEqual(findCitingNodes(map,inside.id).map(hit=>hit.node.id),[indirect.id]);
   assert.deepEqual(findCitingNodes(map,indirect.id),[]);
-});
-test('lines to citing nodes end at the closest node on the map',()=>{
-  const map=new MindMap();map.createDefault();
-  const [source,shown,folded]=map.root.children;
-  map.updateNode(shown.id,{text:cite(source.id)});
-  map.updateNode(folded.id,{text:cite(source.id)});
-  const inner=map.addChild(folded.id,cite(source.id));
-  const deep=map.addChild(map.addChild(folded.id,'plain').id,cite(source.id));
-  const ends=(...off)=>citeLineEnds(findCitingNodes(map,source.id),source.id,[map.root],id=>!off.includes(id))
-    .map(end=>[end.from,end.to,end.direct,end.collapsed]);
-  const all=map.getAllNodes().map(node=>node.id);
-  assert.equal(ends().length,4);
-  assert.deepEqual(ends(...all.filter(id=>![map.root.id,source.id,shown.id,folded.id].includes(id))).sort(),
-    [[source.id,shown.id,true,0],[source.id,folded.id,true,2]].sort());
-  // With the source folded away too, its line starts at the node that hides it.
-  assert.deepEqual(ends(...all.filter(id=>![map.root.id,shown.id].includes(id))),[[map.root.id,shown.id,true,0]]);
-  assert.ok(inner && deep);
 });

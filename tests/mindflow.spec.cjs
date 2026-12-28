@@ -3468,59 +3468,65 @@ test('a node lists where it is cited, filtered by shown and collapsed nodes', as
   await expect(page.locator('#cited-by')).toBeHidden();
 });
 
-test('lines from a node reach all nodes citing it and follow the shown and collapsed filters', async ({page,hasTouch}) => {
+test('linking lines to all citing nodes are ordinary free lines, dotted to a collapsed branch', async ({page,hasTouch}) => {
   const ids = await page.evaluate(() => {
     const {mindmap:map,i18n}=window.app;
     i18n.setLang('en');
     const [source,shown,folded]=map.root.children;
     const cite='<span class="mf-cite" data-cite="'+source.id+'" contenteditable="false"></span>';
     map.updateNode(shown.id,{text:'Uses '+cite});
-    map.addChild(folded.id,'First '+cite);
-    const inner=map.addChild(folded.id,'Second '+cite);
+    const inner=map.addChild(folded.id,'First '+cite), second=map.addChild(folded.id,'Second '+cite);
     map.updateNode(folded.id,{collapsed:true});
-    return {source:source.id,shown:shown.id,folded:folded.id,inner:inner.id};
+    return {source:source.id,shown:shown.id,folded:folded.id,inner:inner.id,second:second.id};
   });
-  const lines=page.locator('#svg-cite-lines .cite-line');
-  const ends=()=>lines.evaluateAll(els=>els.map(el=>[el.dataset.to,el.classList.contains('to-collapsed')]));
+  const lines=page.locator('.free-connector-path'), box=page.locator('#cited-by-lines');
+  const saved=()=>page.evaluate(()=>window.app.mindmap.toJSON().connections.map(line=>line.toId).sort());
   await page.locator('.mindmap-node[data-node-id="'+ids.source+'"]').dispatchEvent('contextmenu',{clientX:20,clientY:20});
   await activate(page.locator('#context-menu [data-action=citedBy]'),hasTouch);
   await expect(page.locator('#cited-by-list button')).toHaveCount(3);
-  await expect(lines).toHaveCount(0);
-  const saved=await page.evaluate(()=>JSON.stringify(window.app.mindmap.toJSON().connections));
+  await expect(box).not.toBeChecked();
 
-  await page.locator('#cited-by-lines').check();
+  await box.check();
   await expect(lines).toHaveCount(2);
-  expect((await ends()).sort()).toEqual([[ids.shown,false],[ids.folded,true]].sort());
-  await expect(page.locator('.cite-line-count')).toHaveText('+2');
+  // The default format of a free line, and dots to the collapsed branch.
+  const [dashed,dotted]=[page.locator('.free-connector-path.dashed'),page.locator('.free-connector-path.dotted')];
+  await expect(dashed).toHaveAttribute('stroke-width','1');
+  await expect(dotted).toHaveCount(1);
+  expect(await saved()).toEqual([ids.shown,ids.inner,ids.second].sort());
 
   await page.locator('#cited-by-hidden').uncheck();
-  await expect.poll(ends).toEqual([[ids.shown,false]]);
+  await expect(dotted).toHaveCount(0);
+  await expect(dashed).toHaveCount(1);
   await page.locator('#cited-by-visible').uncheck();
   await expect(lines).toHaveCount(0);
   await page.locator('#cited-by-hidden').check();
-  await expect.poll(ends).toEqual([[ids.folded,true]]);
+  await expect(dotted).toHaveCount(1);
   await page.locator('#cited-by-visible').check();
-
-  // Opening a collapsed result gives it a line of its own while it is shown.
-  await activate(page.locator('#cited-by-list button[data-node-id="'+ids.inner+'"]'),hasTouch);
-  await expect.poll(async()=>(await ends()).some(([to,collapsed])=>to===ids.inner && !collapsed)).toBe(true);
-  await activate(page.locator('#cited-by-source'),hasTouch);
   await expect(lines).toHaveCount(2);
+  await expect(box).toBeChecked();
 
-  // The line is redrawn on every step of a drag, before the node is dropped.
-  if (!hasTouch) {
-    const line=page.locator('.cite-line[data-to="'+ids.shown+'"]');
-    const box=await page.locator('.mindmap-node[data-node-id="'+ids.shown+'"]').boundingBox();
-    const before=await line.getAttribute('d');
-    await page.mouse.move(box.x+12,box.y+10);
-    await page.mouse.down();
-    await page.mouse.move(box.x+42,box.y+50,{steps:4});
-    await expect(line).not.toHaveAttribute('d',before);
-    await page.mouse.up();
-  }
-  expect(await page.evaluate(()=>JSON.stringify(window.app.mindmap.toJSON().connections))).toBe(saved);
+  // They stay when the panel is closed, and go to the nodes themselves once unfolded.
   await activate(page.locator('#cited-by-close'),hasTouch);
-  await expect(lines).toHaveCount(0);
+  await expect(lines).toHaveCount(2);
+  await page.evaluate(id=>window.app.mindmap.updateNode(id,{collapsed:false}),ids.folded);
+  await expect(dashed).toHaveCount(3);
+  await expect(dotted).toHaveCount(0);
+
+  // A dotted line stands for every citing node in the branch, also when deleted.
+  await page.evaluate(id=>window.app.mindmap.updateNode(id,{collapsed:true}),ids.folded);
+  await expect(dotted).toHaveCount(1);
+  await page.evaluate(()=>{
+    const app=window.app;
+    app.handleFreeConnectionClick(app.mindmap.connectionsOnMap().find(line=>line.lineIds).id);
+    app.updateSelectedConnection({lineColor:'#ff0000'});
+  });
+  expect(await page.evaluate(()=>window.app.mindmap.connections.filter(line=>line.lineColor==='#ff0000').length)).toBe(2);
+  await page.keyboard.press('Delete');
+  await expect(lines).toHaveCount(1);
+  expect(await saved()).toEqual([ids.shown]);
+  await page.evaluate(()=>window.app.undo());
+  await expect(lines).toHaveCount(2);
+  expect(await saved()).toHaveLength(3);
 });
 
 test('only editor content scrolls under the main actions and overflow menu', async ({page}) => {

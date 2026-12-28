@@ -133,9 +133,50 @@ export class MindMap {
     if (style.arrowLength != null || style.arrowWidth != null) {
       Object.assign(connection, resolveArrowSize(style, this.globalLineStyle));
     }
+    if (style.showCollapsed) connection.showCollapsed = true;
     this.connections.push(connection);
     if (notify) this.emit('structureChanged', { root: this.root, roots: this.roots, connections: this.connections });
     return connection;
+  }
+
+  /**
+   * The free lines as they show on the map. A line with an end inside a collapsed
+   * branch is left out, unless it has showCollapsed. It is then dotted and goes to the
+   * closest shown node above that end. Lines that would lie on each other are drawn
+   * once, and lineIds names them all.
+   */
+  connectionsOnMap() {
+    // Where each node shows: at itself, or at the node that hides it.
+    const place = new Map();
+    const visit = (node, at) => {
+      place.set(node.id, at);
+      const visible = at === node.id ? getVisibleChildren(node) : [];
+      for (const child of node.children || []) visit(child, visible.includes(child) ? child.id : at);
+    };
+    this.roots.forEach(root => visit(root, root.id));
+    const key = (fromId, toId) => fromId + ' ' + toId;
+    const shown = [];
+    const folded = [];
+    for (const line of this.connections) {
+      if (place.get(line.fromId) === line.fromId && place.get(line.toId) === line.toId) shown.push(line);
+      else if (line.showCollapsed) folded.push(line);
+    }
+    const direct = new Set(shown.map(line => key(line.fromId, line.toId)));
+    const merged = new Map();
+    for (const line of folded) {
+      const fromId = place.get(line.fromId);
+      const toId = place.get(line.toId);
+      if (!fromId || !toId || fromId === toId || direct.has(key(fromId, toId))) continue;
+      const same = merged.get(key(fromId, toId));
+      if (same) same.lineIds.push(line.id);
+      else merged.set(key(fromId, toId), { ...line, fromId, toId, lineDash: 'dotted', lineIds: [line.id] });
+    }
+    return [...shown, ...merged.values()];
+  }
+
+  /** The free lines that a free line on the map stands for: itself, or all that end in one collapsed branch. */
+  connectionsDrawnAs(connectionId) {
+    return this.connectionsOnMap().find(line => line.id === connectionId)?.lineIds ?? [connectionId];
   }
 
   removeConnection(connectionId, notify = true) {
