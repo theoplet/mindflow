@@ -42,7 +42,7 @@ import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDri
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
-import { addVideos, dropUnusedVideos, hasVideo, initVideos, takeVideos, videoFile, videoIds } from './map_videos.js';
+import { MAX_MAP_MB, addVideos, dropUnusedVideos, hasVideo, initVideos, takeVideos, videoFile, videoIds } from './map_videos.js';
 import { portableFormulas } from './formula_clipboard.js';
 import { resizeInlineImage } from './image_resize.js';
 import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
@@ -3007,7 +3007,8 @@ export class App {
       }
     } catch (e) {
       const visual = ['png', 'pdf', 'svg'].includes(format);
-      showToast(this.i18n.t(visual ? 'export.failed' : 'toast.error'), 'error', 5500);
+      showToast(e.code === 'VIDEO_TOO_HEAVY' ? this.i18n.t('video.large').replace('{n}', MAX_MAP_MB)
+        : this.i18n.t(visual ? 'export.failed' : 'toast.error'), 'error', 5500);
       console.error('Export failed:', e);
     }
   }

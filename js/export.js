@@ -94,6 +94,7 @@ export class Exporter {
       this._downloadBlob(blob, finalFilename);
     } catch (error) {
       console.error('Compressed export failed:', error);
+      if (error.code) throw error;
       throw new Error('Failed to export compressed file: ' + error.message);
     }
   }
@@ -111,6 +112,7 @@ export class Exporter {
       this._downloadFile(jsonStr, filename, 'application/json');
     } catch (error) {
       console.error('JSON export failed:', error);
+      if (error.code) throw error;
       throw new Error('Failed to export JSON');
     }
   }

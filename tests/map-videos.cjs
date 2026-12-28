@@ -153,10 +153,13 @@ test('a pasted video plays, survives a reload, and is in the file but not in the
   await other.close();
 });
 
-test('a video that is too large or unreadable adds nothing', async () => {
+test('a video over 50 MB is added, one too heavy to open again or unreadable is not', async () => {
   const context = await browser.newContext();
   const page = await openApp(context);
-  await pasteVideo(page, 51 * 1024 * 1024);
+  await pasteVideo(page, 60 * 1024 * 1024);
+  await page.waitForSelector('#right-editor-content img[data-mindflow-video]');
+  // The first video counts, although its node is not saved yet.
+  await pasteVideo(page, 320 * 1024 * 1024);
   await page.waitForSelector('.toast-error');
   await page.evaluate(() => {
     const transfer = new DataTransfer();
@@ -165,7 +168,7 @@ test('a video that is too large or unreadable adds nothing', async () => {
       new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }));
   });
   await page.waitForFunction(() => document.querySelectorAll('.toast-error').length === 2);
-  assert.equal(await page.locator('#right-editor-content img').count(), 0);
+  assert.equal(await page.locator('#right-editor-content img').count(), 1);
   await context.close();
 });
 

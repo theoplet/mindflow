@@ -5,7 +5,9 @@
  */
 import { $, showToast } from './utils.js';
 
-export const MAX_VIDEO_MB = 50;
+// All videos of one map together. A browser cannot hold a text over 512 MB, and a file is read as
+// one text in which videos take a third more room, so a heavier file could never be opened again.
+export const MAX_MAP_MB = 370;
 const COVER_SIDE = 640;
 const READ_TIMEOUT = 20_000;
 const UNUSED_AFTER = 24 * 60 * 60_000;
@@ -80,6 +82,13 @@ export function videoIds(map) {
   return [...new Set(Array.from(text.matchAll(/data-mindflow-video=\\?"([0-9a-f]{32})\\?"/g), match => match[1]))];
 }
 
+async function videosSize(ids) {
+  const videos = await Promise.all(ids.map(readVideo));
+  return videos.reduce((sum, blob) => sum + (blob?.size || 0), 0);
+}
+
+const tooHeavy = size => size > MAX_MAP_MB * 1024 * 1024;
+
 async function encodeVideo(id) {
   if (encoded.has(id)) return encoded.get(id);
   const blob = await readVideo(id);
@@ -103,7 +112,9 @@ async function encodeVideo(id) {
  */
 export async function addVideos(json, partial = false) {
   const parts = [];
-  for (const id of videoIds(json)) {
+  const ids = videoIds(json);
+  if (tooHeavy(await videosSize(ids))) throw Object.assign(new Error('The videos are too heavy for one map file.'), { code: 'VIDEO_TOO_HEAVY' });
+  for (const id of ids) {
     const video = await encodeVideo(id);
     if (video) parts.push(parts.length ? ',' : '', `"${id}":"`, video, '"');
     else if (!partial) throw Object.assign(new Error('A video of this map is not in this browser.'), { code: 'VIDEO_MISSING' });
@@ -278,8 +289,10 @@ export function initVideos(app) {
   }
 
   async function place(file, range, session) {
-    if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
-      showToast(t('video.large').replace('{n}', MAX_VIDEO_MB), 'error', 9000);
+    // The videos of the map, and those just added in the open editor.
+    const ids = videoIds(JSON.stringify(app.mindmap.toJSON()) + $('#right-editor-content').innerHTML);
+    if (tooHeavy(file.size + await videosSize(ids))) {
+      showToast(t('video.large').replace('{n}', MAX_MAP_MB), 'error', 9000);
       return;
     }
     showToast(t('video.reading'), 'info', 3000);
