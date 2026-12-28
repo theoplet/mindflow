@@ -747,6 +747,86 @@ test('Escape saves the open node and closes the editor', async ({ page }) => {
   expect((await state()).text).toContain('D');
 });
 
+test('the X of the editor saves the node, Cancel drops the edits', async ({ page, hasTouch }) => {
+  const panel = page.locator('#right-editor-panel');
+  const field = page.locator('#right-editor-content');
+  const close = page.locator('#btn-close-right-editor');
+  const state = () => page.evaluate(() => {
+    const { app } = window;
+    return { text: app.mindmap.root.children[0].text, steps: app.history.undoStack.length };
+  });
+  const open = () => page.evaluate(() => window.app.startEditing(window.app.mindmap.root.children[0].id));
+  const type = async text => {
+    await open();
+    await field.focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(text);
+  };
+
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await type('A');
+  await activate(close, hasTouch);
+  await expect(panel).not.toHaveClass(/open/);
+  const saved = await state();
+  expect(saved.text).toContain('Topic 1A');
+  await expect(page.locator('.mindmap-node .node-text', { hasText: 'Topic 1A' })).toBeVisible();
+
+  // Nothing typed: closing does not touch the node.
+  await open();
+  await activate(close, hasTouch);
+  await expect(panel).not.toHaveClass(/open/);
+  expect(await state()).toEqual(saved);
+
+  expect(errors).toEqual([]);
+
+  await type('B');
+  await activate(page.locator('#btn-cancel-right-editor'), hasTouch);
+  await expect(panel).not.toHaveClass(/open/);
+  expect(await state()).toEqual(saved);
+});
+
+test('Shift+Enter on a selected node adds a child node, and saves it when typed', async ({ page }) => {
+  const panel = page.locator('#right-editor-panel');
+  const field = page.locator('#right-editor-content');
+  const topic = () => page.evaluate(() => {
+    const [first] = window.app.mindmap.root.children;
+    return { nodes: document.querySelectorAll('.mindmap-node').length, children: first.children.map(child => child.text) };
+  });
+  const select = id => page.evaluate(first => {
+    const { mindmap } = window.app;
+    mindmap.selectNode(first ? mindmap.root.children[0].id : null);
+  }, id);
+  const { nodes } = await topic();
+
+  await select(false);
+  await page.keyboard.press('Shift+Enter');
+  await expect(panel).not.toHaveClass(/open/);
+  expect(await topic()).toEqual({ nodes, children: [] });
+
+  // Holding the keys down adds one node and leaves it open.
+  await select(true);
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('Enter');
+  await expect(field).toBeFocused();
+  for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.keyboard.up('Shift');
+  await expect(panel).toHaveClass(/open/);
+  await page.keyboard.type('con');
+  await page.keyboard.press('Shift+Enter');
+  await expect(panel).not.toHaveClass(/open/);
+  await expect.poll(topic).toEqual({ nodes: nodes + 1, children: ['con'] });
+
+  // The saved node stays selected, so the next one goes under it.
+  await page.keyboard.press('Shift+Enter');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('cháu');
+  await page.keyboard.press('Shift+Enter');
+  await expect.poll(() => page.evaluate(() => window.app.mindmap.root.children[0].children[0].children.map(child => child.text)))
+    .toEqual(['cháu']);
+});
+
 test('switching nodes saves edits in the node that was open, and leaves an unedited one alone', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const [first, second] = app.mindmap.root.children;

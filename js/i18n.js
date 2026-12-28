@@ -277,6 +277,7 @@ export class I18n {
 
         // Editor
         'editor.saveNode': 'Save to Node',
+        'editor.saveClose': 'Save to node and close',
         'editor.autofit': 'Auto-Fit',
         'editor.imageWidth': 'Width (px)',
         'editor.imageWidthSmaller': 'Decrease image width by 10 px',
@@ -309,7 +310,8 @@ export class I18n {
         'context.groupSelected': '{count} nodes selected',
         'context.groupHelp': 'Color, icon, copy, cut and delete apply to all of them. Other actions apply to the last one clicked.',
         'shortcuts.selectSeveral': 'Select several nodes (⌘ on a Mac)',
-        'shortcuts.saveNode': 'Save the text to the node',
+        'shortcuts.saveNode': 'While editing: save the text to the node',
+        'shortcuts.addChild': 'With a node selected: add a child node',
         'shortcuts.leaveEditor': 'Save the node being edited and close the editor',
         'shortcuts.cellLine': 'New line in a table cell',
         'toast.copied': 'Branch copied',
@@ -705,6 +707,7 @@ export class I18n {
 
         // Editor
         'editor.saveNode': 'Lưu vào Node',
+        'editor.saveClose': 'Lưu vào node và đóng',
         'editor.autofit': 'Auto-Fit',
         'editor.imageWidth': 'Rộng (px)',
         'editor.imageWidthSmaller': 'Giảm độ rộng ảnh 10 px',
@@ -737,7 +740,8 @@ export class I18n {
         'context.groupSelected': 'Đang chọn {count} node',
         'context.groupHelp': 'Màu, biểu tượng, sao chép, cắt và xóa áp dụng cho cả nhóm. Lệnh khác chỉ áp dụng cho node bấm sau cùng.',
         'shortcuts.selectSeveral': 'Chọn nhiều node (máy Mac: ⌘)',
-        'shortcuts.saveNode': 'Lưu nội dung vào node',
+        'shortcuts.saveNode': 'Đang sửa: lưu nội dung vào node',
+        'shortcuts.addChild': 'Đang chọn node: tạo node con',
         'shortcuts.leaveEditor': 'Lưu node đang sửa và thoát chế độ sửa',
         'shortcuts.cellLine': 'Xuống dòng trong ô bảng',
         'toast.copied': 'Đã sao chép nhánh',
