@@ -22,9 +22,11 @@ export function findCitingNodes(map,sourceId,childrenOf=node=>node.children || [
 
 export function initCitedBy(app) {
   const box=get('cited-by'), source=get('cited-by-source'), list=get('cited-by-list'), empty=get('cited-by-empty');
-  const visibleBox=get('cited-by-visible'), hiddenBox=get('cited-by-hidden');
+  const visibleBox=get('cited-by-visible'), hiddenBox=get('cited-by-hidden'), linesBox=get('cited-by-lines');
   const t=key=>app.i18n.t(key);
   let sourceId=null, currentId=null, marked=null, jump=false, drawn='';
+  // The lines taken away in this panel, to bring them back with the format they had.
+  const removed=new Map();
 
   function label(node) {
     const temp=document.createElement('template');
@@ -36,6 +38,25 @@ export function initCitedBy(app) {
     temp.content.querySelectorAll('br,div,p,li,td,th').forEach(el=>el.after(' '));
     return temp.content.textContent.replace(/\s+/g,' ').trim().slice(0,300) || node.icon || t('node.untitled');
   }
+  // The linking lines are ordinary free lines from the source to the citing nodes.
+  const lineTo=id=>app.mindmap.connections.find(line=>line.fromId===sourceId && line.toId===id);
+  const showsLine=hit=>{
+    const line=lineTo(hit.node.id);
+    return !!line && (hit.visible || !!line.showCollapsed);
+  };
+  const citing=()=>findCitingNodes({roots:app.rootsByHeight()},sourceId,node=>app.childrenByHeight(node));
+  function setLines(hits,on) {
+    const map=app.mindmap;
+    map.batch(()=>hits.forEach(({node})=>{
+      const line=lineTo(node.id);
+      if (!on && line) {
+        removed.set(node.id,line);
+        map.removeConnection(line.id);
+      } else if (on && !line) {
+        map.addConnection(sourceId,node.id,{...removed.get(node.id),citation:true,showCollapsed:true});
+      } else if (on && !line.showCollapsed) map.updateConnection(line.id,{showCollapsed:true});
+    }));
+  }
   function clear() {
     marked?.classList.remove('find-current');
     marked=null;
@@ -46,6 +67,7 @@ export function initCitedBy(app) {
     clear();
     sourceId=currentId=null;
     drawn='';
+    removed.clear();
     list.replaceChildren();
     app.renderMap();
   }
@@ -76,10 +98,16 @@ export function initCitedBy(app) {
     if (box.hidden) return;
     const node=app.mindmap.findNode(sourceId);
     if (!node) return close();
-    const all=findCitingNodes({roots:app.rootsByHeight()},sourceId,node=>app.childrenByHeight(node));
+    const all=citing();
     const shown=all.filter(hit=>hit.visible ? visibleBox.checked : hiddenBox.checked);
     if (currentId!==sourceId && !shown.some(hit=>hit.node.id===currentId)) currentId=null;
     const rows=shown.map(row);
+    // With both filters off there is nothing to tell the state from, so keep it.
+    if (shown.length) {
+      const lines=shown.filter(showsLine).length;
+      linesBox.checked=lines===shown.length;
+      linesBox.indeterminate=lines>0 && lines<shown.length;
+    }
     const visibleCount=all.filter(hit=>hit.visible).length;
     source.textContent=source.title=label(node);
     get('cited-by-visible-count').textContent=visibleCount;
@@ -102,6 +130,8 @@ export function initCitedBy(app) {
   }
   function open(id) {
     app.find.close();
+    removed.clear();
+    linesBox.checked=linesBox.indeterminate=false;
     sourceId=id;
     currentId=null;
     box.hidden=false;
@@ -151,7 +181,16 @@ export function initCitedBy(app) {
   source.onclick=()=>go(sourceId);
   get('cited-by-close').onclick=close;
   // Unticking a filter can also fold away the result being looked at.
-  visibleBox.onchange=hiddenBox.onchange=()=>{ refresh(); app.renderMap(); };
+  // While the lines are on, they follow the filters.
+  visibleBox.onchange=hiddenBox.onchange=event=>{
+    if (linesBox.checked) setLines(citing().filter(hit=>hit.visible===(event.target===visibleBox)),event.target.checked);
+    refresh();
+    app.renderMap();
+  };
+  linesBox.onchange=()=>{
+    setLines(citing().filter(hit=>hit.visible ? visibleBox.checked : hiddenBox.checked),linesBox.checked);
+    refresh();
+  };
   document.addEventListener('keydown',event=>{
     if (box.hidden || event.key!=='Escape' || event.isComposing ||
         event.target.closest?.('dialog,#right-editor-panel') || document.querySelector('.modal-overlay.open,#context-menu.open')) return;

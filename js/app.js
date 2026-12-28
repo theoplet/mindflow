@@ -1,6 +1,6 @@
 import { initOutline } from './outline.js?v=150.0';
 import { initFind } from './map_find.js';
-import { initCitedBy } from './cited_by.js';
+import { initCitedBy } from './cited_by.js?v=182.0';
 import { bindEditorMoves } from './editor_move.js';
 import { initCitations, stripCitations } from './citations.js';
 import { alignCells, initInlineTables, prepareTables } from './inline_table.js';
@@ -34,7 +34,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=180.0';
+import { I18n } from './i18n.js?v=182.0';
 import { AI } from './ai.js';
 import { GDrive, mapTitle } from './gdrive.js?v=180.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -633,11 +633,15 @@ export class App {
     if (changed) this.renderMap();
   }
 
+  updateSelectedConnection(props) {
+    const ids = this.mindmap.connectionsDrawnAs(this.selectedConnectionId);
+    this.mindmap.batch(() => ids.forEach(id => this.mindmap.updateConnection(id, props)));
+  }
+
   /** Whether one line is selected and still shows on the map. */
   hasSelectedLine() {
     if (this.selectedConnectionId) {
-      const line = this.mindmap.connections.find(({ id }) => id === this.selectedConnectionId);
-      return Boolean(line) && this.mindmap.isNodeVisible(line.fromId) && this.mindmap.isNodeVisible(line.toId);
+      return this.mindmap.connectionsOnMap().some(({ id }) => id === this.selectedConnectionId);
     }
     return Boolean(this.selectedLineChildId) && !this.mindmap.isRoot(this.selectedLineChildId) &&
       this.mindmap.isNodeVisible(this.selectedLineChildId);
@@ -650,7 +654,8 @@ export class App {
   deleteSelectedLine() {
     if (!this.hasSelectedLine()) return false;
     if (this.selectedConnectionId) {
-      this.mindmap.removeConnection(this.selectedConnectionId);
+      const ids = this.mindmap.connectionsDrawnAs(this.selectedConnectionId);
+      this.mindmap.batch(() => ids.forEach(id => this.mindmap.removeConnection(id)));
       showToast('Đã xóa đường nối tự do!', 'success', 2000);
     } else {
       this.mindmap.detachNode(this.selectedLineChildId);
@@ -791,7 +796,8 @@ export class App {
     // Pass 1: Compute layout & render DOM elements
     let { nodes, bounds } = this.layout.computeLayout(this.mindmap.roots);
     let layoutArray = this._buildLayoutArray(nodes);
-    this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections, this.selectedLineChildId);
+    const connections = this.mindmap.connectionsOnMap();
+    this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, connections, this.selectedLineChildId);
 
     // Skip Pass 2 measurement during active dragging or text editing to guarantee zero reflow & keep selection intact!
     if (this.renderer && this.renderer.dragState && this.renderer.dragState.isDragging) return;
@@ -815,7 +821,7 @@ export class App {
       nodes = result.nodes;
       bounds = result.bounds;
       layoutArray = this._buildLayoutArray(nodes);
-      this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, this.mindmap.connections, this.selectedLineChildId);
+      this.renderer.renderTree(this.mindmap.roots, layoutArray, this.mindmap.globalLineStyle, this.allLinesSelected, connections, this.selectedLineChildId);
     }
 
     this.updateCanvasClipboard();
@@ -2305,7 +2311,7 @@ export class App {
           for (const other of buttons) other.classList.toggle('active', other === button);
           const value = readValue(button.dataset);
           if (this.selectedConnectionId) {
-            this.mindmap.updateConnection(this.selectedConnectionId, { [property]: value });
+            this.updateSelectedConnection({ [property]: value });
           } else if (this.selectedLineChildId) {
             this.mindmap.updateNode(this.selectedLineChildId, { [property]: value });
           } else if (this.allLinesSelected) {
@@ -2339,7 +2345,7 @@ export class App {
       input.max = max;
       input.addEventListener('change', () => {
         const size = readArrowSize();
-        if (this.selectedConnectionId) this.mindmap.updateConnection(this.selectedConnectionId, size);
+        if (this.selectedConnectionId) this.updateSelectedConnection(size);
         else if (this.selectedLineChildId) this.mindmap.updateNode(this.selectedLineChildId, size);
         else if (this.allLinesSelected) this.mindmap.setAllArrowSizes(size);
         this.showArrowSize(size);
@@ -2357,7 +2363,7 @@ export class App {
       textInput.addEventListener('input', () => {
         const val = textInput.value;
         if (this.selectedConnectionId) {
-          this.mindmap.updateConnection(this.selectedConnectionId, { lineText: val });
+          this.updateSelectedConnection({ lineText: val });
           this.renderMap();
         } else if (this.selectedLineChildId) {
           this.mindmap.updateNode(this.selectedLineChildId, { lineText: val });

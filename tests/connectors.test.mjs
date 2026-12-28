@@ -226,3 +226,26 @@ test('intentionally empty node labels survive native loading and JSON imports', 
     check(tree.roots[0]);
   }
 });
+
+test('a free line follows its node into a collapsed branch only when asked to', () => {
+  const map = new MindMap();
+  map.createDefault();
+  const [source, folded, other] = map.root.children;
+  const inner = map.addChild(folded.id, 'inner');
+  const deep = map.addChild(inner.id, 'deep');
+  map.addConnection(other.id, inner.id);
+  const first = map.addConnection(source.id, inner.id, { showCollapsed: true });
+  const second = map.addConnection(source.id, deep.id, { showCollapsed: true });
+  assert.equal(map.connectionsOnMap().length, 3);
+  folded.collapsed = true;
+  const ends = () => map.connectionsOnMap().map(line => [line.fromId, line.toId, line.lineDash, line.lineIds]);
+  assert.deepEqual(ends(), [[source.id, folded.id, 'dotted', [first.id, second.id]]]);
+  assert.deepEqual(map.connectionsDrawnAs(first.id), [first.id, second.id]);
+  assert.equal(first.lineDash, 'dashed');
+  // Not drawn on top of a line that already joins the two, nor from a node to itself.
+  const direct = map.addConnection(source.id, folded.id);
+  assert.deepEqual(map.connectionsOnMap(), [direct]);
+  map.removeConnection(direct.id);
+  map.root.collapsed = true;
+  assert.deepEqual(ends(), []);
+});
