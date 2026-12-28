@@ -4118,11 +4118,25 @@ test('one press signs in to Drive with the copied token, and other copied text i
   expect(sent[0]).toBe('Bearer ya29.mock-1_A');
   await expect(page.locator('#gdrive-error')).toBeHidden();
 
-  // The whole line of the Playground response works too.
+  // Any part of the Playground response works too, and only the access token is sent.
+  const rest = '", \n  "expires_in": 3599, \n  "scope": "https://www.googleapis.com/auth/drive", \n  "refresh_token": "1//04mock-L9Ir';
+  for (const [index, before] of ['"access_token": "', '{\n  "access_token": "', 'token": "', ''].entries()) {
+    sent.length = 0;
+    await page.evaluate(text => { window.clip = text; }, `${before}ya29.mock-${index}${rest}`);
+    await activate(paste, hasTouch);
+    await expect.poll(() => sent[0]).toBe(`Bearer ya29.mock-${index}`);
+  }
+  // The same text pasted by hand works with the other button.
   sent.length = 0;
-  await page.evaluate(() => { window.clip = '"access_token": "ya29.mock-2", '; });
+  await page.locator('#gdrive-access-token').fill(`"access_token": "ya29.typed${rest}`);
+  await activate(page.locator('#btn-save-gdrive-token'), hasTouch);
+  await expect.poll(() => sent[0]).toBe('Bearer ya29.typed');
+  // A refresh token alone is not an access token.
+  sent.length = 0;
+  await page.evaluate(() => { window.clip = '"refresh_token": "1//04mock-L9Ir"'; });
   await activate(paste, hasTouch);
-  await expect.poll(() => sent[0]).toBe('Bearer ya29.mock-2');
+  await expect(page.locator('#gdrive-error')).toContainText('ya29.');
+  expect(sent).toEqual([]);
 });
 
 test('wrapped text of a list item lines up with the text after its marker', async ({ page }) => {
