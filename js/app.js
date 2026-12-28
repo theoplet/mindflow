@@ -34,9 +34,9 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=182.0';
+import { I18n } from './i18n.js?v=184.0';
 import { AI } from './ai.js';
-import { GDrive, mapTitle } from './gdrive.js?v=180.0';
+import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=184.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
 import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=144.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
@@ -3216,18 +3216,13 @@ export class App {
     const btnSaveToken = $('#btn-save-gdrive-token');
     if (btnSaveToken && !btnSaveToken._hasDriveListener) {
       btnSaveToken._hasDriveListener = true;
-      btnSaveToken.addEventListener('click', async () => {
+      btnSaveToken.addEventListener('click', () => {
         const input = $('#gdrive-access-token');
         const value = input.value;
         input.value = '';
-        try {
-          await this.gdrive.setToken(value);
-          showToast(this.i18n.t('gdrive.connected'), 'success');
-          await this.resumeDriveEntry();
-        } catch (error) {
-          this.showDriveError(error.code === 'DRIVE_RECONNECT' ? { code: 'invalid_token' } : error);
-        }
+        return this.useDriveToken(value);
       });
+      $('#btn-paste-gdrive-token').addEventListener('click', () => this.pasteDriveToken());
     }
 
     const btnSaveCurrent = $('#btn-gdrive-save-current');
@@ -3244,6 +3239,12 @@ export class App {
       }
     }
 
+    document.querySelectorAll('#gdrive-modal [data-copy-code]').forEach(button => {
+      if (button._hasDriveListener) return;
+      button._hasDriveListener = true;
+      button.addEventListener('click', () => this.copyDriveCode(document.getElementById(button.dataset.copyCode)));
+    });
+
     const interval = $('#gdrive-auto-save-interval');
     interval.value = String(this.gdrive.autoSaveMinutes * 60);
     if (!interval._hasDriveListener) {
@@ -3255,6 +3256,46 @@ export class App {
     }
 
     this.showModal('gdrive-modal');
+  }
+
+  async useDriveToken(value) {
+    try {
+      await this.gdrive.setToken(value);
+      showToast(this.i18n.t('gdrive.connected'), 'success');
+      await this.resumeDriveEntry();
+    } catch (error) {
+      this.showDriveError(error.code === 'DRIVE_RECONNECT' ? { code: 'invalid_token' } : error);
+    }
+  }
+
+  /** Signs in with the token on the clipboard. Any other copied text never leaves this page. */
+  async pasteDriveToken() {
+    const input = $('#gdrive-access-token');
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      input.focus();
+      showToast(this.i18n.t('gdrive.pasteBlocked'), 'info', 5500);
+      return;
+    }
+    const token = findAccessToken(text);
+    if (!token) {
+      this.showDriveError({ message: this.i18n.t('gdrive.notToken') });
+      return;
+    }
+    input.value = '';
+    await this.useDriveToken(token);
+  }
+
+  /** Copies one boxed text of the Drive guides, or selects it when the clipboard is blocked. */
+  async copyDriveCode(code, message = 'clipboard.copied') {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      showToast(this.i18n.t(message), 'success');
+    } catch {
+      window.getSelection().selectAllChildren(code);
+    }
   }
 
   // Google asks for http://localhost as well as the address with its port.
@@ -3271,13 +3312,8 @@ export class App {
       copy.type = 'button';
       copy.className = 'btn btn-secondary';
       copy.textContent = this.i18n.t('gdrive.copy');
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(address);
-          showToast(this.i18n.t('gdrive.originCopied'), 'success');
-        } catch {
-          window.getSelection().selectAllChildren(code);
-        }
+      copy.addEventListener('click', () => {
+        this.copyDriveCode(code, 'gdrive.originCopied');
       });
       row.append(code, copy);
       return row;
