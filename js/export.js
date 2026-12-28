@@ -1,5 +1,6 @@
 import { createMapSVG, renderMapToCanvas, renderMapWithLinks } from './map_snapshot.js';
 import { canvasPDF, encodeCanvas } from './pdf.js';
+import { addVideos } from './map_videos.js';
 export { renderMapToCanvas };
 
 export class Exporter {
@@ -66,14 +67,14 @@ export class Exporter {
         exportedAt: new Date().toISOString(),
         tree: cleanTree
       };
-      const jsonStr = JSON.stringify(data);
+      const jsonStr = await addVideos(JSON.stringify(data), true);
       const safeName = (filename || `${mapName}.mindflow`).replace(/[/\\?%*:|"<>]/g, '_');
       const finalFilename = safeName.endsWith('.mindflow') ? safeName : `${safeName}.mindflow`;
 
       if (typeof CompressionStream !== 'undefined') {
         try {
-          const byteArray = new TextEncoder().encode(jsonStr);
-          const stream = new ReadableStream({
+          const byteArray = typeof jsonStr === 'string' ? new TextEncoder().encode(jsonStr) : null;
+          const stream = !byteArray ? jsonStr.stream() : new ReadableStream({
             start(controller) {
               controller.enqueue(byteArray);
               controller.close();
@@ -97,7 +98,7 @@ export class Exporter {
     }
   }
 
-  exportJSON(treeData, mapName, filename = 'mindmap.json') {
+  async exportJSON(treeData, mapName, filename = 'mindmap.json') {
     try {
       const cleanTree = this._cleanTreeForExport(treeData);
       const data = {
@@ -106,7 +107,7 @@ export class Exporter {
         exportedAt: new Date().toISOString(),
         tree: cleanTree
       };
-      const jsonStr = JSON.stringify(data, null, 2);
+      const jsonStr = await addVideos(JSON.stringify(data, null, 2), true);
       this._downloadFile(jsonStr, filename, 'application/json');
     } catch (error) {
       console.error('JSON export failed:', error);

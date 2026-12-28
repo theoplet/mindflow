@@ -17,7 +17,7 @@ let gapId = 0;
 const onMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
 export const addsToSelection = e => Boolean(e.metaKey || e.ctrlKey && !onMac);
 
-const nodeToggleSelector = '.mf-cite, .collapse-toggle, .node-visibility-control, a[href], .node-notes-popover, .node-notes-badge';
+const nodeToggleSelector = '.mf-cite, .video-play, .collapse-toggle, .node-visibility-control, a[href], .node-notes-popover, .node-notes-badge';
 const NODE_CORNER_RADIUS = 12;
 // What takes a condition underneath when it stands in a display formula.
 const takesLimits = /\\(?:max|min|sup|inf|lim|limsup|liminf|argmax|argmin|sum|prod|bigcup|bigcap|operatorname\*\{[^{}]*\})\s*[_^]/;
@@ -813,6 +813,16 @@ export class Renderer {
       frame.style.marginBottom = image.style.marginBottom || '6px';
       image.before(frame);
       frame.appendChild(image);
+      if (image.dataset.mindflowVideo) {
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'video-play';
+        play.dataset.video = image.dataset.mindflowVideo;
+        play.title = this.i18n.t('video.play');
+        play.setAttribute('aria-label', play.title);
+        play.addEventListener('click', () => this.onVideoPlay?.(play.dataset.video));
+        frame.appendChild(play);
+      }
       image.addEventListener('load', () => {
         if (image.isConnected) this.onImageLoad?.();
       }, { once: true });
