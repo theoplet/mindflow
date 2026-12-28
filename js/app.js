@@ -36,7 +36,7 @@ import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
 import { I18n } from './i18n.js?v=185.0';
 import { AI } from './ai.js';
-import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=185.0';
+import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=186.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
 import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=144.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
@@ -3247,7 +3247,7 @@ export class App {
         const input = $('#gdrive-access-token');
         const value = input.value;
         input.value = '';
-        return this.useDriveToken(value);
+        return this.useDriveToken(findAccessToken(value) || value);
       });
       $('#btn-paste-gdrive-token').addEventListener('click', () => this.pasteDriveToken());
     }
