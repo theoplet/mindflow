@@ -814,6 +814,37 @@
   float: none !important;
 }
 
+/* Lies over the play sign that is part of a video's cover picture. */
+.video-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 40%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  z-index: 20;
+}
+
+.video-play:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.video-dialog {
+  width: fit-content;
+  max-width: 96vw;
+}
+
+.video-dialog video {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  background: #000;
+}
+
 #right-editor-content img {
   cursor: grab;
 }

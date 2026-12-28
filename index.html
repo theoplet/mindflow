@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <!-- Only this site's own files and Google sign-in may run code, never markup from a map. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src * data: blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src * data: blob:; media-src blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="MindFlow — A beautiful, keyboard-first mind mapping web application. Create, organize, and visualize your ideas with ease.">
   <meta name="theme-color" content="#0E0917">
@@ -20,7 +20,7 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
-  <link rel="stylesheet" href="css/canvas.css?v=172.0">
+  <link rel="stylesheet" href="css/canvas.css?v=185.0">
   <link rel="stylesheet" href="css/toolbar.css?v=184.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
@@ -700,7 +700,7 @@
           <button type="button" class="fmt-btn fmt-btn-action" id="right-fmt-cite">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6H4v7h4q0 4-4 5M20 6h-6v7h4q0 4-4 5"/></svg><span data-i18n="insert.cite">Cite</span>
           </button>
-          <input type="file" id="right-image-input" accept="image/*" hidden multiple>
+          <input type="file" id="right-image-input" accept="image/*,video/*" hidden multiple>
         </div>
         </div>
 
@@ -1582,7 +1582,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=184.0"></script>
+  <script type="module" src="js/app.js?v=185.0"></script>
 </body>
 </html>
 

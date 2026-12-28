@@ -1,5 +1,6 @@
 import { portableTables } from './table_clipboard.js';
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+import { hasVideo } from './map_videos.js';
 
 const imageMarker = 'data-mindflow-clipboard-image';
 const storedImage = 'data-mindflow-src';
@@ -147,7 +148,14 @@ export function editorImageClipboardHTML(image) {
   if (image.naturalWidth) copy.height = Math.round(copy.width * image.naturalHeight / image.naturalWidth);
   copy.alt = image.alt;
   if (image.dataset.mindflowDrawing) copy.dataset.mindflowDrawing = image.dataset.mindflowDrawing;
+  if (image.dataset.mindflowVideo) copy.dataset.mindflowVideo = image.dataset.mindflowVideo;
   return copy.outerHTML;
+}
+
+/** The video behind a copied cover picture, if this browser has it. */
+export function copiedVideo(image) {
+  const id = image.dataset.mindflowVideo;
+  return hasVideo(id) ? id : undefined;
 }
 
 export function readEditorClipboardImage(clipboard) {
@@ -161,7 +169,7 @@ export function readEditorClipboardImage(clipboard) {
   if (!drawing.length && (!src || !inlineImage.test(src))) return null;
 
   const width = Number(image.getAttribute('width'));
-  return { src: drawing.length ? makeDrawingImage(drawing).src : src, drawing, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt };
+  return { src: drawing.length ? makeDrawingImage(drawing).src : src, drawing, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt, video: copiedVideo(image) };
 }
 
 function imagePNG(image) {

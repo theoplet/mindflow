@@ -1,3 +1,5 @@
+import { takeVideos } from './map_videos.js';
+
 /**
  * Importer class to handle importing mindmaps from various file formats (.mindflow, .json, .md, .txt, .gz).
  */
@@ -153,6 +155,7 @@ export class Importer {
           if (!parsed) {
             throw new Error('Dữ liệu JSON rỗng hoặc không hợp lệ.');
           }
+          await takeVideos(parsed);
 
           let treeData = null;
           let name = 'Imported Map';

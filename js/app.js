@@ -34,14 +34,15 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=184.0';
+import { I18n } from './i18n.js?v=185.0';
 import { AI } from './ai.js';
-import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=184.0';
+import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=185.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
 import { parseDriveState, clearDriveState, parseDriveLink, driveLinkURL, showDriveLink } from './drive_state.js?v=144.0';
 import { generateMapThumbnail, blobToBase64Url, buildIndexableText } from './thumbnail.js';
 import { MathEditor } from './math_editor.js';
 import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBackgroundImage } from './background.js';
+import { MAX_MAP_MB, addVideos, dropUnusedVideos, hasVideo, initVideos, takeVideos, videoFile, videoIds } from './map_videos.js';
 import { portableFormulas } from './formula_clipboard.js';
 import { resizeInlineImage } from './image_resize.js';
 import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
@@ -236,6 +237,8 @@ export class App {
       this.mindmap.updateNode(nodeId, { images: imagesArray, customHeight: undefined, customWidth: undefined });
     };
     this.renderer.onImageLoad = () => this.renderMap();
+    this.videos = initVideos(this);
+    Object.assign(this.gdrive, { addVideos, videoIds });
     this.renderer.onInlineImageResize = (nodeId, source, occurrence, width) => {
       const node = this.mindmap.findNode(nodeId);
       if (typeof node?.text !== 'string') return;
@@ -514,6 +517,7 @@ export class App {
   async parseDriveMap(text) {
     let data;
     try { data = JSON.parse(text); } catch { /* The importer reports unreadable files. */ }
+    if (Array.isArray(data?.tree?.roots)) await takeVideos(data);
     return Array.isArray(data?.tree?.roots) ? data : this.importer.importJSONAsync(text);
   }
 
@@ -2256,6 +2260,17 @@ export class App {
       }
 
       if (e.defaultPrevented || !e.clipboardData || activeEl?.closest('dialog,select')) return;
+      const video = videoFile(e.clipboardData.files);
+      const videoNode = video && (this.mindmap.getSelectedNode() || this.mindmap.root);
+      if (videoNode) {
+        e.preventDefault();
+        this.openRightEditorPanel(videoNode.id);
+        const end = document.createRange();
+        end.selectNodeContents($('#right-editor-content'));
+        end.collapse(false);
+        await this.videos.insert(video, end);
+        return;
+      }
       const files = this.clipboardImages(e);
       const copied = readEditorClipboardImage(e.clipboardData);
       const html = clipboardHTML(e.clipboardData);
@@ -2896,6 +2911,7 @@ export class App {
                   this.createNewMap();
                 }
               }
+              this.removeUnusedVideos();
               this.showOpenMapModal();
               showToast('🗑️ Đã xóa vĩnh viễn sơ đồ khỏi hệ thống!', 'info', 2500);
             }
@@ -2910,6 +2926,13 @@ export class App {
       console.error('Failed to show open map modal:', err);
       showToast('Có lỗi khi mở danh sách sơ đồ: ' + err.message, 'error', 3000);
     }
+  }
+
+  removeUnusedVideos() {
+    this.storage.getMapListAsync()
+      .then(list => Promise.all(list.map(map => this.storage.loadMapAsync(map.id))))
+      .then(maps => dropUnusedVideos([...maps, this.mindmap.toJSON()]))
+      .catch(error => console.warn('Unused videos were kept:', error));
   }
 
   async loadMapById(id) {
@@ -2968,7 +2991,7 @@ export class App {
             name + '.' + format, this.mindmap.background);
           break;
         case 'json':
-          this.exporter.exportJSON(this.mindmap.toJSON(true), name, `${name}.json`);
+          await this.exporter.exportJSON(this.mindmap.toJSON(true), name, `${name}.json`);
           break;
         case 'mindflow':
           await this.exporter.exportCompressed(this.mindmap.toJSON(true), name, `${name}.mindflow`);
@@ -2979,9 +3002,13 @@ export class App {
           break;
       }
       showToast(this.i18n.t('toast.exported'), 'success');
+      if (['json', 'mindflow'].includes(format) && videoIds(this.mindmap.toJSON()).some(id => !hasVideo(id))) {
+        showToast(this.i18n.t('video.missing'), 'error', 7000);
+      }
     } catch (e) {
       const visual = ['png', 'pdf', 'svg'].includes(format);
-      showToast(this.i18n.t(visual ? 'export.failed' : 'toast.error'), 'error', 5500);
+      showToast(e.code === 'VIDEO_TOO_HEAVY' ? this.i18n.t('video.large').replace('{n}', MAX_MAP_MB)
+        : this.i18n.t(visual ? 'export.failed' : 'toast.error'), 'error', 5500);
       console.error('Export failed:', e);
     }
   }
@@ -3456,10 +3483,12 @@ export class App {
       this.saveCurrentMap(false);
       // Freeze the whole map, including cross-links and images, before any asynchronous work.
       const name = this.currentMapName || this.i18n.t('map.untitled');
-      const content = JSON.stringify({
+      const json = JSON.stringify({
         version: '1.0', name, savedAt: new Date().toISOString(), tree: this.mindmap.toJSON()
       });
       const hints = this.driveSaveHints(mapId);
+      const content = await this.videos.contentForDrive(json);
+      if (!content) return;
       const save = overwrite => this.gdrive.saveLinkedMap(mapId, name, content, hints, overwrite);
       const result = await save().catch(error => {
         if (error.code !== 'DRIVE_CONFLICT') throw error;
@@ -4145,11 +4174,12 @@ export class App {
     }
     this.selectRightEditorImage(null);
     range.deleteContents();
-    for (const { src, width, alt, drawing } of images) {
+    for (const { src, width, alt, drawing, video } of images) {
       const img = document.createElement('img');
       img.src = src;
       if (alt) img.alt = alt;
       if (drawing?.length) img.dataset.mindflowDrawing = JSON.stringify(drawing);
+      if (video) img.dataset.mindflowVideo = video;
       img.className = 'inline-editor-image';
       img.style.cssText = `width:${width}px;display:inline-block;vertical-align:middle;margin:4px 0`;
       range.insertNode(img);
@@ -4279,7 +4309,8 @@ export class App {
       if (!this.editingRightNodeId || !event.dataTransfer) return;
       const move = isImageMove(event.dataTransfer);
       const files = Array.from(event.dataTransfer.files).filter(file => file.type.startsWith('image/'));
-      if (!move && !files.length) return;
+      const video = !move && videoFile(event.dataTransfer.files);
+      if (!move && !files.length && !video) return;
       event.preventDefault();
       event.stopPropagation();
       if (move && draggedImage.contains(event.target)) return;
@@ -4291,6 +4322,10 @@ export class App {
         range.collapse(false);
       }
 
+      if (video) {
+        this.videos.insert(video, range);
+        return;
+      }
       if (!move) {
         this.insertEditorImages(files, range);
         return;
@@ -4612,12 +4647,21 @@ export class App {
 
     imageInput?.addEventListener('change', async () => {
       const files = Array.from(imageInput.files).filter(file => file.type.startsWith('image/'));
+      const video = videoFile(imageInput.files);
       imageInput.value = '';
       releaseToolbarRange();
       await this.insertEditorImages(files, this.savedRightRange);
+      if (video) await this.videos.insert(video, this.savedRightRange);
     });
 
     contentEl?.addEventListener('paste', async e => {
+      const video = videoFile(e.clipboardData?.files);
+      if (video) {
+        e.preventDefault();
+        e.stopPropagation();
+        await this.videos.insert(video, editorSelection() || this.savedRightRange);
+        return;
+      }
       const files = this.clipboardImages(e);
       const html = clipboardHTML(e.clipboardData);
       const range = editorSelection() || this.savedRightRange;

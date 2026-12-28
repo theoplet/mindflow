@@ -6,6 +6,7 @@
 export const MINDFLOW_MIME = 'application/vnd.mindflow+json';
 export const DRIVE_AUTO_SAVE_MINUTES = [0, 1 / 60, 5 / 60, 0.5, 1, 5, 10, 15, 30];
 const RETRY_AFTER_ERROR = 30_000;
+const VIDEO_SAVE_INTERVAL = 60_000;
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const MAX_SHARED_FOLDERS = 500;
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -73,6 +74,7 @@ export class GDrive {
     this.edits = 0;
     this.autoSaveMinutes = 0;
     this.autoSaveJobs = new Map();
+    this.videoIds = () => []; // Set by the app, as addVideos is.
     this.autoSavesRunning = new Set();
     this.failedAutoSaves = new Set();
     // Honour the previous desktop build's deadline during one-time migration.
@@ -453,6 +455,8 @@ export class GDrive {
     job.due = false;
     // With a short interval, a save that keeps failing must not retry and warn every second.
     if (delay && this.failedAutoSaves.has(fileId)) delay = Math.max(delay, RETRY_AFTER_ERROR);
+    // Each save sends the whole file, videos included.
+    if (delay && this.videoIds(job.tree).length) delay = Math.max(delay, VIDEO_SAVE_INTERVAL);
     job.timer = setTimeout(async () => {
       if (this.getMapLink(job.mapId).fileId !== fileId) return this.cancelAutoSave(fileId);
       if (!this.isConnected()) {
@@ -468,7 +472,8 @@ export class GDrive {
       this.autoSavesRunning.add(fileId);
       try {
         const { name, tree } = job;
-        const content = JSON.stringify({ version: '1.0', name, savedAt: new Date().toISOString(), tree });
+        let content = JSON.stringify({ version: '1.0', name, savedAt: new Date().toISOString(), tree });
+        if (this.videoIds(content).length) content = await this.addVideos(content);
         const result = await this.saveLinkedMap(job.mapId, name, content, {});
         this.failedAutoSaves.delete(fileId);
         this.onAutoSaved?.(job.mapId, name, result.name);
@@ -611,21 +616,24 @@ export class GDrive {
       fileMeta.contentHints = contentHints;
     }
 
-    const content = typeof contentString === 'string' ? contentString : JSON.stringify(contentString);
+    const video = typeof contentString?.stream === 'function'; // A Blob, unlike other maps.
+    const content = video || typeof contentString === 'string' ? contentString : JSON.stringify(contentString);
 
     // RFC 2046 multipart body
     const boundary = 'foo_bar_baz_mindflow';
     const delimiter = "\r\n--" + boundary + "\r\n";
     const close_delim = "\r\n--" + boundary + "--";
 
-    const body =
+    const parts = [
       delimiter +
       'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
       JSON.stringify(fileMeta) +
       delimiter +
-      'Content-Type: application/json\r\n\r\n' +
-      content +
-      close_delim;
+      'Content-Type: application/json\r\n\r\n',
+      content,
+      close_delim
+    ];
+    const body = video ? new Blob(parts) : parts.join('');
 
     const url = driveFileId
       ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(driveFileId)}?uploadType=multipart&fields=id,name,md5Checksum,hasThumbnail,thumbnailLink`
@@ -633,10 +641,11 @@ export class GDrive {
 
     const method = driveFileId ? 'PATCH' : 'POST';
 
-    const res = await this.request(url, {
+    const fileHeaders = driveFileId && this._headers(driveFileId, opts.resourceKey);
+    const res = video && await this.sendLargeFile(url, method, fileHeaders, fileMeta, content) || await this.request(url, {
       method,
       headers: {
-        ...(driveFileId && this._headers(driveFileId, opts.resourceKey)),
+        ...fileHeaders,
         'Content-Type': `multipart/related; boundary=${boundary}`
       },
       body: body
@@ -655,6 +664,24 @@ export class GDrive {
     }
 
     return await res.json();
+  }
+
+  /**
+   * Google asks for a resumable upload above 5 MB, which a map with a video soon reaches.
+   * @returns {Promise<Response|null>} null if the content could not be sent this way
+   */
+  async sendLargeFile(url, method, headers, fileMeta, content) {
+    const start = await this.request(url.replace('uploadType=multipart', 'uploadType=resumable'), {
+      method,
+      headers: { ...headers, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/json' },
+      body: JSON.stringify(fileMeta)
+    });
+    if (!start.ok) return start;
+    const address = start.headers.get('Location');
+    return address && this.request(address, { method: 'PUT', body: content }).catch(error => {
+      if (error instanceof TypeError) return null; // The connection failed. The caller sends it in one request.
+      throw error;
+    });
   }
 
   /**
