@@ -1,4 +1,4 @@
-import { TEXT_FONT, drawingOpacity, drawingPath, getDrawingBounds, lineHeight, normalizeDrawings, textLines, textSize } from './drawing_geometry.js';
+import { TEXT_FONT, drawingOpacity, drawingPath, getDrawingBounds, lineHeight, normalizeDrawings, textFrame, textLines, textSize } from './drawing_geometry.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -41,6 +41,21 @@ export function createDrawingPath(stroke) {
   return path;
 }
 
+/** The frame around the given text area, for a box that has a border. */
+export function createTextFrame(stroke, x, y, areaWidth, areaHeight) {
+  const { width, gap, corner } = textFrame(stroke);
+  const rect = document.createElementNS(SVG_NS, 'rect');
+  const attributes = { x: x - gap, y: y - gap, width: areaWidth + gap * 2, height: areaHeight + gap * 2, rx: corner,
+    fill: 'none', stroke: stroke.color, 'stroke-width': width };
+  // Fit a whole number of dots or dashes around the frame, so that none meet where the line closes.
+  const length = 2 * (attributes.width + attributes.height) - (8 - 2 * Math.PI) * corner;
+  const fit = step => length / Math.max(1, Math.round(length / step));
+  if (stroke.border === 'dashed') attributes['stroke-dasharray'] = `${width * 3} ${fit(width * 5) - width * 3}`;
+  if (stroke.border === 'dotted') Object.assign(attributes, { 'stroke-dasharray': `0 ${fit(width * 4)}`, 'stroke-linecap': 'round' });
+  for (const [key, value] of Object.entries(attributes)) rect.setAttribute(key, value);
+  return rect;
+}
+
 function createDrawingText(stroke) {
   const [x, y] = stroke.points[0];
   const size = textSize(stroke);
@@ -58,7 +73,12 @@ function createDrawingText(stroke) {
     row.textContent = line;
     text.append(row);
   });
-  return text;
+  const group = document.createElementNS(SVG_NS, 'g');
+  if (textFrame(stroke)) {
+    group.append(createTextFrame(stroke, x, y, stroke.width, textLines(stroke).length * lineHeight(size)));
+  }
+  group.append(text);
+  return group;
 }
 
 let nextLayer = 0;

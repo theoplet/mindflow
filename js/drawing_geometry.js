@@ -17,6 +17,15 @@ const MAX_TEXT_SIZE = 200;
 export const textSize = stroke => stroke.size ?? TEXT_SIZE;
 export const lineHeight = size => size * 1.3;
 
+const TEXT_BORDERS = ['none', 'solid', 'dashed', 'dotted'];
+
+/** The frame of a text box, or null. It is as thick as the strokes of the letters. */
+export function textFrame(stroke) {
+  if (!stroke.border || stroke.border === 'none') return null;
+  const size = textSize(stroke);
+  return { width: size * 0.08, gap: size * 0.4, corner: size * 0.3 };
+}
+
 const MAX_WIDTHS = { pen: MAX_STROKE_WIDTH, highlighter: MAX_STROKE_WIDTH, eraser: MAX_ERASER_WIDTH, text: MAX_TEXT_WIDTH };
 
 export function clampPoint(x, y, steps = 10) {
@@ -70,7 +79,9 @@ export function normalizeDrawings(input) {
     ids.add(id);
     pointsLeft -= clean.length;
     drawings.push({ id, tool, color: tool === 'eraser' ? '#000000' : color.toLowerCase(), width, points: clean,
-      ...(text ? { text, size: cleanSize(stroke.size) } : {}) });
+      ...(text ? { text, size: cleanSize(stroke.size),
+        // Boxes made before there were frames have none.
+        border: TEXT_BORDERS.includes(stroke.border) ? stroke.border : 'none' } : {}) });
   }
   return drawings;
 }
@@ -139,10 +150,18 @@ export function textLines(stroke) {
   return lines;
 }
 
-/** Whether an eraser moving between two points touches the letters of a text box. */
+/** Whether an eraser moving between two points touches the letters or the frame of a text box. */
 export function textIntersects(stroke, from, to, radius) {
   const [x, y] = stroke.points[0];
   const size = textSize(stroke);
+  const frame = textFrame(stroke);
+  if (frame) {
+    const { minX, minY, maxX, maxY } = getDrawingBounds(stroke);
+    const half = frame.width / 2;
+    const corners = [[minX + half, minY + half], [maxX - half, minY + half], [maxX - half, maxY - half], [minX + half, maxY - half]];
+    if (corners.some((corner, index) => drawingIntersects({ width: frame.width,
+      points: [corner, corners[(index + 1) % 4]] }, from, to, radius))) return true;
+  }
   return textLines(stroke).some((line, index) => {
     if (!line.trim()) return false;
     const middle = y + (index + 0.5) * lineHeight(size);
@@ -156,7 +175,10 @@ export function getDrawingBounds(stroke) {
   if (!stroke.points.length) return null;
   if (stroke.tool === 'text') {
     const [x, y] = stroke.points[0];
-    return { minX: x, minY: y, maxX: x + stroke.width, maxY: y + textLines(stroke).length * lineHeight(textSize(stroke)) };
+    const frame = textFrame(stroke);
+    const spare = frame ? frame.gap + frame.width / 2 : 0;
+    return { minX: x - spare, minY: y - spare, maxX: x + stroke.width + spare,
+      maxY: y + textLines(stroke).length * lineHeight(textSize(stroke)) + spare };
   }
   let minX = Infinity;
   let minY = Infinity;

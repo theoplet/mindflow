@@ -20,12 +20,13 @@ export class Drawing {
     this.color = panel.querySelector('input[type="color"]');
     this.width = panel.querySelector('[id$="drawing-width"]');
     this.size = panel.querySelector('[id$="drawing-text-size"]');
+    this.border = panel.querySelector('[id$="drawing-text-border"]');
     this.toolButtons = this.panel.querySelectorAll('[data-drawing-tool]');
     this.brushes = {
       pen: { color: '#4f7ffd', width: 4 },
       highlighter: { color: '#facc15', width: 22 },
       eraser: { color: '#000000', width: 22 },
-      text: { color: '#4f7ffd', size: TEXT_SIZE }
+      text: { color: '#4f7ffd', size: TEXT_SIZE, border: 'dotted' }
     };
     this.tool = 'pen';
     this.active = false;
@@ -54,6 +55,10 @@ export class Drawing {
     });
     this.size.addEventListener('change', () => {
       this.brushes.text.size = Number(this.size.value);
+      this.text.restyle();
+    });
+    this.border.addEventListener('change', () => {
+      this.brushes.text.border = this.border.value;
       this.text.restyle();
     });
     this.width.addEventListener('change', () => {
@@ -131,12 +136,12 @@ export class Drawing {
     this.color.disabled = !brush || tool === 'eraser';
     this.width.disabled = !brush;
     this.width.hidden = tool === 'text';
-    this.size.hidden = tool !== 'text';
+    this.size.hidden = this.border.hidden = tool !== 'text';
     if (!brush) return;
     if (tool !== 'eraser') this.color.value = brush.color;
     if (brush.width) this.width.value = brush.width;
-    // On a narrow phone the color and size may lie outside the scrolling toolbar.
-    if (tool === 'text') this.size.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // On a narrow phone the text choices may lie outside the scrolling toolbar.
+    if (tool === 'text') this.border.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   render(strokes) {
@@ -299,7 +304,7 @@ export class Drawing {
       if (!commit || gesture.pointerType !== 'mouse') this.ring.hidden = true;
       gesture.ink.removeAttribute('mask');
       gesture.mask.remove();
-      for (const text of this.layer.querySelectorAll('text')) text.style.visibility = '';
+      for (const text of this.layer.querySelectorAll('g[data-drawing-id]')) text.style.visibility = '';
       if (!commit || (!gesture.hit && !gesture.covered.size)) return;
       const remaining = this.strokes.filter(s => !gesture.covered.has(s.id));
       if (gesture.hit) remaining.push(gesture.stroke);

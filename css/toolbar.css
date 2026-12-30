@@ -1093,6 +1093,7 @@
 }
 
 .drawing-brush-controls select[hidden] { display: none; }
+.drawing-brush-controls select[id*='drawing-text'] { flex-shrink: 0; }
 
 .drawing-brush-controls input[type='color'] {
   width: 36px;
@@ -1174,6 +1175,14 @@
   pointer-events: none;
   border: 1px dashed var(--color-primary);
 }
+.drawing-text-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
 .drawing-text-field {
   position: absolute;
   left: 0;
@@ -1185,13 +1194,30 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  outline: 1px solid var(--color-primary);
-  outline-offset: 6px;
+  outline: none;
   transform-origin: 0 0;
   overflow: hidden;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  resize: horizontal;
+  resize: none;
+}
+.drawing-text-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 18px;
+  border: 1px solid var(--color-primary);
+  border-radius: 5px;
+  background: var(--color-surface);
+  cursor: ew-resize;
+  touch-action: none;
+}
+/* A larger area for fingers than the grip itself. */
+.drawing-text-handle::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 .eraser-ring {
   position: absolute;
