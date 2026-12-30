@@ -60,7 +60,6 @@ export class MindMap {
       dash: 'solid',
       color: null
     };
-    this.smartAutoLayout = true;
     this.connections = [];
     this.background = null;
     this.drawings = [];
@@ -462,47 +461,53 @@ export class MindMap {
   }
 
   /**
-   * Put one node, or every node, back in its automatic place. Those places follow
-   * the stored order, so nodes are first stored in the order they stand on the map.
-   * @param {string|null} nodeId
+   * Put one node back in its automatic place. That place follows the stored order,
+   * so its siblings are first stored in the order they stand on the map.
+   * @param {string} nodeId
    * @param {Function} childrenOf - Returns a node's children from top to bottom.
-   * @param {Array} roots - The central topics from top to bottom.
    */
-  resetPositions(nodeId = null, childrenOf = node => node.children, roots = this.roots) {
-    if (nodeId) {
-      const node = this.findNode(nodeId);
-      if (node) {
-        const parent = this.getParent(nodeId);
-        if (parent) parent.children = childrenOf(parent);
-        delete node.customX;
-        delete node.customY;
-        delete node.relativeX;
-        delete node.relativeY;
-        delete node.customWidth;
-        delete node.customHeight;
-        delete node.measuredWidth;
-        delete node.measuredHeight;
-      }
-    } else {
-      this.roots = roots;
-      this.roots.forEach(root => {
-        this._traverseTree(root, (node) => {
-          // Before the positions below it are cleared, because they give the order.
-          node.children = childrenOf(node);
-        });
-        this._traverseTree(root, (node) => {
-          delete node.customX;
-          delete node.customY;
-          delete node.relativeX;
-          delete node.relativeY;
-          delete node.customWidth;
-          delete node.customHeight;
-          delete node.measuredWidth;
-          delete node.measuredHeight;
-        });
-      });
-    }
+  resetPosition(nodeId, childrenOf) {
+    const node = this.findNode(nodeId);
+    if (!node) return;
+    const parent = this.getParent(nodeId);
+    if (parent) parent.children = childrenOf(parent);
+    this._clearPosition(node);
+    this._clearSize(node);
     this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  /**
+   * Put every node after this one back in its automatic place. The node itself stays
+   * where it is, and nothing outside its branch is rearranged.
+   * @param {string} nodeId
+   * @param {Function} childrenOf - Returns a node's children from top to bottom.
+   */
+  layoutBranch(nodeId, childrenOf) {
+    const top = this.findNode(nodeId);
+    if (!top) return;
+    this._traverseTree(top, node => {
+      // Before the positions below it are cleared, because they give the order.
+      node.children = childrenOf(node);
+    });
+    this._traverseTree(top, node => {
+      if (node !== top) this._clearPosition(node);
+      this._clearSize(node);
+    });
+    this.emit('structureChanged', { root: this.root, roots: this.roots });
+  }
+
+  _clearPosition(node) {
+    delete node.customX;
+    delete node.customY;
+    delete node.relativeX;
+    delete node.relativeY;
+  }
+
+  _clearSize(node) {
+    delete node.customWidth;
+    delete node.customHeight;
+    delete node.measuredWidth;
+    delete node.measuredHeight;
   }
 
   toggleCollapse(nodeId) {
@@ -668,8 +673,7 @@ export class MindMap {
         drawings, bubble,
         background,
         connections: deepClone(this.connections || []),
-        globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
-        smartAutoLayout: this.smartAutoLayout
+        globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null
       };
     }
 
@@ -713,8 +717,7 @@ export class MindMap {
       background,
       connections: deepClone(this.connections || []),
       imagePool: Object.keys(imagePool).length > 0 ? imagePool : undefined,
-      globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null,
-      smartAutoLayout: this.smartAutoLayout
+      globalLineStyle: this.globalLineStyle ? { ...this.globalLineStyle } : null
     };
   }
 
@@ -771,7 +774,6 @@ export class MindMap {
       if (Array.isArray(data.roots)) {
         this.roots = data.roots.map(normalizeNode).filter(Boolean);
         if (data.globalLineStyle) this.globalLineStyle = { ...data.globalLineStyle };
-        if (typeof data.smartAutoLayout === 'boolean') this.smartAutoLayout = data.smartAutoLayout;
       } else if (Array.isArray(data)) {
         this.roots = data.map(normalizeNode).filter(Boolean);
       } else if (data.tree) {

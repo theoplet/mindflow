@@ -34,7 +34,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=185.0';
+import { I18n } from './i18n.js?v=187.0';
 import { AI } from './ai.js';
 import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=186.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -1612,10 +1612,25 @@ export class App {
     return [...this.mindmap.roots].sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0));
   }
 
-  /** Lay out one node, or the whole map, keeping the order from top to bottom. */
-  autoLayout(nodeId = null) {
-    this.mindmap.resetPositions(nodeId, node => this.childrenByHeight(node), this.rootsByHeight());
+  /** Put one node back in its place beside its parent, keeping the order from top to bottom. */
+  autoLayout(nodeId) {
+    this.mindmap.resetPosition(nodeId, node => this.childrenByHeight(node));
     this.renderMap();
+  }
+
+  /** Lay out all nodes after the selected one, or after each one of a group. */
+  autoLayoutSelection() {
+    const selected = this.selectedBranches();
+    const branches = selected.filter(node => node.children?.length);
+    if (!branches.length) {
+      showToast(this.i18n.t(selected.length ? 'toast.layoutNoChildren' : 'toast.layoutNoSelection'), 'info', 3000);
+      return;
+    }
+    this.mindmap.batch(() => {
+      for (const { id } of branches) this.mindmap.layoutBranch(id, node => this.childrenByHeight(node));
+    });
+    this.renderMap();
+    showToast(this.i18n.t('toast.layoutBranch'), 'success', 2000);
   }
 
   navigateNode(direction) {
@@ -1802,13 +1817,8 @@ export class App {
     $('#btn-import').addEventListener('click', () => this.handleImport());
     $('#btn-gdrive').addEventListener('click', () => this.showGDriveModal());
 
-    // View controls & Smart Auto-Layout
-    $('#btn-auto-layout').addEventListener('click', () => {
-      this.mindmap.smartAutoLayout = !this.mindmap.smartAutoLayout;
-      $('#btn-auto-layout').classList.toggle('active', this.mindmap.smartAutoLayout);
-      this.autoLayout();
-      showToast(this.mindmap.smartAutoLayout ? 'Smart Auto-Layout Active' : 'Free Positioning Mode', 'info', 2000);
-    });
+    // View controls & auto-layout
+    $('#btn-auto-layout').addEventListener('click', () => this.autoLayoutSelection());
     $('#btn-fit-view').addEventListener('click', () => this.canvas.fitToView(this.lastBounds));
     $('#btn-fit-zoom').addEventListener('click', () => this.canvas.fitToView(this.lastBounds));
     $('#btn-center-root').addEventListener('click', () => {

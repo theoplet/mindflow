@@ -431,7 +431,10 @@ test('auto-layout keeps the order of nodes by height instead of by creation', as
   await expect.poll(() => order(['x', 'y'])).toBe('yx');
   await page.evaluate(id => window.app.mindmap.toggleCollapse(id), ids.d);
 
-  const reset = () => page.evaluate(() => document.querySelector('#btn-auto-layout').click());
+  const reset = () => page.evaluate(id => {
+    window.app.mindmap.selectNode(id, true);
+    document.querySelector('#btn-auto-layout').click();
+  }, ids.parent);
   const moved = () => page.evaluate(() => window.app.mindmap.getAllNodes().filter(node => node.relativeY !== undefined).length);
   await reset();
   expect(await moved()).toBe(0);
@@ -464,7 +467,7 @@ test('auto-layout keeps the order of nodes by height instead of by creation', as
   await expect.poll(() => order(['b', 'e'])).toBe('eb');
 });
 
-test('several central topics are listed and laid out by height', async ({ page }) => {
+test('several central topics are listed by height', async ({ page }) => {
   await page.evaluate(() => {
     const { mindmap } = window.app;
     mindmap.addCentralTopic('topic low', 0, 900);
@@ -477,9 +480,65 @@ test('several central topics are listed and laid out by height', async ({ page }
   await page.keyboard.press('Control+f');
   await page.locator('#find-query').fill('topic ');
   await expect(page.locator('.find-current')).toContainText('topic high');
-  await page.evaluate(() => window.app.autoLayout());
-  await expect.poll(() => page.evaluate(() => window.app.lastLayoutData.filter(item => item.depth === 0)
-    .sort((a, b) => a.x - b.x).map(item => item.node.text).filter(text => text.startsWith('topic')))).toEqual(['topic high', 'topic low']);
+});
+
+test('auto-layout only arranges the nodes after the selected one', async ({ page, hasTouch }) => {
+  const ids = await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const [branch, other] = mindmap.root.children;
+    const add = (parent, text) => mindmap.addChild(parent.id, text);
+    const [a, b] = [add(branch, 'a'), add(branch, 'b')];
+    const [a1, a2] = [add(a, 'a1'), add(a, 'a2')];
+    const o = add(other, 'o');
+    const topic = mindmap.addCentralTopic('topic', 0, 900);
+    // Everything is dragged somewhere else, the selected branch included.
+    [[branch, 500, -300], [a, 700, 90], [b, 400, -260], [a1, 30, 200], [a2, 350, -90], [other, 420, 300], [o, 90, 170]]
+      .forEach(([node, x, y]) => mindmap.setNodePosition(node.id, x, y, 0, 0));
+    mindmap.selectNode(null);
+    return { branch: branch.id, a: a.id, b: b.id, a1: a1.id, a2: a2.id, other: other.id, o: o.id, root: mindmap.root.id, topic: topic.id ?? topic };
+  });
+  const places = async () => {
+    await page.waitForFunction(() => !window.app.renderPending);
+    return page.evaluate(ids => Object.fromEntries(Object.entries(ids).map(([name, id]) => {
+      const { x, y, width, height } = window.app.lastLayoutData.find(item => item.id === id);
+      return [name, { x, y, width, height }];
+    })), ids);
+  };
+  const button = page.locator('#btn-auto-layout');
+  const press = async id => {
+    await page.evaluate(id => window.app.mindmap.selectNode(id, true), id);
+    await activate(button, hasTouch);
+  };
+  const before = await places();
+
+  // Nothing selected, or nothing after the selected node: the map stays as it is.
+  await activate(button, hasTouch);
+  expect(await places()).toEqual(before);
+  await press(ids.o);
+  expect(await places()).toEqual(before);
+
+  await press(ids.branch);
+  const after = await places();
+  for (const name of ['root', 'branch', 'other', 'o', 'topic']) expect(after[name], name).toEqual(before[name]);
+  const right = item => item.x + item.width;
+  for (const name of ['a', 'b']) expect(after[name].x).toBe(right(after.branch) + 80);
+  for (const name of ['a1', 'a2']) expect(after[name].x).toBe(right(after.a) + 80);
+  // From top to bottom as they stood before, without overlaps.
+  expect(after.b.y + after.b.height).toBeLessThan(after.a.y);
+  expect(after.a2.y + after.a2.height).toBeLessThan(after.a1.y);
+
+  await page.evaluate(() => window.app.undo());
+  expect(await places()).toEqual(before);
+
+  // A group is laid out as one step.
+  await page.evaluate(ids => window.app.mindmap.setSelection([ids.a, ids.other], true), ids);
+  await activate(button, hasTouch);
+  const group = await places();
+  for (const name of ['root', 'branch', 'a', 'b', 'other', 'topic']) expect(group[name], name).toEqual(before[name]);
+  expect(group.a1.x).toBe(right(group.a) + 80);
+  expect(group.o.x).toBe(right(group.other) + 80);
+  await page.evaluate(() => window.app.undo());
+  expect(await places()).toEqual(before);
 });
 
 test('connector labels are centered and arrow dimensions can be applied across the map', async ({ page, hasTouch }) => {

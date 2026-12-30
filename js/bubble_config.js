@@ -16,7 +16,7 @@ export const extraActions = {
   'redo':'toolbar.redo', 'save-map':'toolbar.save', 'drawing':'drawing.toggle',
   'add-image':'quick.image', 'math-editor':'quick.math', 'draw-free-line':'quick.line',
   'table':'rich.table', 'fit-view':'toolbar.fitView', 'zoom-in':'drawing.zoomIn',
-  'zoom-out':'drawing.zoomOut', 'center-root':'toolbar.centerRoot', 'auto-layout':'toolbar.autoLayout',
+  'zoom-out':'drawing.zoomOut', 'center-root':'toolbar.centerRoot', 'auto-layout':'toolbar.layoutBranch',
   'export':'toolbar.export', 'import':'toolbar.import', 'gdrive':'toolbar.gdrive',
   'theme':'toolbar.theme', 'shortcuts':'toolbar.shortcuts', 'ai':'toolbar.ai',
   'new-map':'toolbar.newMap', 'open-map':'toolbar.openMap', 'add-central-topic':'quick.root',

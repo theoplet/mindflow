@@ -1674,12 +1674,6 @@
   .btn-group-toggle button, .line-box-close { min-height: 44px; }
 }
 
-.toolbar-btn.active-toggle.active {
-  background: rgba(168, 85, 247, 0.25);
-  border: 1px solid #A855F7;
-  color: #A855F7;
-}
-
 /* Smart scrollbar for context boxes */
 .line-context-box::-webkit-scrollbar,
 #context-menu::-webkit-scrollbar {
