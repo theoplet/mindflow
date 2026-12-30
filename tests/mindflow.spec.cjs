@@ -347,6 +347,55 @@ test('the list of hidden nodes follows their order on the map', async ({ page, h
   await expect(node(parent).locator('.hidden-node-list button').first()).toHaveText('Moved');
 });
 
+test('the list of hidden nodes shows how many children each one has', async ({ page, hasTouch }) => {
+  const [parent, full, long, empty] = await page.evaluate(() => {
+    const { mindmap } = window.app;
+    const [parent] = mindmap.root.children;
+    const ids = ['Full', 'A very long title that does not fit on one line of the list', 'Empty']
+      .map(text => mindmap.addChild(parent.id, text).id);
+    // Twelve direct children; a grandchild and a hidden child do not change what is counted.
+    const children = Array.from({ length: 12 }, (_, i) => mindmap.addChild(ids[0], `Child ${i}`));
+    mindmap.addChild(children[0].id, 'Grandchild');
+    mindmap.toggleNodeVisibility(children[1].id);
+    mindmap.addChild(ids[1], 'Only child');
+    ids.forEach(id => mindmap.toggleNodeVisibility(id));
+    return [parent.id, ...ids];
+  });
+  const control = page.locator(`.mindmap-node[data-node-id="${parent}"] > .hidden-node-control`);
+  const row = id => control.locator(`button[data-hidden-node-id="${id}"]`);
+  await page.evaluate(id => {
+    const { canvas, lastLayoutData } = window.app;
+    const { x, y } = lastLayoutData.find(item => item.id === id);
+    canvas.centerOnPoint(x + 100, y + 100, false);
+  }, parent);
+  await activate(control.locator('summary'), hasTouch);
+
+  await expect(row(full).locator('.hidden-node-count')).toHaveText('12');
+  await expect(row(long).locator('.hidden-node-count')).toHaveText('1');
+  await expect(row(empty).locator('.hidden-node-count')).toHaveCount(0);
+  await expect(row(empty)).toHaveText('Empty');
+
+  // The number sits at the right end of its row and a long title does not push it out.
+  const gaps = await Promise.all([full, long].map(id => row(id).evaluate(button => {
+    const box = button.getBoundingClientRect();
+    const count = button.querySelector('.hidden-node-count').getBoundingClientRect();
+    const name = button.querySelector('.hidden-node-name').getBoundingClientRect();
+    return { right: (box.right - count.right) / box.width, clear: count.left - name.right };
+  })));
+  for (const gap of gaps) {
+    expect(gap.right).toBeGreaterThan(0);
+    expect(gap.right).toBeLessThan(0.08);
+    expect(gap.clear).toBeGreaterThan(0);
+  }
+
+  // It follows changes, and pressing it opens the node like the rest of the row.
+  await page.evaluate(id => window.app.mindmap.addChild(id, 'First'), empty);
+  await expect(row(empty).locator('.hidden-node-count')).toHaveText('1');
+  await activate(row(full).locator('.hidden-node-count'), hasTouch);
+  await expect(page.locator(`.mindmap-node[data-node-id="${full}"]`)).toBeVisible();
+  await expect(row(full)).toHaveCount(0);
+});
+
 test('branch copy, Markdown, Find and arrow keys follow the height of nodes on the map', async ({ page }) => {
   const [parent, first, second, third] = await page.evaluate(async () => {
     const { mindmap } = window.app;
