@@ -1,4 +1,4 @@
-import { initOutline } from './outline.js?v=193.0';
+import { initOutline } from './outline.js?v=197.0';
 import { initFind } from './map_find.js';
 import { initCitedBy } from './cited_by.js?v=182.0';
 import { bindEditorMoves } from './editor_move.js';

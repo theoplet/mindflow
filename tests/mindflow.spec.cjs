@@ -2374,6 +2374,15 @@ test('a branch copied in one tab is pasted whole into the map of another tab', a
   const style = { lineWidth: 5, lineDash: 'dashed', lineColor: '#ff5555', lineArrow: 'end', lineText: 'nhãn' };
   await page.bringToFront();
   const source = await page.evaluate(style => {
+    // A slow computer: the other tab pastes before this one has saved the branch.
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name, version) => {
+      const request = open(name, version);
+      if (name === 'mindflow_clipboard') {
+        Object.defineProperty(request, 'onsuccess', { set: done => request.addEventListener('success', () => setTimeout(done, 700)) });
+      }
+      return request;
+    };
     const { mindmap, currentMapId } = window.app;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 20;
