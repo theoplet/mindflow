@@ -2730,17 +2730,18 @@ test('a text box has a dotted border by default, which can be changed or removed
     return [x, y, width, height];
   }, selector);
   const typed = page.locator('.drawing-text-outline rect');
-  await expect(typed).toHaveAttribute('stroke-dasharray', '0 3.2');
+  await expect(typed).toHaveAttribute('stroke-dasharray', /^0 6\.[34]/);
   const whileTyping = await shape('.drawing-text-outline rect');
   await page.keyboard.press('Escape');
-  await expect(frame).toHaveAttribute('stroke-dasharray', '0 3.2');
+  await expect(frame).toHaveAttribute('stroke-dasharray', /^0 6\.[34]/);
   // The border is as thick as the letters: 0.08 of their size.
   await expect(frame).toHaveAttribute('stroke-width', '1.6');
+  await expect(frame).toHaveAttribute('rx', '6');
   // The border stays where it was while typing.
   const drawn = await shape('#svg-drawings g[data-drawing-id] rect');
   whileTyping.forEach((value, index) => expect(Math.abs(value - drawn[index])).toBeLessThan(1));
 
-  for (const [value, dashes] of [['dashed', /^4\.8\d* 3\.2$/], ['solid', /^$/], ['none', null]]) {
+  for (const [value, dashes] of [['dashed', /^4\.8\d* 3\.[12]/], ['solid', /^$/], ['none', null]]) {
     await tap(x + 5, y);
     await expect(field).toBeFocused();
     await border.selectOption(value);

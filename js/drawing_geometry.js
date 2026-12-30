@@ -23,7 +23,7 @@ const TEXT_BORDERS = ['none', 'solid', 'dashed', 'dotted'];
 export function textFrame(stroke) {
   if (!stroke.border || stroke.border === 'none') return null;
   const size = textSize(stroke);
-  return { width: size * 0.08, gap: size * 0.4 };
+  return { width: size * 0.08, gap: size * 0.4, corner: size * 0.3 };
 }
 
 const MAX_WIDTHS = { pen: MAX_STROKE_WIDTH, highlighter: MAX_STROKE_WIDTH, eraser: MAX_ERASER_WIDTH, text: MAX_TEXT_WIDTH };

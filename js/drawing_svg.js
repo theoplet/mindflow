@@ -43,12 +43,15 @@ export function createDrawingPath(stroke) {
 
 /** The frame around the given text area, for a box that has a border. */
 export function createTextFrame(stroke, x, y, areaWidth, areaHeight) {
-  const { width, gap } = textFrame(stroke);
+  const { width, gap, corner } = textFrame(stroke);
   const rect = document.createElementNS(SVG_NS, 'rect');
-  const attributes = { x: x - gap, y: y - gap, width: areaWidth + gap * 2, height: areaHeight + gap * 2,
+  const attributes = { x: x - gap, y: y - gap, width: areaWidth + gap * 2, height: areaHeight + gap * 2, rx: corner,
     fill: 'none', stroke: stroke.color, 'stroke-width': width };
-  if (stroke.border === 'dashed') attributes['stroke-dasharray'] = `${width * 3} ${width * 2}`;
-  if (stroke.border === 'dotted') Object.assign(attributes, { 'stroke-dasharray': `0 ${width * 2}`, 'stroke-linecap': 'round' });
+  // Fit a whole number of dots or dashes around the frame, so that none meet where the line closes.
+  const length = 2 * (attributes.width + attributes.height) - (8 - 2 * Math.PI) * corner;
+  const fit = step => length / Math.max(1, Math.round(length / step));
+  if (stroke.border === 'dashed') attributes['stroke-dasharray'] = `${width * 3} ${fit(width * 5) - width * 3}`;
+  if (stroke.border === 'dotted') Object.assign(attributes, { 'stroke-dasharray': `0 ${fit(width * 4)}`, 'stroke-linecap': 'round' });
   for (const [key, value] of Object.entries(attributes)) rect.setAttribute(key, value);
   return rect;
 }
