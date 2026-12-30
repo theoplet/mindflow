@@ -12,6 +12,37 @@ function paintTint(el) {
   el.classList.toggle('cite-plain',tint==='none');
   el.style.setProperty('--cite-tint',tint==='none' ? 'transparent' : tint);
 }
+// An inline background never reaches into the paragraphs of a cited node, so each
+// stretch of text in and around them carries the highlight itself.
+const blocks='div,p,ul,ol,li,h1,h2,h3,h4,h5,h6,blockquote,pre,address,table,hr,.katex-block,span[style*="display: block"]:not(.katex *)';
+const media='img,table,svg,.katex-rendered';
+export function paintCitedLines(root) {
+  const paint=parent=>{
+    let run=[];
+    const finish=()=>{
+      // An empty line has nothing to highlight.
+      if (run.some(node=>node.textContent.trim() || node.matches?.(media) || node.querySelector?.(media))) {
+        const line=document.createElement('span');
+        line.className='cite-line';
+        run[0].before(line);
+        line.append(...run);
+      }
+      run=[];
+    };
+    for (const child of [...parent.childNodes]) {
+      const isBlock=child.nodeType===1 && child.matches(blocks);
+      if (!isBlock && !child.querySelector?.(blocks)) { run.push(child); continue; }
+      finish();
+      if (!child.matches('table,hr,.katex-block')) paint(child);
+    }
+    finish();
+  };
+  for (const el of topLevel(root)) {
+    if (el.classList.contains('cite-lines') || !el.querySelector(blocks)) continue;
+    el.classList.add('cite-lines');
+    paint(el);
+  }
+}
 const get=id=>document.getElementById(id);
 const parentOf=node=>node?.nodeType===1 ? node : node?.parentElement;
 const topLevel=root=>[...root.querySelectorAll('span[data-cite]')].filter(el=>!el.parentElement?.closest('[data-cite]'));
@@ -101,6 +132,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
     el.contentEditable='false';
     paintTint(el);
     if (seenHTML.get(el)!==html) {
+      el.classList.remove('cite-lines');
       el.innerHTML=html;
       seenHTML.set(el,html);
     }
@@ -117,6 +149,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
   function refresh() {
     if (!app.editingRightNodeId) return;
     for (const el of topLevel(field)) fill(el,new Set([app.editingRightNodeId]),{left:300});
+    paintCitedLines(field);
   }
 
   function closeTools() {
@@ -142,6 +175,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
       range.insertNode(el);
       range.setStartAfter(el);
       range.collapse(true);
+      paintCitedLines(field);
       el.scrollIntoView({block:'nearest'});
       app.saveRightEditorLocalState();
     }
@@ -239,7 +273,7 @@ export function initCitations(app,field,{restoreSelection,setEditorSelection}) {
   function copyDOM(root) {
     const box=document.createElement('div');
     box.append(root);
-    box.querySelectorAll('[data-cite],.cite-value').forEach(el=>el.replaceWith(...el.childNodes));
+    box.querySelectorAll('[data-cite],.cite-value,.cite-line').forEach(el=>el.replaceWith(...el.childNodes));
     box.querySelectorAll('[contenteditable]').forEach(el=>el.removeAttribute('contenteditable'));
     portableImages(box);
     portableTables(box);
