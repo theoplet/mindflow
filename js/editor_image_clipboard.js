@@ -1,9 +1,12 @@
 import { portableTables } from './table_clipboard.js';
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
 import { hasVideo } from './map_videos.js';
+import { encodePicture, isInverted, pictureCanvas, setInverted } from './image_invert.js';
 
 const imageMarker = 'data-mindflow-clipboard-image';
 const storedImage = 'data-mindflow-src';
+// The colors of this copy are inverted already, those of the stored one are not.
+const invertedCopy = 'data-mindflow-inverted';
 export const selectionMarker = 'data-mindflow-selection';
 const inlineImage = /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,/i;
 
@@ -12,17 +15,14 @@ const portableImage = /^data:image\/(?:png|jpe?g|gif);base64,/i;
 // MindFlow stores WebP and SVG pictures, which Google Docs and Word show as
 // blank boxes. A copy event cannot wait, so this needs a loaded image.
 function portableSource(image) {
-  if (portableImage.test(image.src)) return image.src;
+  const inverted = isInverted(image);
+  if (portableImage.test(image.src) && !inverted) return image.src;
   const loaded = image.complete && image.naturalWidth ? image
     : [...document.images].find(other => other.src === image.src && other.complete && other.naturalWidth);
   if (!loaded) return image.src;
   const scale = /^data:image\/svg/i.test(image.src) ? 2 : 1;
-  const canvas = document.createElement('canvas');
-  canvas.width = loaded.naturalWidth * scale;
-  canvas.height = loaded.naturalHeight * scale;
   try {
-    canvas.getContext('2d').drawImage(loaded, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png');
+    return inverted ? encodePicture(loaded, scale, true) : pictureCanvas(loaded, scale).toDataURL('image/png');
   } catch { return image.src; /* A linked picture which may not be read. */ }
 }
 
@@ -49,27 +49,17 @@ export function branchPictures(images) {
   return Promise.race([Promise.all(waiting), limit]).then(() => pictures);
 }
 
-function encodePicture(picture, scale) {
-  const canvas = document.createElement('canvas');
-  canvas.width = picture.naturalWidth * scale;
-  canvas.height = picture.naturalHeight * scale;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
-  // A photo as PNG is many times larger, and a branch can hold many photos.
-  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  let opaque = true;
-  for (let i = 3; opaque && i < data.length; i += 4) opaque = data[i] === 255;
-  return opaque ? canvas.toDataURL('image/jpeg', .92) : canvas.toDataURL('image/png');
-}
-
 /** HTML of a picture for other apps, no wider than the room for it, or null. */
 export function branchPictureHTML(image, pictures, room) {
   const picture = pictures.get(image.src);
   const drawing = /^data:image\/svg/i.test(image.src);
+  const inverted = isInverted(image);
   let src = image.src;
-  if (/^data:/i.test(src) && !portableImage.test(src)) {
-    if (!picture) return null;
-    try { src = encodePicture(picture, drawing ? 2 : 1); } catch { return null; }
+  if (inverted || /^data:/i.test(src) && !portableImage.test(src)) {
+    // The colors of a linked picture may not be readable. Then its address has to do.
+    const linked = /^https?:/i.test(src);
+    if (!picture && !linked) return null;
+    try { if (picture) src = encodePicture(picture, drawing ? 2 : 1, inverted); } catch { if (!linked) return null; }
   } else if (!/^(?:data:|https?:)/i.test(src)) return null;
   const width = Math.max(1, Math.round(Math.min(editorImageWidth(image), room)));
   const copy = document.createElement('img');
@@ -83,9 +73,20 @@ export function branchPictureHTML(image, pictures, room) {
 /** Use a format that other apps read, and keep the stored one for MindFlow. */
 function makePortable(copy, original) {
   const src = portableSource(original);
+  const inverted = isInverted(original);
+  if (inverted) setInverted(copy, true);
   if (src === copy.src) return;
   copy.setAttribute(storedImage, copy.src);
   copy.src = src;
+  if (!inverted) return;
+  setInverted(copy, false);
+  copy.setAttribute(invertedCopy, '');
+}
+
+/** Whether the stored picture behind a copied one has to be shown inverted. */
+export function copiedInversion(image) {
+  return isInverted(image) || image.hasAttribute(invertedCopy) &&
+    (storedImageSource(image) !== image.getAttribute('src') || imageDrawing(image).length > 0);
 }
 
 /** The smaller stored picture behind a copied one, if there is one. */
@@ -169,7 +170,7 @@ export function readEditorClipboardImage(clipboard) {
   if (!drawing.length && (!src || !inlineImage.test(src))) return null;
 
   const width = Number(image.getAttribute('width'));
-  return { src: drawing.length ? makeDrawingImage(drawing).src : src, drawing, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt, video: copiedVideo(image) };
+  return { src: drawing.length ? makeDrawingImage(drawing).src : src, drawing, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt, video: copiedVideo(image), inverted: copiedInversion(image) };
 }
 
 function imagePNG(image) {
@@ -178,11 +179,7 @@ function imagePNG(image) {
       reject(new Error('Image has not loaded'));
       return;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    canvas.getContext('2d').drawImage(image, 0, 0);
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not encode image')), 'image/png');
+    pictureCanvas(image, 1, isInverted(image)).toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not encode image')), 'image/png');
   });
 }
 

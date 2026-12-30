@@ -6,7 +6,8 @@ import { checkSize } from './table_clipboard.js';
 import { webURL } from './rich_content.js';
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
 import { restoreFormulas } from './formula_clipboard.js';
-import { copiedVideo, selectionMarker, storedImageSource } from './editor_image_clipboard.js';
+import { copiedVideo, selectionMarker, storedImageSource, copiedInversion } from './editor_image_clipboard.js';
+import { setInverted } from './image_invert.js';
 
 const skipped = 'script,style,template,iframe,object,noscript,title,meta,link,svg,head';
 const blocks = 'p,div,h1,h2,h3,h4,h5,h6,li,ul,ol,dl,dt,dd,blockquote,pre,section,article,header,footer,figure,figcaption,hr';
@@ -190,6 +191,7 @@ export function readDocument(html, rtf = '') {
         const element = makeDrawingImage(drawing);
         element.style.width = imageWidth(image) + 'px';
         if (image.alt) element.alt = image.alt;
+        if (copiedInversion(image)) setInverted(element, true);
         return add(element);
       }
       const src = storedImageSource(image) || '';
@@ -204,6 +206,7 @@ export function readDocument(html, rtf = '') {
       if (copiedVideo(image)) element.dataset.mindflowVideo = copiedVideo(image);
       if (image.alt) element.alt = image.alt;
       element.style.cssText = `width:${imageWidth(image)}px;display:inline-block;vertical-align:middle;margin:4px 0`;
+      if (copiedInversion(image)) setInverted(element, true);
       const item = { element };
       if (dataImage.test(src)) item.url = src;
       else if (/^file:/i.test(src)) {
