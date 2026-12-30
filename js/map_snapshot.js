@@ -1,4 +1,4 @@
-import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+import { drawingFrame, imageDrawing, makeDrawingImage } from './drawing_svg.js';
 import { webURL } from './rich_content.js';
 import { encodePicture, isInverted, setInverted } from './image_invert.js';
 
@@ -98,7 +98,7 @@ function imageSource(image) {
   // strokes rather than embedding arbitrary externally supplied SVG markup.
   if (image.dataset.mindflowDrawing) {
     const strokes = imageDrawing(image);
-    if (strokes.length) return makeDrawingImage(strokes).src;
+    if (strokes.length) return makeDrawingImage(strokes, drawingFrame(image)).src;
   }
   const src = image.currentSrc || image.src;
   if (/^data:image\/(png|jpeg|gif|webp|avif);base64,/i.test(src)) return src;
@@ -235,8 +235,8 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   const boxes = [...cards];
   const svg = svgEl ? svgEl.cloneNode(true) : svgElement('svg', {});
   if (svgEl?.querySelector('.connector-path, .free-connector-path, .connector-label-group')) boxes.push(svgEl.getBBox());
-  // Capture committed pen/highlighter paths in map coordinates. Include the
-  // round caps even for single-point dots and ink beyond all node bounds.
+  // Capture committed pen/highlighter paths in map coordinates. Include ink
+  // beyond all node bounds, but no room for ink that was erased.
   const ink = svgElement('g', {class: 'mindmap-drawings-layer'});
   const layer = canvasEl.querySelector('#svg-drawings');
   // Keep the committed mask tree intact. Ignore a live pen or eraser preview.
@@ -252,10 +252,9 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
     }
     ink.append(layer.querySelector('defs').cloneNode(true), ...committed);
   }
-  for (const path of layer?.querySelectorAll('[data-drawing-id]') || []) {
-    const {x, y, width, height} = path.getBBox();
-    const radius = Number(path.getAttribute('stroke-width')) / 2;
-    boxes.push({x:x-radius, y:y-radius, width:width+2*radius, height:height+2*radius});
+  if (layer?.dataset.bounds) {
+    const {minX, minY, maxX, maxY} = JSON.parse(layer.dataset.bounds);
+    boxes.push({x:minX, y:minY, width:maxX-minX, height:maxY-minY});
   }
   const bounds = snapshotBounds(boxes);
   svg.removeAttribute('id');
