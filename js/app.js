@@ -209,7 +209,8 @@ export class App {
       },
       onLimit: () => showToast(this.i18n.t('drawing.limit'), 'info', 3000),
       onUndo: () => this.undo(),
-      onRedo: () => this.redo()
+      onRedo: () => this.redo(),
+      textLabel: () => this.i18n.t('drawing.text')
     });
     this.nodeDrawingEditor = new NodeDrawingEditor(this.i18n);
     this.canvas.onPinchStart = () => {
@@ -790,8 +791,9 @@ export class App {
 
   renderMapFrame() {
     this.refreshBubble?.();
-    if (this.drawing.active && this.drawingMapId !== this.currentMapId) this.drawing.setActive(false);
+    // Render first: it drops text still being typed for another map instead of adding it here.
     this.drawing.render(this.mindmap.drawings);
+    if (this.drawing.active && this.drawingMapId !== this.currentMapId) this.drawing.setActive(false);
     if (this.renderer.dragState.isDragging) return;
     if (!this.mindmap || !this.mindmap.roots || this.mindmap.roots.length === 0) return;
     updateBackgroundImage(this.canvasBackgroundImage, this.mindmap.background);

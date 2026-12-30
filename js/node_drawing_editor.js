@@ -36,7 +36,8 @@ export class NodeDrawingEditor {
       },
       onLimit: () => showToast(i18n.t('drawing.limit'), 'info', 3000),
       onUndo: undoStroke,
-      onRedo: redoStroke
+      onRedo: redoStroke,
+      textLabel: () => i18n.t('drawing.text')
     });
     undo.addEventListener('click', undoStroke);
     redo.addEventListener('click', redoStroke);

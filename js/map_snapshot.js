@@ -235,12 +235,19 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   const ink = svgElement('g', {class: 'mindmap-drawings-layer'});
   const layer = canvasEl.querySelector('#svg-drawings');
   // Keep the committed mask tree intact. Ignore a live pen or eraser preview.
-  const committed = layer?.querySelector(':scope > g')?.cloneNode(true);
-  if (committed) {
-    committed.removeAttribute('mask');
-    ink.append(layer.querySelector('defs').cloneNode(true), committed);
+  const committed = Array.from(layer?.querySelectorAll(':scope > g') || [], group => group.cloneNode(true));
+  if (committed.length) {
+    committed[0].removeAttribute('mask');
+    // Text being edited or moved is drawn as it was last kept.
+    for (const group of committed) {
+      for (const text of group.querySelectorAll('text')) {
+        text.style.visibility = '';
+        text.removeAttribute('transform');
+      }
+    }
+    ink.append(layer.querySelector('defs').cloneNode(true), ...committed);
   }
-  for (const path of layer?.querySelectorAll('path[data-drawing-id]') || []) {
+  for (const path of layer?.querySelectorAll('[data-drawing-id]') || []) {
     const {x, y, width, height} = path.getBBox();
     const radius = Number(path.getAttribute('stroke-width')) / 2;
     boxes.push({x:x-radius, y:y-radius, width:width+2*radius, height:height+2*radius});

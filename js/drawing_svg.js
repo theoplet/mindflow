@@ -1,4 +1,4 @@
-import { drawingOpacity, drawingPath, getDrawingBounds, normalizeDrawings } from './drawing_geometry.js';
+import { TEXT_FONT, drawingOpacity, drawingPath, getDrawingBounds, lineHeight, normalizeDrawings, textLines, textSize } from './drawing_geometry.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -10,11 +10,18 @@ export function imageDrawing(image) {
   }
 }
 
+/** One character per UTF-8 byte, as btoa accepts nothing else. */
+function utf8(text) {
+  let bytes = '';
+  for (const byte of new TextEncoder().encode(text)) bytes += String.fromCharCode(byte);
+  return bytes;
+}
+
 export function makeDrawingImage(strokes) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   renderDrawingPreview(svg, strokes, 'mf-image');
   const img = document.createElement('img');
-  img.src = 'data:image/svg+xml;base64,' + btoa(new XMLSerializer().serializeToString(svg));
+  img.src = 'data:image/svg+xml;base64,' + btoa(utf8(new XMLSerializer().serializeToString(svg)));
   img.dataset.mindflowDrawing = JSON.stringify(strokes);
   img.className = 'inline-editor-image';
   img.draggable = true;
@@ -32,6 +39,26 @@ export function createDrawingPath(stroke) {
   path.setAttribute('stroke-linecap', 'round');
   path.setAttribute('stroke-linejoin', 'round');
   return path;
+}
+
+function createDrawingText(stroke) {
+  const [x, y] = stroke.points[0];
+  const size = textSize(stroke);
+  const text = document.createElementNS(SVG_NS, 'text');
+  text.setAttribute('fill', stroke.color);
+  text.setAttribute('font-family', TEXT_FONT);
+  text.setAttribute('font-size', size);
+  text.setAttribute('style', 'white-space:pre');
+  textLines(stroke).forEach((line, index) => {
+    if (!line) return;
+    const row = document.createElementNS(SVG_NS, 'tspan');
+    row.setAttribute('x', x);
+    // Arial's baseline within a line of this height.
+    row.setAttribute('y', y + (index + 0.5) * lineHeight(size) + size * 0.35);
+    row.textContent = line;
+    text.append(row);
+  });
+  return text;
 }
 
 let nextLayer = 0;
@@ -56,6 +83,8 @@ export function renderDrawingLayer(svg, strokes, prefix = 'mf-ink-' + ++nextLaye
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   // Each run starts with erasures that only affect the ink BEFORE it.
   const runs = [{ cuts: [], ink: [] }];
+  // Text lies over the ink, so that no erasure cuts through it.
+  const texts = document.createElementNS(SVG_NS, 'g');
   for (const stroke of strokes) {
     if (stroke.tool === 'eraser') {
       if (runs.at(-1).ink.length) runs.push({ cuts: [], ink: [] });
@@ -68,9 +97,11 @@ export function renderDrawingLayer(svg, strokes, prefix = 'mf-ink-' + ++nextLaye
     bounds.minY = Math.min(bounds.minY, area.minY);
     bounds.maxX = Math.max(bounds.maxX, area.maxX);
     bounds.maxY = Math.max(bounds.maxY, area.maxY);
-    const path = createDrawingPath(stroke);
-    if (svg.id) path.dataset.drawingId = stroke.id;
-    runs.at(-1).ink.push(path);
+    const isText = stroke.tool === 'text';
+    const element = isText ? createDrawingText(stroke) : createDrawingPath(stroke);
+    if (svg.id) element.dataset.drawingId = stroke.id;
+    if (isText) texts.append(element);
+    else runs.at(-1).ink.push(element);
   }
   if (!Number.isFinite(bounds.minX)) {
     svg.replaceChildren();
@@ -98,6 +129,7 @@ export function renderDrawingLayer(svg, strokes, prefix = 'mf-ink-' + ++nextLaye
   }
   const ink = compose(0, runs.length);
   svg.replaceChildren(defs, ink);
+  if (texts.childElementCount) svg.append(texts);
   return bounds;
 }
 
