@@ -45,6 +45,7 @@ import { BACKGROUND_DEFAULTS, BACKGROUND_MAX_BLUR, normalizeBackground, updateBa
 import { MAX_MAP_MB, addVideos, dropUnusedVideos, hasVideo, initVideos, takeVideos, videoFile, videoIds } from './map_videos.js';
 import { portableFormulas } from './formula_clipboard.js';
 import { resizeInlineImage } from './image_resize.js';
+import { isInverted, setInverted } from './image_invert.js';
 import { getFontSizeAt, highlightTextSelection, isBoldText, resizeTextSelection, setFontSizeOption, styleTextSelection, toggleBoldSelection } from './text_format.js';
 import { alignEditorParagraphs } from './text_alignment.js';
 import { caretRange, readCaret, revealCaret } from './editor_caret.js';
@@ -3626,12 +3627,14 @@ export class App {
     this.activeImage?.querySelector('[data-editor-cell]')?.removeAttribute('data-editor-cell');
     this.activeImage = image;
     $('#image-controls').hidden = !image;
+    $('#image-more-menu').hidden = true;
     const table = image?.matches('table.mf-table');
     $('#table-tools').hidden = !table;
     $('#image-controls').classList.toggle('table-mode', !!table);
     $('#move-editor-image').title = this.i18n.t(table ? 'table.move' : 'rich.move');
     if (table) $('#image-controls').scrollLeft = 0;
     $('#copy-editor-image').hidden = !!table;
+    $('#image-more').hidden = !!table || !!image?.dataset.mindflowVideo;
     $('#edit-inline-drawing').hidden = !image?.dataset.mindflowDrawing;
     if (!image) return;
     image.setAttribute('data-editor-image-selected', '');
@@ -4176,7 +4179,7 @@ export class App {
     }
     this.selectRightEditorImage(null);
     range.deleteContents();
-    for (const { src, width, alt, drawing, video } of images) {
+    for (const { src, width, alt, drawing, video, inverted } of images) {
       const img = document.createElement('img');
       img.src = src;
       if (alt) img.alt = alt;
@@ -4184,6 +4187,7 @@ export class App {
       if (video) img.dataset.mindflowVideo = video;
       img.className = 'inline-editor-image';
       img.style.cssText = `width:${width}px;display:inline-block;vertical-align:middle;margin:4px 0`;
+      if (inverted) setInverted(img, true);
       range.insertNode(img);
       range.setStartAfter(img);
       range.collapse(true);
@@ -4569,6 +4573,7 @@ export class App {
           replacement.alt = this.i18n.t('drawing.inNode');
           if (image) {
             replacement.style.width = image.style.width;
+            if (isInverted(image)) setInverted(replacement, true);
             image.replaceWith(replacement);
           } else {
             range.insertNode(replacement);
@@ -4852,6 +4857,43 @@ export class App {
       }
     };
     $('#copy-editor-image').addEventListener('click', copySelectedImage);
+
+    const moreButton = $('#image-more');
+    const moreMenu = $('#image-more-menu');
+    const invertItem = $('#invert-editor-image');
+    const closeMoreMenu = () => {
+      moreMenu.hidden = true;
+      moreButton.focus({ preventScroll: true });
+    };
+    moreButton.addEventListener('click', () => {
+      if (!moreMenu.hidden) return closeMoreMenu();
+      if (!contentEl.contains(this.activeImage)) return;
+      invertItem.setAttribute('aria-checked', String(isInverted(this.activeImage)));
+      const rect = moreButton.getBoundingClientRect();
+      moreMenu.style.left = `${rect.left}px`;
+      moreMenu.style.top = `${rect.bottom + 4}px`;
+      moreMenu.hidden = false;
+      this.clampToViewport(moreMenu);
+      invertItem.focus({ preventScroll: true });
+    });
+    invertItem.addEventListener('click', () => {
+      const image = this.activeImage;
+      closeMoreMenu();
+      if (!contentEl.contains(image)) return;
+      // Text typed just before is its own step in the history.
+      this.saveRightEditorLocalState();
+      setInverted(image, !isInverted(image));
+      this.saveRightEditorLocalState();
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!moreMenu.contains(event.target) && !moreButton.contains(event.target)) moreMenu.hidden = true;
+    }, true);
+    moreMenu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' && event.key !== 'Tab') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMoreMenu();
+    });
     panelEl.addEventListener('keydown', event => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return;
       if (this.activeImage?.matches('table') || !contentEl.contains(this.activeImage) || event.target.closest('input, select, textarea') || editorSelection()?.toString()) return;

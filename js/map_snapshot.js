@@ -1,5 +1,6 @@
 import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
 import { webURL } from './rich_content.js';
+import { encodePicture, isInverted, setInverted } from './image_invert.js';
 
 // Keep the real HTML line boxes (including KaTeX and inline images) in the SVG.
 // PNG, PDF, Drive previews and the downloaded SVG all use this same snapshot.
@@ -125,7 +126,11 @@ function copyCard(node, width, height) {
   copy.querySelectorAll('.resize-handle, .img-resize-handle, .collapse-toggle, .node-visibility-control, .node-notes-popover, .katex-mathml').forEach(el => el.remove());
   const images = node.querySelectorAll('img');
   copy.querySelectorAll('img').forEach((img, i) => {
-    img.src = imageSource(images[i]);
+    if (isInverted(images[i])) {
+      // Not every browser applies a CSS filter inside an SVG picture.
+      img.src = encodePicture(images[i], images[i].dataset.mindflowDrawing ? 4 : 1, true);
+      setInverted(img, false);
+    } else img.src = imageSource(images[i]);
     img.removeAttribute('srcset');
     img.removeAttribute('loading');
   });

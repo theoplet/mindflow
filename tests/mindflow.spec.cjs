@@ -5129,3 +5129,120 @@ test('each map remembers for itself whether it is frozen', async ({ page, hasTou
   await expect(freeze).toHaveAttribute('aria-pressed', 'true');
   await expect(root).toBeVisible();
 });
+
+test('the menu of a selected image inverts its colors, and saving, exporting and copying keep them', async ({ page, hasTouch }) => {
+  const field = await openEmptyEditor(page);
+  await field.evaluate(async editor => {
+    const { makeDrawingImage } = await import('/js/drawing_svg.js');
+    const canvas = document.createElement('canvas');
+    canvas.width = 80; canvas.height = 40;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(0, 0, 40, 40); // The right half stays transparent.
+    const image = new Image();
+    image.className = 'inline-editor-image';
+    image.src = canvas.toDataURL('image/webp', 1);
+    image.style.width = '80px';
+    const drawing = makeDrawingImage([{ id: 'ink', tool: 'pen', color: '#ffffff', width: 20, points: [[0, 0], [60, 0]] }]);
+    editor.replaceChildren(image, document.createElement('br'), drawing);
+    await Promise.all([image.decode(), drawing.decode()]);
+    window.app.saveRightEditorLocalState();
+  });
+  const image = field.locator('img').first();
+  const source = await image.getAttribute('src');
+  const more = page.locator('#image-more');
+  const item = page.locator('#invert-editor-image');
+  const invert = async target => {
+    await activate(target, hasTouch);
+    await activate(more, hasTouch);
+    await expect(item).toBeInViewport();
+    await activate(item, hasTouch);
+    await expect(item).toBeHidden();
+  };
+
+  await expect(more).toBeHidden();
+  await invert(image);
+  await expect(image).toHaveCSS('filter', 'invert(1)');
+  await activate(more, hasTouch);
+  await expect(item).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await expect(item).toBeHidden();
+  await expect(page.locator('#right-editor-panel')).toHaveClass(/\bopen\b/);
+  await page.evaluate(() => window.app.undoRightEditor());
+  await expect(image).toHaveCSS('filter', 'none');
+  await page.evaluate(() => window.app.redoRightEditor());
+  await expect(image).toHaveCSS('filter', 'invert(1)');
+  await invert(image);
+  await expect(image).toHaveCSS('filter', 'none');
+  await expect(image).toHaveAttribute('src', source);
+  await invert(image);
+  await invert(field.locator('img').last());
+
+  // Other apps get the pixels as shown, MindFlow gets the original picture and the setting.
+  const copied = await field.evaluate(async editor => {
+    const clipboard = await import('/js/editor_image_clipboard.js');
+    const { readDocument } = await import('/js/document_paste.js');
+    const pixel = async (src, x, y) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return [...ctx.getImageData(canvas.width * x, canvas.height * y, 1, 1).data];
+    };
+    const [image, drawing] = editor.querySelectorAll('img');
+    const branch = document.createElement('div');
+    branch.innerHTML = clipboard.branchPictureHTML(image, clipboard.branchPictures([image]), 600);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', clipboard.editorImageClipboardHTML(image));
+    const one = clipboard.readEditorClipboardImage(clipboardData);
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    const html = clipboard.selectionHTML(range);
+    const outside = new DOMParser().parseFromString(html, 'text/html').images;
+    const pasted = [...readDocument(html, '').fragment.querySelectorAll('img')];
+    return {
+      left: await pixel(outside[0].src, .25, .5), right: (await pixel(outside[0].src, .75, .5))[3],
+      ink: await pixel(outside[1].src, .5, .5), branch: await pixel(branch.firstChild.src, .25, .5),
+      filters: [...outside].map(image => image.style.filter),
+      one: [one.src === image.src, one.inverted],
+      pasted: pasted.map(image => image.style.filter), drawing: !!pasted[1].dataset.mindflowDrawing && !!drawing
+    };
+  });
+  const near = (actual, expected) => actual.forEach((value, i) => expect(Math.abs(value - expected[i])).toBeLessThan(6));
+  near(copied.left, [0, 255, 255, 255]);
+  near(copied.branch, [0, 255, 255, 255]);
+  near(copied.ink, [0, 0, 0, 255]);
+  expect(copied.right).toBe(0);
+  expect(copied.filters).toEqual(['', '']);
+  expect(copied.one).toEqual([true, true]);
+  expect(copied.pasted).toEqual(['invert(1)', 'invert(1)']);
+  expect(copied.drawing).toBe(true);
+
+  await activate(page.locator('#btn-apply-right-editor'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  const shown = page.locator('.root-node .node-text img');
+  await expect(shown).toHaveCount(2);
+  await expect(shown.first()).toHaveCSS('filter', 'invert(1)');
+  await expect(shown.first()).toHaveAttribute('src', source);
+
+  // The exported picture has the colors of the map.
+  const exported = await page.evaluate(async () => {
+    const { createMapSVG } = await import('/js/map_snapshot.js');
+    const { svg } = await createMapSVG({ canvasEl: window.app.canvas.transform, svgEl: window.app.renderer.svg });
+    const image = svg.querySelector('.node-text img');
+    const copy = new Image();
+    copy.src = image.src;
+    await copy.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = copy.naturalWidth; canvas.height = copy.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(copy, 0, 0);
+    return { filter: image.style.filter, pixel: [...ctx.getImageData(20, 20, 1, 1).data] };
+  });
+  expect(exported.filter).toBe('');
+  near(exported.pixel, [0, 255, 255, 255]);
+});

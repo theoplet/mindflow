@@ -853,6 +853,10 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+/* The filter of an inverted picture also changes its outline, so start from the opposite color. */
+#right-editor-content img[data-editor-image-selected][style*="invert(1)"] {
+  outline-color: rgb(from var(--color-primary) calc(255 - r) calc(255 - g) calc(255 - b));
+}
 
 .free-connector-hit-area {
   stroke: transparent;

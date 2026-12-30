@@ -20,8 +20,8 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
-  <link rel="stylesheet" href="css/canvas.css?v=185.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=186.0">
+  <link rel="stylesheet" href="css/canvas.css?v=186.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=191.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -770,6 +770,7 @@
           <button id="edit-inline-drawing" type="button" class="btn btn-secondary" data-i18n="drawing.editNode" hidden>Edit drawing</button>
           <button id="move-editor-image" type="button" class="btn btn-secondary" aria-pressed="false" data-i18n="editor.moveImage">Move</button>
           <button id="copy-editor-image" type="button" class="btn btn-secondary" data-i18n="editor.copyImage">Sao chép ảnh</button>
+          <button id="image-more" type="button" class="btn btn-secondary" aria-haspopup="menu" aria-controls="image-more-menu" data-i18n-title="editor.imageMore" data-i18n-aria-label="editor.imageMore" title="More" aria-label="More">⋯</button>
         </div>
         <div id="right-editor-content" class="right-editor-content" role="textbox" aria-labelledby="node-content-label" data-i18n-placeholder="table.placeholder" aria-multiline="true" contenteditable="true" placeholder="Nhập chữ, dán ảnh hoặc bảng từ Excel…"></div>
       </div>
@@ -857,6 +858,10 @@
     <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="left" data-i18n="editor.alignLeft">Căn trái</button>
     <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="center" data-i18n="editor.alignCenter">Căn giữa</button>
     <button type="button" role="menuitem" tabindex="-1" class="dropdown-item" data-editor-command="right" data-i18n="editor.alignRight">Căn phải</button>
+  </div>
+
+  <div id="image-more-menu" role="menu" data-i18n-aria-label="editor.imageMore" hidden>
+    <button id="invert-editor-image" type="button" role="menuitemcheckbox" aria-checked="false" tabindex="-1" class="dropdown-item" data-i18n="editor.invertImage">Đảo màu</button>
   </div>
 
   <div id="canvas-background-modal" class="modal-overlay">
@@ -1597,7 +1602,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=188.0"></script>
+  <script type="module" src="js/app.js?v=191.0"></script>
 </body>
 </html>
 
