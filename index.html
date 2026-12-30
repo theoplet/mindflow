@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
   <link rel="stylesheet" href="css/canvas.css?v=185.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=184.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=186.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -411,11 +411,14 @@
       <button type="button" class="toolbar-btn" data-drawing-tool="highlighter" aria-pressed="false" data-i18n-title="drawing.highlighter" data-i18n-aria-label="drawing.highlighter" title="Highlighter">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 12 8-8 3 3-8 8m-3-3 3 3-3 3H6v-4l4-2zM5 18l-2 2h11"/></svg>
       </button>
+      <button type="button" class="toolbar-btn" data-drawing-tool="text" aria-pressed="false" data-i18n-title="drawing.text" data-i18n-aria-label="drawing.text" title="Text box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8V5h14v3M12 5v14M9 19h6"/></svg>
+      </button>
       <button type="button" class="toolbar-btn" data-drawing-tool="eraser" aria-pressed="false" data-i18n-title="drawing.eraser" data-i18n-aria-label="drawing.eraser" title="Eraser">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 19-4-4a2 2 0 0 1 0-3l7-7a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-5 5H8zm0-9 8 8m-2 1h7"/></svg>
       </button>
       <span class="toolbar-separator" aria-hidden="true"></span>
-      <input id="drawing-color" type="color" value="#4f7ffd" aria-label="Stroke color" title="Stroke color" data-i18n-title="drawing.color" data-i18n-aria-label="drawing.color">
+      <input id="drawing-color" type="color" value="#4f7ffd" aria-label="Color" title="Color" data-i18n-title="drawing.color" data-i18n-aria-label="drawing.color">
       <select id="drawing-width" aria-label="Stroke width" title="Stroke width" data-i18n-title="drawing.width" data-i18n-aria-label="drawing.width">
         <option value="2">2 px</option>
         <option value="4" selected>4 px</option>
@@ -423,6 +426,18 @@
         <option value="14">14 px</option>
         <option value="22">22 px</option>
         <option value="32">32 px</option>
+      </select>
+      <select id="drawing-text-size" aria-label="Text size" title="Text size" data-i18n-title="drawing.textSize" data-i18n-aria-label="drawing.textSize" hidden>
+        <option value="12">12 px</option>
+        <option value="14">14 px</option>
+        <option value="16">16 px</option>
+        <option value="20" selected>20 px</option>
+        <option value="24">24 px</option>
+        <option value="32">32 px</option>
+        <option value="40">40 px</option>
+        <option value="48">48 px</option>
+        <option value="64">64 px</option>
+        <option value="96">96 px</option>
       </select>
     </div>
     <button id="btn-close-drawing" type="button" class="toolbar-btn" data-i18n-title="drawing.exit" data-i18n-aria-label="drawing.exit" title="Exit drawing mode (Esc)">
@@ -1582,7 +1597,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=186.0"></script>
+  <script type="module" src="js/app.js?v=188.0"></script>
 </body>
 </html>
 
