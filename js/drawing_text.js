@@ -1,4 +1,5 @@
-import { MAX_TEXT_LENGTH, MIN_TEXT_WIDTH, MAX_TEXT_WIDTH, TEXT_FONT, clampPoint, getDrawingBounds, lineHeight, textSize } from './drawing_geometry.js';
+import { MAX_TEXT_LENGTH, MIN_TEXT_WIDTH, MAX_TEXT_WIDTH, TEXT_FONT, clampPoint, getDrawingBounds, lineHeight, textFrame, textSize } from './drawing_geometry.js';
+import { createTextFrame } from './drawing_svg.js';
 import { clamp, generateId } from './utils.js';
 
 // The box starts as wide as its letters need, so that as many words fit on a line at any size.
@@ -12,14 +13,14 @@ const PRESS_HEIGHT = 20;
 export class DrawingText {
   constructor(drawing) {
     this.drawing = drawing;
-    const { surface, color, size } = drawing;
+    const { surface, color, size, border } = drawing;
     // Using these leaves the box open.
-    this.controls = [color, size];
+    this.controls = [color, size, border];
     this.box = null;
 
-    // A press anywhere else finishes the box. Its color and size may be picked meanwhile.
+    // A press anywhere else finishes the box. Its color, size and border may be picked meanwhile.
     document.addEventListener('pointerdown', event => {
-      if (!this.box || event.target === this.box.field || this.controls.includes(event.target)) return;
+      if (!this.box || event.target === this.box.field || event.target === this.box.handle || this.controls.includes(event.target)) return;
       this.closedBy = event;
       this.finish();
     }, true);
@@ -28,14 +29,16 @@ export class DrawingText {
       if (this.box && event.target !== this.box.field) event.preventDefault();
     });
     color.addEventListener('input', () => {
-      if (this.box) this.box.field.style.color = color.value;
+      if (!this.box) return;
+      this.box.field.style.color = color.value;
+      this.restyle();
     });
     for (const control of this.controls) {
       control.addEventListener('change', () => this.box?.field.focus({ preventScroll: true }));
     }
   }
 
-  /** Show the chosen size on the open box. */
+  /** Show the chosen size and border on the open box. */
   restyle() {
     if (!this.box) return;
     const { size } = this.drawing.brushes.text;
@@ -47,6 +50,20 @@ export class DrawingText {
       this.box.autoWidth = defaultWidth(size);
       field.style.width = this.box.autoWidth + 'px';
     }
+  }
+
+  /** Draw the border of the open box as it will stay. Without one, a thin line shows the box while typing. */
+  drawFrame(height) {
+    const { field, outline } = this.box;
+    const look = this.drawing.brushes.text;
+    const plain = look.border === 'none';
+    const frame = createTextFrame(plain ? { ...look, border: 'solid' } : look, 0, 0, parseFloat(field.style.width), height);
+    if (plain) {
+      frame.setAttribute('stroke', 'var(--color-primary)');
+      frame.setAttribute('stroke-width', 1);
+      frame.setAttribute('vector-effect', 'non-scaling-stroke');
+    }
+    outline.firstChild.replaceChildren(frame);
   }
 
   at([x, y]) {
@@ -61,7 +78,7 @@ export class DrawingText {
   }
 
   element(stroke) {
-    return [...this.drawing.layer.querySelectorAll('text')].find(text => text.dataset.drawingId === stroke.id);
+    return [...this.drawing.layer.querySelectorAll('g[data-drawing-id]')].find(text => text.dataset.drawingId === stroke.id);
   }
 
   hover(event) {
@@ -114,18 +131,20 @@ export class DrawingText {
     } else if (text) {
       this.open(text);
     } else {
-      const { color, size } = this.drawing.brushes.text;
+      const { color, size, border } = this.drawing.brushes.text;
+      // A dragged box is the frame, and the text lies inside it.
+      const gap = textFrame({ size, border })?.gap || 0;
       this.open({
-        id: generateId(), tool: 'text', color, size, text: '',
-        width: dragged ? clamp(Math.round(Math.abs(end[0] - start[0])), MIN_TEXT_WIDTH, MAX_TEXT_WIDTH) : defaultWidth(size),
-        points: [dragged ? clampPoint(Math.min(start[0], end[0]), Math.min(start[1], end[1]))
+        id: generateId(), tool: 'text', color, size, border, text: '',
+        width: dragged ? clamp(Math.round(Math.abs(end[0] - start[0]) - gap * 2), MIN_TEXT_WIDTH, MAX_TEXT_WIDTH) : defaultWidth(size),
+        points: [dragged ? clampPoint(Math.min(start[0], end[0]) + gap, Math.min(start[1], end[1]) + gap)
           : clampPoint(start[0], start[1] - lineHeight(size) / 2)]
       }, !dragged);
     }
   }
 
   open(stroke, tapped = false) {
-    const { surface, color, size, brushes } = this.drawing;
+    const { surface, color, size, border, brushes } = this.drawing;
     const field = document.createElement('textarea');
     field.className = 'drawing-text-field';
     field.value = stroke.text;
@@ -136,6 +155,7 @@ export class DrawingText {
     Object.assign(field.style, { width: stroke.width + 'px', color: stroke.color });
     color.value = brushes.text.color = stroke.color;
     size.value = brushes.text.size = textSize(stroke);
+    border.value = brushes.text.border = stroke.border;
 
     // Keep the map, its shortcuts and the drawing surface out of the typing.
     for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'keyup', 'copy', 'cut', 'paste']) {
@@ -156,12 +176,41 @@ export class DrawingText {
 
     const text = this.element(stroke);
     if (text) text.style.visibility = 'hidden';
-    this.box = { stroke, field, text, autoWidth: tapped ? stroke.width : null };
+    // An SVG, because the browser rounds CSS borders to whole pixels before the map enlarges them.
+    const outline = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    outline.setAttribute('class', 'drawing-text-outline');
+    outline.append(document.createElementNS('http://www.w3.org/2000/svg', 'g'));
+    const handle = this.createHandle();
+    this.box = { stroke, field, outline, handle, text, autoWidth: tapped ? stroke.width : null };
     this.restyle();
-    surface.append(field);
+    surface.append(outline, field, handle);
     this.follow();
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
+  }
+
+  /** The grip on the right edge that sets the width. It keeps its size on screen at any zoom. */
+  createHandle() {
+    const handle = document.createElement('span');
+    handle.className = 'drawing-text-handle';
+    let grabbed = null;
+    handle.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.button !== 0) return;
+      handle.setPointerCapture(event.pointerId);
+      grabbed = { x: event.clientX, width: parseFloat(this.box.field.style.width) };
+    });
+    handle.addEventListener('pointermove', event => {
+      if (!grabbed || !this.box) return;
+      const matrix = this.drawing.layer.getScreenCTM();
+      if (!matrix?.a) return;
+      this.box.field.style.width = clamp(Math.round(grabbed.width + (event.clientX - grabbed.x) / matrix.a),
+        MIN_TEXT_WIDTH, MAX_TEXT_WIDTH) + 'px';
+      this.box.autoWidth = null;
+    });
+    handle.addEventListener('lostpointercapture', () => { grabbed = null; });
+    return handle;
   }
 
   /** Keep the open box over its place on the map while the map moves or zooms. */
@@ -172,13 +221,21 @@ export class DrawingText {
       const { left, top } = this.drawing.surface.getBoundingClientRect();
       const { x, y } = new DOMPoint(...stroke.points[0]).matrixTransform(matrix);
       field.style.transform = `translate(${x - left}px, ${y - top}px) scale(${matrix.a})`;
+      this.box.outline.firstChild.setAttribute('transform', `translate(${x - left} ${y - top}) scale(${matrix.a})`);
     }
     const content = field.value + '|' + field.offsetWidth;
     if (content !== this.box.content) {
       this.box.content = content;
       field.style.height = 'auto';
-      field.style.height = field.scrollHeight + 'px';
+      const line = lineHeight(this.drawing.brushes.text.size);
+      const height = Math.max(1, Math.round(field.scrollHeight / line)) * line;
+      field.style.height = height + 'px';
+      this.drawFrame(height);
     }
+    const edge = this.box.outline.firstChild.getBoundingClientRect();
+    const place = this.drawing.surface.getBoundingClientRect();
+    this.box.handle.style.transform =
+      `translate(${edge.right - place.left}px, ${edge.top + edge.height / 2 - place.top}px) translate(-50%, -50%)`;
     this.box.frame = requestAnimationFrame(() => this.follow());
   }
 
@@ -188,12 +245,14 @@ export class DrawingText {
     if (!box) return;
     this.box = null;
     cancelAnimationFrame(box.frame);
-    const { stroke, field, text } = box;
+    const { stroke, field, outline, handle, text } = box;
     const next = { ...stroke, text: field.value.trimEnd(), ...this.drawing.brushes.text,
       width: clamp(Math.round(parseFloat(field.style.width)), MIN_TEXT_WIDTH, MAX_TEXT_WIDTH) };
     field.remove();
+    outline.remove();
+    handle.remove();
     if (text) text.style.visibility = '';
-    if (!commit || ['text', 'color', 'size', 'width'].every(key => next[key] === stroke[key])) return;
+    if (!commit || ['text', 'color', 'size', 'border', 'width'].every(key => next[key] === stroke[key])) return;
     const { strokes, onCommit } = this.drawing;
     if (!next.text.trim()) {
       if (text) onCommit(strokes.filter(other => other !== stroke));

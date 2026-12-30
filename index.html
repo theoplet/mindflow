@@ -448,6 +448,12 @@
         <option value="64">64 px</option>
         <option value="96">96 px</option>
       </select>
+      <select id="drawing-text-border" aria-label="Text box border" title="Text box border" data-i18n-title="drawing.border" data-i18n-aria-label="drawing.border" hidden>
+        <option value="none" data-i18n="drawing.borderNone">No border</option>
+        <option value="solid" data-i18n="drawing.borderSolid">Solid</option>
+        <option value="dashed" data-i18n="drawing.borderDashed">Dashed</option>
+        <option value="dotted" data-i18n="drawing.borderDotted" selected>Dotted</option>
+      </select>
     </div>
     <button id="btn-close-drawing" type="button" class="toolbar-btn" data-i18n-title="drawing.exit" data-i18n-aria-label="drawing.exit" title="Exit drawing mode (Esc)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -1607,7 +1613,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=190.0"></script>
+  <script type="module" src="js/app.js?v=191.0"></script>
 </body>
 </html>
 

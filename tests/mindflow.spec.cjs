@@ -2653,7 +2653,7 @@ test('text boxes are typed, recolored, moved, erased and kept with the map', asy
   await activate(page.locator('#btn-drawing'), hasTouch);
   await activate(textTool, hasTouch);
   await expect(tools.locator('#drawing-width')).toBeHidden();
-  for (const id of ['#drawing-color', '#drawing-text-size']) await expect(tools.locator(id)).toBeInViewport({ ratio: 1 });
+  for (const id of ['#drawing-color', '#drawing-text-size', '#drawing-text-border']) await expect(tools.locator(id)).toBeInViewport({ ratio: 1 });
 
   await tap(x, y);
   await expect(field).toBeFocused();
@@ -2709,6 +2709,58 @@ test('text boxes are typed, recolored, moved, erased and kept with the map', asy
   await activate(textTool, hasTouch);
   await expect(field).toHaveCount(0);
   expect(await saved()).toEqual([]);
+});
+
+test('a text box has a dotted border by default, which can be changed or removed', async ({ page, hasTouch }) => {
+  const tools = page.locator('#drawing-tools');
+  const field = page.locator('.drawing-text-field');
+  const frame = page.locator('#svg-drawings g[data-drawing-id] rect');
+  const border = tools.locator('#drawing-text-border');
+  const { width, height } = page.viewportSize();
+  const x = Math.round(width * 0.2), y = Math.round(height * 0.66);
+  const tap = (x, y) => hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await activate(tools.locator('[data-drawing-tool="text"]'), hasTouch);
+  await expect(border).toHaveValue('dotted');
+  await tap(x, y);
+  await page.keyboard.type('Viền');
+  // The place is read in one step, because typing redraws the border.
+  const shape = selector => page.evaluate(selector => {
+    const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+    return [x, y, width, height];
+  }, selector);
+  const typed = page.locator('.drawing-text-outline rect');
+  await expect(typed).toHaveAttribute('stroke-dasharray', '0 3.2');
+  const whileTyping = await shape('.drawing-text-outline rect');
+  await page.keyboard.press('Escape');
+  await expect(frame).toHaveAttribute('stroke-dasharray', '0 3.2');
+  // The border is as thick as the letters: 0.08 of their size.
+  await expect(frame).toHaveAttribute('stroke-width', '1.6');
+  // The border stays where it was while typing.
+  const drawn = await shape('#svg-drawings g[data-drawing-id] rect');
+  whileTyping.forEach((value, index) => expect(Math.abs(value - drawn[index])).toBeLessThan(1));
+
+  for (const [value, dashes] of [['dashed', /^4\.8\d* 3\.2$/], ['solid', /^$/], ['none', null]]) {
+    await tap(x + 5, y);
+    await expect(field).toBeFocused();
+    await border.selectOption(value);
+    await expect(field).toBeFocused();
+    await page.keyboard.press('Escape');
+    if (!dashes) await expect(frame).toHaveCount(0);
+    else expect(await frame.getAttribute('stroke-dasharray') || '').toMatch(dashes);
+  }
+  // The grip sets the width.
+  await tap(x + 5, y);
+  const touch = hasTouch ? await page.context().newCDPSession(page) : null;
+  const grip = await page.locator('.drawing-text-handle').boundingBox();
+  const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
+  await drawGesture(page, touch, [from, { x: from.x - 50, y: from.y }, { x: from.x - 100, y: from.y }]);
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Escape');
+  const { drawings, scale } = await page.evaluate(() => ({ drawings: window.app.mindmap.drawings, scale: window.app.canvas.scale }));
+  expect(Math.abs(drawings[0].width - (240 - 100 / scale))).toBeLessThan(2);
+  await expect(page.locator('#svg-drawings text')).toHaveText('Viền');
+  expect(await page.evaluate(() => window.app.mindmap.drawings.map(drawing => drawing.border))).toEqual(['none']);
 });
 
 test('the smallest drawn text keeps its size and can still be pressed', async ({ page, hasTouch }) => {

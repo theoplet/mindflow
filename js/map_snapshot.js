@@ -240,7 +240,7 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
     committed[0].removeAttribute('mask');
     // Text being edited or moved is drawn as it was last kept.
     for (const group of committed) {
-      for (const text of group.querySelectorAll('text')) {
+      for (const text of group.querySelectorAll('g[data-drawing-id]')) {
         text.style.visibility = '';
         text.removeAttribute('transform');
       }
