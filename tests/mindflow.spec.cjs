@@ -539,6 +539,24 @@ test('auto-layout only arranges the nodes after the selected one', async ({ page
   await page.evaluate(() => window.app.undo());
   expect(await places()).toEqual(before);
 
+  // One level: the direct children go to their places and take the nodes after them along.
+  const level = page.locator('#btn-auto-layout + #btn-auto-layout-level');
+  await page.evaluate(id => window.app.mindmap.selectNode(id, true), ids.branch);
+  await activate(level, hasTouch);
+  const one = await places();
+  for (const name of ['root', 'branch', 'other', 'o', 'topic']) expect(one[name], name).toEqual(before[name]);
+  for (const name of ['a', 'b']) expect(one[name]).toEqual(after[name]);
+  for (const name of ['a1', 'a2']) {
+    expect([one[name].x - one.a.x, one[name].y - one.a.y]).toEqual([before[name].x - before.a.x, before[name].y - before.a.y]);
+  }
+  await page.evaluate(() => window.app.undo());
+  expect(await places()).toEqual(before);
+  await page.evaluate(id => window.app.handleContextMenu(id, { clientX: 40, clientY: 120 }), ids.branch);
+  await activate(page.locator('#context-menu [data-action="layoutBranch"] + [data-action="layoutLevel"]'), hasTouch);
+  expect(await places()).toEqual(one);
+  await page.evaluate(() => window.app.undo());
+  expect(await places()).toEqual(before);
+
   // A group is laid out as one step.
   await page.evaluate(ids => window.app.mindmap.setSelection([ids.a, ids.other], true), ids);
   await activate(button, hasTouch);

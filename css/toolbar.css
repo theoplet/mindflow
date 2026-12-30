@@ -109,13 +109,13 @@
 #toolbar #canvas-palette { width: 170px; height: 44px; font-size: 16px; }
 
 /* Give the larger buttons the room first, so a 1536px screen shows them all. */
-@media (max-width: 1960px) {
+@media (max-width: 2016px) {
   #toolbar { gap: 0; padding-inline: 8px; }
   #toolbar .toolbar-group { gap: 0; }
   #toolbar > .toolbar-separator { margin-inline: 2px; }
   #toolbar .logo, #toolbar .logo + .toolbar-separator { display: none; }
-  #toolbar #map-name { width: clamp(110px, calc(50vw - 654px), 185px); }
-  #toolbar #canvas-palette { width: clamp(100px, calc(50vw - 668px), 170px); }
+  #toolbar #map-name { width: clamp(88px, calc(50vw - 680px), 185px); }
+  #toolbar #canvas-palette { width: clamp(72px, calc(50vw - 696px), 170px); }
 }
 
 .toolbar-btn {

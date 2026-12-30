@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
   <link rel="stylesheet" href="css/canvas.css?v=185.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=186.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=190.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -354,6 +354,9 @@
       <button id="btn-auto-layout" class="toolbar-btn" data-tooltip="Auto-layout the selected branch" data-i18n-title="toolbar.layoutBranch">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
       </button>
+      <button id="btn-auto-layout-level" class="toolbar-btn" data-tooltip="Auto-Layout 1 Level" data-i18n-title="toolbar.layoutLevel">
+        <svg viewBox="0 0 24 24"><rect x="2" y="9" width="7" height="6" rx="1"/><rect x="15" y="3" width="7" height="6" rx="1"/><rect x="15" y="15" width="7" height="6" rx="1"/><path d="M9 12h3M15 6h-3v12h3"/></svg>
+      </button>
       <button id="btn-fit-view" class="toolbar-btn" data-tooltip="Fit to View (Ctrl+0)" data-i18n-title="toolbar.fitView">
         <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
       </button>
@@ -546,6 +549,7 @@
     <div class="dropdown-item" data-action="citedBy"><span aria-hidden="true">❝</span><span data-i18n="context.citedBy">Where it is cited</span><span id="context-cited-count" class="shortcut"></span></div>
     <div class="dropdown-item" data-action="copyFormulas"><span aria-hidden="true">∑</span><span id="context-formula-copy" data-i18n="context.formulasPicture">Formulas are copied as: picture</span></div>
     <div class="dropdown-item" data-action="layoutBranch"><span aria-hidden="true">📍</span><span data-i18n="toolbar.layoutBranch">Auto-layout the selected branch</span></div>
+    <div class="dropdown-item" data-action="layoutLevel"><span aria-hidden="true">📌</span><span data-i18n="toolbar.layoutLevel">Auto-Layout 1 Level</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="addChild"><span>➕</span><span data-i18n="context.addChild">Add Child Node</span><span class="shortcut">Tab</span></div>
     <div class="dropdown-item" data-action="addSibling"><span>➕</span><span data-i18n="context.addSibling">Add Sibling Node</span><span class="shortcut">Enter</span></div>
@@ -1597,7 +1601,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=188.0"></script>
+  <script type="module" src="js/app.js?v=190.0"></script>
 </body>
 </html>
 

@@ -465,15 +465,17 @@ export class MindMap {
    * where it is, and nothing outside its branch is rearranged.
    * @param {string} nodeId
    * @param {Function} childrenOf - Returns a node's children from top to bottom.
+   * @param {boolean} oneLevel - Only its direct children. The nodes after them keep
+   *   their places relative to them, and the node itself keeps its size.
    */
-  layoutBranch(nodeId, childrenOf) {
+  layoutBranch(nodeId, childrenOf, oneLevel = false) {
     const top = this.findNode(nodeId);
     if (!top) return;
-    this._traverseTree(top, node => {
-      // Before the positions below it are cleared, because they give the order.
-      node.children = childrenOf(node);
-    });
-    this._traverseTree(top, node => {
+    const visit = change => oneLevel ? top.children.forEach(change) : this._traverseTree(top, change);
+    // Before the positions are cleared, because they give the order.
+    if (oneLevel) top.children = childrenOf(top);
+    else visit(node => { node.children = childrenOf(node); });
+    visit(node => {
       if (node !== top) {
         delete node.customX;
         delete node.customY;
