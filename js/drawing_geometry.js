@@ -11,7 +11,7 @@ export const MAX_TEXT_WIDTH = 4096;
 // A drawing inside a node is a picture, which only sees fonts of the device.
 export const TEXT_FONT = 'Arial, Helvetica, sans-serif';
 export const TEXT_SIZE = 20;
-const MIN_TEXT_SIZE = 8;
+const MIN_TEXT_SIZE = 2;
 const MAX_TEXT_SIZE = 200;
 
 export const textSize = stroke => stroke.size ?? TEXT_SIZE;
@@ -19,8 +19,8 @@ export const lineHeight = size => size * 1.3;
 
 const MAX_WIDTHS = { pen: MAX_STROKE_WIDTH, highlighter: MAX_STROKE_WIDTH, eraser: MAX_ERASER_WIDTH, text: MAX_TEXT_WIDTH };
 
-export function clampPoint(x, y) {
-  return [x, y].map(value => Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, Math.round(value * 10) / 10)));
+export function clampPoint(x, y, steps = 10) {
+  return [x, y].map(value => Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, Math.round(value * steps) / steps)));
 }
 
 export const isInk = stroke => stroke.tool !== 'eraser' && stroke.tool !== 'text';

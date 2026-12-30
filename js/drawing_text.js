@@ -1,10 +1,12 @@
 import { MAX_TEXT_LENGTH, MIN_TEXT_WIDTH, MAX_TEXT_WIDTH, TEXT_FONT, clampPoint, getDrawingBounds, lineHeight, textSize } from './drawing_geometry.js';
 import { clamp, generateId } from './utils.js';
 
-// Larger letters start in a wider box, so that as many words fit on a line.
-const defaultWidth = size => Math.round(240 * Math.max(1, size / 20));
+// The box starts as wide as its letters need, so that as many words fit on a line at any size.
+const defaultWidth = size => Math.max(MIN_TEXT_WIDTH, Math.round(size * 12));
 // Screen pixels a press may wander and still count as a tap.
 const TAP_REACH = 6;
+// The least height, in screen pixels, at which a box is easy to press.
+const PRESS_HEIGHT = 20;
 
 /** The text tool: press or drag to make a box, press a box to edit it, drag a box to move it. */
 export class DrawingText {
@@ -48,10 +50,13 @@ export class DrawingText {
   }
 
   at([x, y]) {
+    const matrix = this.drawing.layer.getScreenCTM();
+    const pressHeight = PRESS_HEIGHT / Math.hypot(matrix.a, matrix.b);
     return this.drawing.strokes.findLast(stroke => {
       if (stroke.tool !== 'text') return false;
       const box = getDrawingBounds(stroke);
-      return x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
+      const spare = Math.max(0, pressHeight - (box.maxY - box.minY)) / 2;
+      return x >= box.minX && x <= box.maxX && y >= box.minY - spare && y <= box.maxY + spare;
     });
   }
 

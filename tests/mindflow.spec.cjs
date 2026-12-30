@@ -2711,6 +2711,34 @@ test('text boxes are typed, recolored, moved, erased and kept with the map', asy
   expect(await saved()).toEqual([]);
 });
 
+test('the smallest drawn text keeps its size and can still be pressed', async ({ page, hasTouch }) => {
+  const tools = page.locator('#drawing-tools');
+  const field = page.locator('.drawing-text-field');
+  const text = page.locator('#svg-drawings text');
+  const { width, height } = page.viewportSize();
+  const x = Math.round(width * 0.2), y = Math.round(height * 0.66);
+  const tap = (x, y) => hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await activate(tools.locator('[data-drawing-tool="text"]'), hasTouch);
+  await tools.locator('#drawing-text-size').selectOption('2');
+  await tap(x, y);
+  await page.keyboard.type('Chữ rất nhỏ');
+  await expect(field).toHaveCSS('font-size', '2px');
+  await page.keyboard.press('Escape');
+  await expect(text).toHaveAttribute('font-size', '2');
+  const scale = await page.evaluate(() => window.app.canvas.scale);
+  expect((await text.boundingBox()).height / scale).toBeLessThan(5);
+  // A press a few pixels off the letters still opens them.
+  await tap(x + 5, y + 7);
+  await expect(field).toHaveValue('Chữ rất nhỏ');
+  await expect(tools.locator('#drawing-text-size')).toHaveValue('2');
+  await page.keyboard.press('Escape');
+  // The map zooms in to ten times its size, where this text is easy to read.
+  await page.evaluate(([x, y]) => window.app.canvas.zoomAtPoint(99, x, y), [x, y]);
+  await expect(page.locator('#zoom-level')).toHaveText('1000%');
+  expect((await text.boundingBox()).height).toBeGreaterThan(18);
+});
+
 test('drawn text wraps as it was typed and shows in node pictures and exports', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { makeDrawingImage, imageDrawing } = await import('/js/drawing_svg.js');
