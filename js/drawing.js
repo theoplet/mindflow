@@ -169,7 +169,8 @@ export class Drawing {
     const matrix = this.layer.getScreenCTM();
     if (!matrix || !Math.hypot(matrix.a, matrix.b)) return null;
     const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    return clampPoint(x, y);
+    // Close up, a tenth of a map unit is as wide as a screen pixel.
+    return clampPoint(x, y, Math.hypot(matrix.a, matrix.b) > 3 ? 100 : 10);
   }
 
   beginGesture(event) {

@@ -19,8 +19,8 @@ export const lineHeight = size => size * 1.3;
 
 const MAX_WIDTHS = { pen: MAX_STROKE_WIDTH, highlighter: MAX_STROKE_WIDTH, eraser: MAX_ERASER_WIDTH, text: MAX_TEXT_WIDTH };
 
-export function clampPoint(x, y) {
-  return [x, y].map(value => Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, Math.round(value * 10) / 10)));
+export function clampPoint(x, y, steps = 10) {
+  return [x, y].map(value => Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, Math.round(value * steps) / steps)));
 }
 
 export const isInk = stroke => stroke.tool !== 'eraser' && stroke.tool !== 'text';

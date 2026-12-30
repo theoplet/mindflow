@@ -2646,6 +2646,11 @@ test('the smallest drawn text keeps its size and can still be pressed', async ({
   await tap(x + 5, y + 7);
   await expect(field).toHaveValue('Chữ rất nhỏ');
   await expect(tools.locator('#drawing-text-size')).toHaveValue('2');
+  await page.keyboard.press('Escape');
+  // The map zooms in to ten times its size, where this text is easy to read.
+  await page.evaluate(([x, y]) => window.app.canvas.zoomAtPoint(99, x, y), [x, y]);
+  await expect(page.locator('#zoom-level')).toHaveText('1000%');
+  expect((await text.boundingBox()).height).toBeGreaterThan(18);
 });
 
 test('drawn text wraps as it was typed and shows in node pictures and exports', async ({ page }) => {
