@@ -3119,6 +3119,104 @@ test('a node drawing stays editable and follows node editor save and cancel', as
   await expect(strokes).toHaveCount(1);
 });
 
+test('a drawing takes less room once part of it is erased, and undo gives the room back', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  // In a node: two strokes, of which the far one is rubbed out in short movements.
+  await openRootEditor(page, hasTouch);
+  if (hasTouch) await revealEditorFormatting(page);
+  await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+  const modal = page.locator('#node-drawing-modal');
+  await expect(modal.getByRole('dialog')).toBeVisible();
+  await modal.getByRole('dialog').evaluate(dialog => Promise.allSettled(dialog.getAnimations().map(animation => animation.finished)));
+  const field = page.locator('#right-editor-content');
+  const preview = field.locator('img[data-mindflow-drawing]');
+  const pad = await modal.locator('#node-drawing-surface').boundingBox();
+  const x = Math.round(pad.x + pad.width * 0.2);
+  const far = Math.round(pad.x + pad.width * 0.8);
+  const y = Math.round(pad.y + pad.height * 0.5);
+  await drawGesture(page, touch, [{ x, y: y - 20 }, { x: x + Math.round(pad.width * 0.15), y: y + 20 }]);
+  await drawGesture(page, touch, [{ x: far, y: y - 30 }, { x: far, y: y + 30 }]);
+  await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
+  const size = () => preview.evaluate(async image => {
+    await image.decode();
+    const [, , width] = atob(image.src.split(',')[1]).match(/viewBox="([^"]*)"/)[1].split(' ').map(Number);
+    return { width: image.offsetWidth, scale: image.offsetWidth / width };
+  });
+  const before = await size();
+
+  await activate(preview, hasTouch);
+  await activate(page.locator('#edit-inline-drawing'), hasTouch);
+  await modal.getByRole('dialog').evaluate(dialog => Promise.allSettled(dialog.getAnimations().map(animation => animation.finished)));
+  await activate(modal.locator('[data-drawing-tool="eraser"]'), hasTouch);
+  await modal.locator('#node-drawing-width').selectOption('32');
+  const ink = await modal.locator('[data-drawing-id]').last().evaluate(path => path.getBoundingClientRect().toJSON());
+  const middle = ink.x + ink.width / 2;
+  await drawGesture(page, touch, [{ x: middle, y: ink.y - 10 }, { x: middle, y: ink.y + ink.height / 2 }]);
+  await drawGesture(page, touch, [{ x: middle, y: ink.y + ink.height / 2 - 5 }, { x: middle, y: ink.bottom + 10 }]);
+  await expect(modal.locator('[data-drawing-id]')).toHaveCount(1);
+  await activate(modal.locator('#btn-apply-node-drawing'), hasTouch);
+  const after = await size();
+  expect(after.width).toBeLessThan(before.width / 2);
+  expect(Math.abs(after.scale - before.scale)).toBeLessThan(before.scale * 0.1);
+  await activate(page.locator('#btn-cancel-right-editor'), hasTouch);
+
+  // On the map: Fit to View and exports no longer count the erased half, and undo counts it again.
+  const room = () => page.evaluate(async () => {
+    const { createMapSVG } = await import('/js/map_snapshot.js');
+    const { bounds } = await createMapSVG({ canvasEl: document.querySelector('#canvas-transform'), svgEl: document.querySelector('#svg-connectors') });
+    return { fit: Math.round(window.app.lastBounds.maxX), exported: Math.round(bounds.x + bounds.width) };
+  });
+  await page.evaluate(() => window.app.drawing.onCommit([{ id: 'line', tool: 'pen', color: '#ff0000', width: 4, points: [[0, 3000], [9000, 3000]] }]));
+  const whole = await room();
+  expect(whole.fit).toBe(9002);
+  await page.evaluate(() => window.app.drawing.onCommit([...window.app.mindmap.drawings,
+    { id: 'cut', tool: 'eraser', color: '#000000', width: 400, points: [[4000, 3000], [9000, 3000]] }]));
+  const half = await room();
+  expect(half.fit).toBeLessThan(3810);
+  expect(whole.exported - half.exported).toBeGreaterThan(5000);
+  await page.evaluate(() => window.app.undo());
+  expect(await room()).toEqual(whole);
+});
+
+test('only the eraser goes up to 512 px, and it clears that much at any zoom', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  const tools = page.locator('#drawing-tools');
+  const width = tools.locator('#drawing-width');
+  const widths = () => width.locator('option').evaluateAll(options => options.map(option => Number(option.value)));
+  const brush = [2, 4, 8, 14, 22, 32];
+  expect(await widths()).toEqual(brush);
+  await activate(tools.locator('[data-drawing-tool="eraser"]'), hasTouch);
+  expect(await widths()).toEqual([...brush, 64, 128, 256, 512]);
+  await expect(width).toHaveValue('22');
+  await width.selectOption('512');
+  await activate(tools.locator('[data-drawing-tool="pen"]'), hasTouch);
+  expect(await widths()).toEqual(brush);
+  await expect(width).toHaveValue('4');
+
+  // At 5% zoom, 512 px on the screen are 10240 map units.
+  await page.evaluate(() => {
+    const { canvas, drawing } = window.app;
+    canvas.scale = 0.05;
+    canvas.applyTransform();
+    drawing.onCommit([{ id: 'line', tool: 'pen', color: '#ff0000', width: 4, points: [[-20000, 0], [20000, 0]] }]);
+  });
+  await activate(tools.locator('[data-drawing-tool="eraser"]'), hasTouch);
+  await expect(width).toHaveValue('512');
+  const at = await page.locator('#svg-drawings').evaluate(layer => {
+    const { x, y } = new DOMPoint(0, 0).matrixTransform(layer.getScreenCTM());
+    return { x, y };
+  });
+  await drawGesture(page, touch, [at, { x: at.x + 1, y: at.y }]);
+  const cut = await page.evaluate(() => window.app.mindmap.drawings.at(-1));
+  expect(cut.tool).toBe('eraser');
+  expect(cut.width).toBeCloseTo(10240, 1);
+  await activate(tools.locator('#btn-close-drawing'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  expect(await page.evaluate(() => window.app.mindmap.drawings.map(drawing => Math.round(drawing.width)))).toEqual([4, 10240]);
+});
+
 test('an existing node drawing can move from below the text into a sentence', async ({ page, hasTouch }) => {
   await page.evaluate(() => {
     const map = window.app.mindmap;

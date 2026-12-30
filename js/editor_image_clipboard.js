@@ -1,5 +1,5 @@
 import { portableTables } from './table_clipboard.js';
-import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+import { drawingFrame, imageDrawing, makeDrawingImage } from './drawing_svg.js';
 import { hasVideo } from './map_videos.js';
 import { encodePicture, isInverted, pictureCanvas, setInverted } from './image_invert.js';
 
@@ -170,7 +170,7 @@ export function readEditorClipboardImage(clipboard) {
   if (!drawing.length && (!src || !inlineImage.test(src))) return null;
 
   const width = Number(image.getAttribute('width'));
-  return { src: drawing.length ? makeDrawingImage(drawing).src : src, drawing, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt, video: copiedVideo(image), inverted: copiedInversion(image) };
+  return { src: drawing.length ? makeDrawingImage(drawing, drawingFrame(image)).src : src, drawing, width: Number.isFinite(width) && width > 0 ? Math.max(24, Math.min(1600, Math.round(width))) : 160, alt: image.alt, video: copiedVideo(image), inverted: copiedInversion(image) };
 }
 
 function imagePNG(image) {
