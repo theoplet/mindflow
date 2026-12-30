@@ -461,22 +461,6 @@ export class MindMap {
   }
 
   /**
-   * Put one node back in its automatic place. That place follows the stored order,
-   * so its siblings are first stored in the order they stand on the map.
-   * @param {string} nodeId
-   * @param {Function} childrenOf - Returns a node's children from top to bottom.
-   */
-  resetPosition(nodeId, childrenOf) {
-    const node = this.findNode(nodeId);
-    if (!node) return;
-    const parent = this.getParent(nodeId);
-    if (parent) parent.children = childrenOf(parent);
-    this._clearPosition(node);
-    this._clearSize(node);
-    this.emit('structureChanged', { root: this.root, roots: this.roots });
-  }
-
-  /**
    * Put every node after this one back in its automatic place. The node itself stays
    * where it is, and nothing outside its branch is rearranged.
    * @param {string} nodeId
@@ -490,24 +474,18 @@ export class MindMap {
       node.children = childrenOf(node);
     });
     this._traverseTree(top, node => {
-      if (node !== top) this._clearPosition(node);
-      this._clearSize(node);
+      if (node !== top) {
+        delete node.customX;
+        delete node.customY;
+        delete node.relativeX;
+        delete node.relativeY;
+      }
+      delete node.customWidth;
+      delete node.customHeight;
+      delete node.measuredWidth;
+      delete node.measuredHeight;
     });
     this.emit('structureChanged', { root: this.root, roots: this.roots });
-  }
-
-  _clearPosition(node) {
-    delete node.customX;
-    delete node.customY;
-    delete node.relativeX;
-    delete node.relativeY;
-  }
-
-  _clearSize(node) {
-    delete node.customWidth;
-    delete node.customHeight;
-    delete node.measuredWidth;
-    delete node.measuredHeight;
   }
 
   toggleCollapse(nodeId) {

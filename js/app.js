@@ -34,7 +34,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=187.0';
+import { I18n } from './i18n.js?v=188.0';
 import { AI } from './ai.js';
 import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=186.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -1612,12 +1612,6 @@ export class App {
     return [...this.mindmap.roots].sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0));
   }
 
-  /** Put one node back in its place beside its parent, keeping the order from top to bottom. */
-  autoLayout(nodeId) {
-    this.mindmap.resetPosition(nodeId, node => this.childrenByHeight(node));
-    this.renderMap();
-  }
-
   /** Lay out all nodes after the selected one, or after each one of a group. */
   autoLayoutSelection() {
     const selected = this.selectedBranches();
@@ -2718,10 +2712,8 @@ export class App {
               this.autofitNode(selected.id);
             }
             break;
-          case 'resetPosition':
-            if (selected) {
-              this.autoLayout(selected.id);
-            }
+          case 'layoutBranch':
+            this.autoLayoutSelection();
             break;
         }
       });

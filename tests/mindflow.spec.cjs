@@ -444,10 +444,10 @@ test('auto-layout keeps the order of nodes by height instead of by creation', as
   await page.evaluate(id => window.app.mindmap.toggleCollapse(id), ids.d);
   await expect.poll(() => order(['x', 'y'])).toBe('yx');
 
-  // Laying out a single node takes the place at its height too.
+  // A node dragged after the last layout takes the place at its height too.
   await place('b', 'parent', 'd', -200);
   await expect.poll(() => order(all)).toBe('bdac');
-  await page.evaluate(id => window.app.autoLayout(id), ids.b);
+  await reset();
   expect(await moved()).toBe(0);
   await expect.poll(() => order(all)).toBe('bdac');
 
@@ -527,6 +527,15 @@ test('auto-layout only arranges the nodes after the selected one', async ({ page
   expect(after.b.y + after.b.height).toBeLessThan(after.a.y);
   expect(after.a2.y + after.a2.height).toBeLessThan(after.a1.y);
 
+  await page.evaluate(() => window.app.undo());
+  expect(await places()).toEqual(before);
+
+  // The command in the node menu does the same. It stands right under the formula choice.
+  const command = page.locator('#context-menu [data-action="copyFormulas"] + [data-action="layoutBranch"]');
+  await page.evaluate(id => window.app.handleContextMenu(id, { clientX: 40, clientY: 120 }), ids.branch);
+  await activate(command, hasTouch);
+  await expect(page.locator('#context-menu')).toBeHidden();
+  expect(await places()).toEqual(after);
   await page.evaluate(() => window.app.undo());
   expect(await places()).toEqual(before);
 
