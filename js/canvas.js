@@ -16,7 +16,7 @@ export class Canvas {
     this.translateX = initialW / 2;
     this.translateY = initialH / 2;
     this.minScale = 0.01;
-    this.maxScale = 3;
+    this.maxScale = 10;
     
     this.isPanning = false;
     this.lastPanX = 0;

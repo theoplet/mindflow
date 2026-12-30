@@ -351,8 +351,11 @@
 
     <!-- View controls -->
     <div class="toolbar-group">
-      <button id="btn-auto-layout" class="toolbar-btn active-toggle" data-tooltip="Smart Auto-Layout (Toggle)" data-i18n-title="toolbar.autoLayout">
+      <button id="btn-auto-layout" class="toolbar-btn" data-tooltip="Auto-layout the selected branch" data-i18n-title="toolbar.layoutBranch">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      </button>
+      <button id="btn-auto-layout-level" class="toolbar-btn" data-tooltip="Auto-Layout 1 Level" data-i18n-title="toolbar.layoutLevel">
+        <svg viewBox="0 0 24 24"><rect x="2" y="9" width="7" height="6" rx="1"/><rect x="15" y="3" width="7" height="6" rx="1"/><rect x="15" y="15" width="7" height="6" rx="1"/><path d="M9 12h3M15 6h-3v12h3"/></svg>
       </button>
       <button id="btn-fit-view" class="toolbar-btn" data-tooltip="Fit to View (Ctrl+0)" data-i18n-title="toolbar.fitView">
         <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
@@ -428,6 +431,12 @@
         <option value="32">32 px</option>
       </select>
       <select id="drawing-text-size" aria-label="Text size" title="Text size" data-i18n-title="drawing.textSize" data-i18n-aria-label="drawing.textSize" hidden>
+        <option value="2">2 px</option>
+        <option value="3">3 px</option>
+        <option value="4">4 px</option>
+        <option value="6">6 px</option>
+        <option value="8">8 px</option>
+        <option value="10">10 px</option>
         <option value="12">12 px</option>
         <option value="14">14 px</option>
         <option value="16">16 px</option>
@@ -545,6 +554,8 @@
     <div class="dropdown-item" data-action="properties"><span>⚙️</span><span data-i18n="props.title">Properties</span></div>
     <div class="dropdown-item" data-action="citedBy"><span aria-hidden="true">❝</span><span data-i18n="context.citedBy">Where it is cited</span><span id="context-cited-count" class="shortcut"></span></div>
     <div class="dropdown-item" data-action="copyFormulas"><span aria-hidden="true">∑</span><span id="context-formula-copy" data-i18n="context.formulasPicture">Formulas are copied as: picture</span></div>
+    <div class="dropdown-item" data-action="layoutBranch"><span aria-hidden="true">📍</span><span data-i18n="toolbar.layoutBranch">Auto-layout the selected branch</span></div>
+    <div class="dropdown-item" data-action="layoutLevel"><span aria-hidden="true">📌</span><span data-i18n="toolbar.layoutLevel">Auto-Layout 1 Level</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="addChild"><span>➕</span><span data-i18n="context.addChild">Add Child Node</span><span class="shortcut">Tab</span></div>
     <div class="dropdown-item" data-action="addSibling"><span>➕</span><span data-i18n="context.addSibling">Add Sibling Node</span><span class="shortcut">Enter</span></div>
@@ -557,7 +568,6 @@
     <div class="dropdown-item" data-action="cut"><span>✂️</span><span data-i18n="context.cut">Cut Branch</span><span class="shortcut">Ctrl+X</span></div>
     <div class="dropdown-item" data-action="paste"><span>📄</span><span data-i18n="context.paste">Paste Branch</span><span class="shortcut">Ctrl+V</span></div>
     <div class="dropdown-item" data-action="paste-outline"><span aria-hidden="true">≡</span><span data-i18n="outline.read">Paste from Word</span></div>
-    <div class="dropdown-item" data-action="resetPosition"><span>📍</span><span data-i18n="toolbar.autoLayout">Auto-Layout Node</span></div>
     <div class="dropdown-item" data-action="autofitNode"><span>📐</span><span data-i18n="context.autofit">Auto-Fit Kích Thước Node</span></div>
     <div style="height: 1px; background: var(--color-border); margin: 4px 6px;"></div>
     <div class="dropdown-item" data-action="delete" style="color: #EF4444;"><span>🗑️</span><span data-i18n="context.delete">Delete Node</span><span class="shortcut">Del</span></div>
@@ -1602,7 +1612,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=191.0"></script>
+  <script type="module" src="js/app.js?v=192.0"></script>
 </body>
 </html>
 
