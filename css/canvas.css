@@ -936,26 +936,26 @@
   border-radius:50%; z-index:1;
 }
 
-.mf-cite {
-  --cite-tint: #f472b6;
-  background-color: color-mix(in srgb,var(--cite-tint) 30%,transparent);
-  border-bottom: 2px solid var(--cite-tint);
+.mf-cite { --cite-tint: #f472b6; --cite-paint: var(--cite-tint); white-space: pre-wrap; cursor: pointer; }
+.mf-cite .mf-cite { --cite-paint: inherit; }
+.mf-cite, .cite-line {
+  background-color: color-mix(in srgb,var(--cite-paint) 30%,transparent);
+  border-bottom: 2px solid var(--cite-paint);
   border-radius: 4px; padding: 1px 3px;
   box-decoration-break:clone; -webkit-box-decoration-break:clone;
-  white-space: pre-wrap;
-  cursor:pointer;
 }
-.mf-cite:hover { background-color: color-mix(in srgb,var(--cite-tint) 44%,transparent); }
+.mf-cite:hover, .mf-cite:hover .cite-line { background-color: color-mix(in srgb,var(--cite-paint) 44%,transparent); }
 .mf-cite, .mf-cite * {
   user-select:text !important;
   -webkit-user-select:text !important;
   pointer-events:auto;
 }
-.mf-cite .mf-cite, .mf-cite.cite-plain { background:none; border:0; padding:0; }
+.mf-cite .mf-cite, .mf-cite.cite-plain, .mf-cite.cite-lines,
+.mf-cite.cite-plain:not(.mf-cite .mf-cite) .cite-line { background:none; border:0; padding:0; }
 .mf-cite img, #right-editor-content .mf-cite img {
   max-width:100%; height:auto; vertical-align: middle; cursor:pointer;
   box-shadow:0 0 0 2px var(--cite-tint);
 }
-.mf-cite .mf-table { background:color-mix(in srgb,var(--cite-tint) 12%,transparent); }
+.mf-cite .mf-table, .mf-cite .katex-block { background:color-mix(in srgb,var(--cite-paint) 12%,transparent); }
 .find-current { outline:3px solid #eaa72b; outline-offset:4px; }
 ::highlight(mf-found) { background:#ffe47a; color:#201808; }
