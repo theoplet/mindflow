@@ -942,11 +942,32 @@ export class Renderer {
         button = document.createElement('button');
         button.type = 'button';
         button.dataset.hiddenNodeId = child.id;
+        const name = document.createElement('span');
+        name.className = 'hidden-node-name';
+        button.appendChild(name);
         button.addEventListener('click', () => this.onNodeVisibilityToggle?.(child.id));
       }
       const label = String(child.text).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-      button.textContent = label || this.i18n.t('node.untitled');
-      button.title = button.textContent;
+      const name = button.firstElementChild;
+      name.textContent = label || this.i18n.t('node.untitled');
+      button.title = name.textContent;
+
+      // The same number as on a folded branch: direct children only. A node without children has none.
+      const childCount = child.children?.length || 0;
+      let count = button.querySelector('.hidden-node-count');
+      if (childCount) {
+        if (!count) {
+          count = document.createElement('span');
+          count.className = 'hidden-node-count';
+          button.appendChild(count);
+        }
+        count.textContent = String(childCount);
+        button.title += `\n${this.i18n.t('node.childCount')}: ${childCount}`;
+        button.setAttribute('aria-label', `${name.textContent} (${this.i18n.t('node.childCount')}: ${childCount})`);
+      } else {
+        count?.remove();
+        button.removeAttribute('aria-label');
+      }
       if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
       existing.delete(child.id);
     });
