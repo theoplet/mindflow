@@ -97,7 +97,7 @@ test('text boxes keep their words and color, and never carry unsafe or empty tex
   assert.deepEqual(normalizeDrawings([{ ...text, text: ' \n' }, { ...text, text: 5 }, { ...text, width: 5000 }]), []);
   assert.equal(normalizeDrawings([{ ...text, text: 'a\u0000\r\nb\tc ' }])[0].text, 'a\nb    c');
   const sizeOf = size => normalizeDrawings([{ ...text, size }])[0].size;
-  assert.deepEqual([undefined, '9', 1, 9999].map(sizeOf), [20, 20, 8, 200]);
+  assert.deepEqual([undefined, '9', 1, 9999].map(sizeOf), [20, 20, 2, 200]);
   const map = new MindMap();
   map.createDefault();
   map.setDrawings([text]);
