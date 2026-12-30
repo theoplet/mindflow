@@ -1,7 +1,8 @@
-import { MAX_TEXT_LENGTH, MIN_TEXT_WIDTH, MAX_TEXT_WIDTH, TEXT_FONT, TEXT_LINE, TEXT_SIZE, clampPoint, getDrawingBounds } from './drawing_geometry.js';
+import { MAX_TEXT_LENGTH, MIN_TEXT_WIDTH, MAX_TEXT_WIDTH, TEXT_FONT, clampPoint, getDrawingBounds, lineHeight, textSize } from './drawing_geometry.js';
 import { clamp, generateId } from './utils.js';
 
-const DEFAULT_WIDTH = 240;
+// Larger letters start in a wider box, so that as many words fit on a line.
+const defaultWidth = size => Math.round(240 * Math.max(1, size / 20));
 // Screen pixels a press may wander and still count as a tap.
 const TAP_REACH = 6;
 
@@ -9,12 +10,14 @@ const TAP_REACH = 6;
 export class DrawingText {
   constructor(drawing) {
     this.drawing = drawing;
-    const { surface, color } = drawing;
+    const { surface, color, size } = drawing;
+    // Using these leaves the box open.
+    this.controls = [color, size];
     this.box = null;
 
-    // A press anywhere else finishes the box. Its color may be picked meanwhile.
+    // A press anywhere else finishes the box. Its color and size may be picked meanwhile.
     document.addEventListener('pointerdown', event => {
-      if (!this.box || event.target === this.box.field || event.target === color) return;
+      if (!this.box || event.target === this.box.field || this.controls.includes(event.target)) return;
       this.closedBy = event;
       this.finish();
     }, true);
@@ -25,7 +28,23 @@ export class DrawingText {
     color.addEventListener('input', () => {
       if (this.box) this.box.field.style.color = color.value;
     });
-    color.addEventListener('change', () => this.box?.field.focus({ preventScroll: true }));
+    for (const control of this.controls) {
+      control.addEventListener('change', () => this.box?.field.focus({ preventScroll: true }));
+    }
+  }
+
+  /** Show the chosen size on the open box. */
+  restyle() {
+    if (!this.box) return;
+    const { size } = this.drawing.brushes.text;
+    this.box.field.style.font = `${size}px/${lineHeight(size)}px ${TEXT_FONT}`;
+    this.box.content = null;
+    // A new box whose width nobody chose keeps the default for its letters.
+    const { field, autoWidth } = this.box;
+    if (autoWidth && parseFloat(field.style.width) === autoWidth) {
+      this.box.autoWidth = defaultWidth(size);
+      field.style.width = this.box.autoWidth + 'px';
+    }
   }
 
   at([x, y]) {
@@ -90,17 +109,18 @@ export class DrawingText {
     } else if (text) {
       this.open(text);
     } else {
+      const { color, size } = this.drawing.brushes.text;
       this.open({
-        id: generateId(), tool: 'text', color: this.drawing.brushes.text.color, text: '',
-        width: dragged ? clamp(Math.round(Math.abs(end[0] - start[0])), MIN_TEXT_WIDTH, MAX_TEXT_WIDTH) : DEFAULT_WIDTH,
+        id: generateId(), tool: 'text', color, size, text: '',
+        width: dragged ? clamp(Math.round(Math.abs(end[0] - start[0])), MIN_TEXT_WIDTH, MAX_TEXT_WIDTH) : defaultWidth(size),
         points: [dragged ? clampPoint(Math.min(start[0], end[0]), Math.min(start[1], end[1]))
-          : clampPoint(start[0], start[1] - TEXT_LINE / 2)]
-      });
+          : clampPoint(start[0], start[1] - lineHeight(size) / 2)]
+      }, !dragged);
     }
   }
 
-  open(stroke) {
-    const { surface, color, brushes } = this.drawing;
+  open(stroke, tapped = false) {
+    const { surface, color, size, brushes } = this.drawing;
     const field = document.createElement('textarea');
     field.className = 'drawing-text-field';
     field.value = stroke.text;
@@ -108,8 +128,9 @@ export class DrawingText {
     field.rows = 1;
     field.spellcheck = false;
     field.setAttribute('aria-label', this.drawing.textLabel());
-    Object.assign(field.style, { font: `${TEXT_SIZE}px/${TEXT_LINE}px ${TEXT_FONT}`, width: stroke.width + 'px', color: stroke.color });
+    Object.assign(field.style, { width: stroke.width + 'px', color: stroke.color });
     color.value = brushes.text.color = stroke.color;
+    size.value = brushes.text.size = textSize(stroke);
 
     // Keep the map, its shortcuts and the drawing surface out of the typing.
     for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'keyup', 'copy', 'cut', 'paste']) {
@@ -125,12 +146,13 @@ export class DrawingText {
       this.finish();
     });
     field.addEventListener('focusout', event => {
-      if (event.relatedTarget && event.relatedTarget !== color) this.finish();
+      if (event.relatedTarget && !this.controls.includes(event.relatedTarget)) this.finish();
     });
 
     const text = this.element(stroke);
     if (text) text.style.visibility = 'hidden';
-    this.box = { stroke, field, text };
+    this.box = { stroke, field, text, autoWidth: tapped ? stroke.width : null };
+    this.restyle();
     surface.append(field);
     this.follow();
     field.focus({ preventScroll: true });
@@ -162,11 +184,11 @@ export class DrawingText {
     this.box = null;
     cancelAnimationFrame(box.frame);
     const { stroke, field, text } = box;
-    const next = { ...stroke, text: field.value.trimEnd(), color: this.drawing.brushes.text.color,
+    const next = { ...stroke, text: field.value.trimEnd(), ...this.drawing.brushes.text,
       width: clamp(Math.round(parseFloat(field.style.width)), MIN_TEXT_WIDTH, MAX_TEXT_WIDTH) };
     field.remove();
     if (text) text.style.visibility = '';
-    if (!commit || ['text', 'color', 'width'].every(key => next[key] === stroke[key])) return;
+    if (!commit || ['text', 'color', 'size', 'width'].every(key => next[key] === stroke[key])) return;
     const { strokes, onCommit } = this.drawing;
     if (!next.text.trim()) {
       if (text) onCommit(strokes.filter(other => other !== stroke));

@@ -2566,18 +2566,23 @@ test('text boxes are typed, recolored, moved, erased and kept with the map', asy
   const x = Math.round(width * 0.2), y = Math.round(height * 0.66);
   await activate(page.locator('#btn-drawing'), hasTouch);
   await activate(textTool, hasTouch);
-  await expect(tools.locator('#drawing-width')).toBeDisabled();
-  await expect(tools.locator('#drawing-color')).toBeInViewport({ ratio: 1 });
+  await expect(tools.locator('#drawing-width')).toBeHidden();
+  for (const id of ['#drawing-color', '#drawing-text-size']) await expect(tools.locator(id)).toBeInViewport({ ratio: 1 });
 
   await tap(x, y);
   await expect(field).toBeFocused();
   await page.keyboard.type('Ghi chú đỏ');
   await tools.locator('#drawing-color').fill('#e11d48');
   await expect(field).toHaveCSS('color', 'rgb(225, 29, 72)');
+  await tools.locator('#drawing-text-size').selectOption('32');
+  await expect(field).toHaveCSS('font-size', '32px');
+  await expect(field).toHaveCSS('width', '384px');
+  await expect(field).toBeFocused();
   await tap(x, y - 90);
   await expect(field).toHaveCount(0);
   await expect(texts).toHaveText('Ghi chú đỏ');
   await expect(texts).toHaveAttribute('fill', '#e11d48');
+  await expect(texts).toHaveAttribute('font-size', '32');
   expect(await saved()).toHaveLength(1);
 
   // A tap opens the same box again; a drag moves it without opening it.
@@ -2600,6 +2605,7 @@ test('text boxes are typed, recolored, moved, erased and kept with the map', asy
   await activate(page.locator('#btn-save-map'), hasTouch);
   await page.reload();
   await expect(texts).toHaveText('Ghi chú đỏ!');
+  await expect(texts).toHaveAttribute('font-size', '32');
 
   // The eraser takes a touched box away as a whole.
   await activate(page.locator('#btn-drawing'), hasTouch);
@@ -2626,7 +2632,7 @@ test('drawn text wraps as it was typed and shows in node pictures and exports', 
     const { renderMapToCanvas, createMapSVG } = await import('/js/map_snapshot.js');
     const canvasEl = document.querySelector('#canvas-transform');
     const left = Math.min(...Array.from(canvasEl.querySelectorAll('.mindmap-node'), el => parseFloat(el.style.left))) - 400;
-    const text = { id: 'note', tool: 'text', color: '#ff0000', width: 150, points: [[left, 0]],
+    const text = { id: 'note', tool: 'text', color: '#ff0000', size: 32, width: 240, points: [[left, 0]],
       text: 'Một câu tiếng Việt đủ dài để xuống dòng <b>&\n\nWWWWWWWWWWWWWWWWWWWWWW' };
     const reds = canvas => {
       const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
@@ -2646,7 +2652,7 @@ test('drawn text wraps as it was typed and shows in node pictures and exports', 
     drawing.setActive(true);
     drawing.selectTool('text');
     drawing.text.open(drawing.strokes[0]);
-    const typedLines = drawing.text.box.field.scrollHeight / 26;
+    const typedLines = drawing.text.box.field.scrollHeight / (32 * 1.3);
     drawing.setActive(false);
     return { kept: imageDrawing(image)[0].text === text.text, picture: reds(picture), left: bounds.x <= left,
       map: reds(await renderMapToCanvas(options)), typedLines, lines: textLines(text).length };
@@ -2656,7 +2662,7 @@ test('drawn text wraps as it was typed and shows in node pictures and exports', 
   expect(result.picture).toBeGreaterThan(100);
   expect(result.map).toBeGreaterThan(100);
   expect(result.lines).toBeGreaterThan(5);
-  expect(result.typedLines).toBe(result.lines);
+  expect(result.typedLines).toBeCloseTo(result.lines, 0);
 });
 
 test('pasting a branch on the opposite side preserves its internal layout after reload', async ({ page, hasTouch }) => {

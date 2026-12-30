@@ -1,7 +1,7 @@
 import { bindTouchTap, generateId } from './utils.js';
 import {
   MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, MAX_ERASER_WIDTH,
-  clampPoint, drawingIntersects, drawingPath, fullyCovered, getDrawingBounds, isInk, textIntersects
+  TEXT_SIZE, clampPoint, drawingIntersects, drawingPath, fullyCovered, getDrawingBounds, isInk, textIntersects
 } from './drawing_geometry.js';
 import { createDrawingPath, createEraseMask, renderDrawingLayer } from './drawing_svg.js';
 import { DrawingText } from './drawing_text.js';
@@ -18,13 +18,14 @@ export class Drawing {
     this.panel = panel;
     this.toggle = toggle;
     this.color = panel.querySelector('input[type="color"]');
-    this.width = panel.querySelector('select');
+    this.width = panel.querySelector('[id$="drawing-width"]');
+    this.size = panel.querySelector('[id$="drawing-text-size"]');
     this.toolButtons = this.panel.querySelectorAll('[data-drawing-tool]');
     this.brushes = {
       pen: { color: '#4f7ffd', width: 4 },
       highlighter: { color: '#facc15', width: 22 },
       eraser: { color: '#000000', width: 22 },
-      text: { color: '#4f7ffd' }
+      text: { color: '#4f7ffd', size: TEXT_SIZE }
     };
     this.tool = 'pen';
     this.active = false;
@@ -50,6 +51,10 @@ export class Drawing {
     this.color.addEventListener('input', () => {
       const brush = this.brushes[this.tool];
       if (brush) brush.color = this.color.value;
+    });
+    this.size.addEventListener('change', () => {
+      this.brushes.text.size = Number(this.size.value);
+      this.text.restyle();
     });
     this.width.addEventListener('change', () => {
       const brush = this.brushes[this.tool];
@@ -124,12 +129,14 @@ export class Drawing {
     this.ring.hidden = true;
     this.surface.classList.toggle('erasing', tool === 'eraser');
     this.color.disabled = !brush || tool === 'eraser';
-    this.width.disabled = !brush?.width;
+    this.width.disabled = !brush;
+    this.width.hidden = tool === 'text';
+    this.size.hidden = tool !== 'text';
     if (!brush) return;
     if (tool !== 'eraser') this.color.value = brush.color;
     if (brush.width) this.width.value = brush.width;
-    // On a narrow phone the color may lie outside the scrolling toolbar.
-    if (tool === 'text') this.color.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // On a narrow phone the color and size may lie outside the scrolling toolbar.
+    if (tool === 'text') this.size.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   render(strokes) {

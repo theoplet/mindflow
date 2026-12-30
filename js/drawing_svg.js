@@ -1,4 +1,4 @@
-import { TEXT_FONT, TEXT_LINE, TEXT_SIZE, drawingOpacity, drawingPath, getDrawingBounds, normalizeDrawings, textLines } from './drawing_geometry.js';
+import { TEXT_FONT, drawingOpacity, drawingPath, getDrawingBounds, lineHeight, normalizeDrawings, textLines, textSize } from './drawing_geometry.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -43,17 +43,18 @@ export function createDrawingPath(stroke) {
 
 function createDrawingText(stroke) {
   const [x, y] = stroke.points[0];
+  const size = textSize(stroke);
   const text = document.createElementNS(SVG_NS, 'text');
   text.setAttribute('fill', stroke.color);
   text.setAttribute('font-family', TEXT_FONT);
-  text.setAttribute('font-size', TEXT_SIZE);
+  text.setAttribute('font-size', size);
   text.setAttribute('style', 'white-space:pre');
   textLines(stroke).forEach((line, index) => {
     if (!line) return;
     const row = document.createElementNS(SVG_NS, 'tspan');
     row.setAttribute('x', x);
     // Arial's baseline within a line of this height.
-    row.setAttribute('y', y + index * TEXT_LINE + TEXT_LINE / 2 + TEXT_SIZE * 0.35);
+    row.setAttribute('y', y + (index + 0.5) * lineHeight(size) + size * 0.35);
     row.textContent = line;
     text.append(row);
   });

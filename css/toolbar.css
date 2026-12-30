@@ -1091,6 +1091,8 @@
   font-size: var(--text-xs);
 }
 
+.drawing-brush-controls select[hidden] { display: none; }
+
 .drawing-brush-controls input[type='color'] {
   width: 36px;
 }
