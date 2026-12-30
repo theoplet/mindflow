@@ -28,10 +28,13 @@ async function transact(mode, act) {
   });
 }
 
+// Saving a branch with large pictures takes a moment. A tab that pastes meanwhile waits for it.
+const inTurn = act => navigator.locks ? navigator.locks.request('mindflow_clipboard', act) : act();
+
 /** Keep a copied branch, given as {token, branch, copiedAt}, in place of the one before. */
 export async function shareBranch(copy) {
   try {
-    await transact('readwrite', store => store.put(copy, 'last'));
+    await inTurn(() => transact('readwrite', store => store.put(copy, 'last')));
   } catch (error) {
     console.warn('Other tabs cannot paste this branch:', error);
   }
@@ -40,7 +43,7 @@ export async function shareBranch(copy) {
 /** The last branch copied in any tab, or null. */
 export async function sharedBranch() {
   try {
-    return await transact('readonly', store => store.get('last')) || null;
+    return await inTurn(() => transact('readonly', store => store.get('last'))) || null;
   } catch {
     return null;
   }
