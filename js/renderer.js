@@ -1,4 +1,4 @@
-import { stripCitations } from './citations.js';
+import { stripCitations, paintCitedLines } from './citations.js';
 import { safeRichHTML } from './rich_content.js';
 import { safeHTML } from './safe_html.js';
 import { $, createElement, createBezierEasing, escapeNodeText } from './utils.js';
@@ -791,6 +791,7 @@ export class Renderer {
     if (matchesCurrentText) return;
     element.innerHTML = markup;
     wrapListLines(element);
+    paintCitedLines(element);
 
     const occurrences = new Map();
     for (const image of element.querySelectorAll('img[src]')) {

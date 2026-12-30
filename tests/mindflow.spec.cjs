@@ -3751,6 +3751,37 @@ test('inline citation uses the caret and refreshes independently of its free lin
   await expect(ref).toHaveAttribute('data-tint','#f472b6');
 });
 
+test('a citation of a node with several lines is highlighted on every line', async ({page}) => {
+  const host=await page.evaluate(() => {
+    const {mindmap:map}=window.app;
+    const [host,source]=map.root.children;
+    map.updateNode(source.id,{text:'một<div>hai <b>đậm</b></div><div><br></div><div>ba</div>'});
+    map.updateNode(host.id,{text:'bug: <span class="mf-cite" data-cite="'+source.id+'" contenteditable="false"></span>'});
+    return host.id;
+  });
+  // The text that lies under a highlight of its own line, and whether any highlight is empty.
+  const painted=root=>root.evaluate(el=>[...el.querySelectorAll('.mf-cite,.cite-line')]
+    .filter(item=>getComputedStyle(item).borderBottomWidth==='2px').map(item=>item.textContent));
+  const onMap=page.locator('.mindmap-node[data-node-id="'+host+'"] .node-text');
+  const lines=['một','hai đậm','ba'];
+  expect(await painted(onMap)).toEqual(lines);
+  await page.evaluate(id=>window.app.startEditing(id),host);
+  const field=page.locator('#right-editor-content');
+  expect(await painted(field)).toEqual(lines);
+  const pick=async button=>{
+    await field.locator('.mf-cite').evaluate(el=>{getSelection().removeAllRanges();el.click();});
+    await page.locator(button).click();
+  };
+  await pick('#cite-none');
+  expect(await painted(field)).toEqual([]);
+  await pick('#cite-colors button:nth-child(2)');
+  expect(await painted(field)).toEqual(lines);
+  await page.locator('#btn-apply-right-editor').click();
+  expect(await painted(onMap)).toEqual(lines);
+  // The highlight is only drawn: the map file keeps the bare reference.
+  expect(await page.evaluate(id=>window.app.mindmap.findNode(id).text,host)).not.toMatch(/cite-line|hai/);
+});
+
 test('a node lists where it is cited, filtered by shown and collapsed nodes', async ({page,hasTouch}) => {
   const ids = await page.evaluate(() => {
     const {mindmap:map,i18n}=window.app;
