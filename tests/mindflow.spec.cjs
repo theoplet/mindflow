@@ -2554,6 +2554,111 @@ test('freehand drawing, erasing and undo are saved with the map', async ({ page,
   await openRootEditor(page, hasTouch);
 });
 
+test('text boxes are typed, recolored, moved, erased and kept with the map', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const tools = page.locator('#drawing-tools');
+  const field = page.locator('.drawing-text-field');
+  const texts = page.locator('#svg-drawings text');
+  const tap = (x, y) => touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+  const saved = () => page.evaluate(() => window.app.mindmap.drawings);
+  const textTool = tools.locator('[data-drawing-tool="text"]');
+  const { width, height } = page.viewportSize();
+  const x = Math.round(width * 0.2), y = Math.round(height * 0.66);
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await activate(textTool, hasTouch);
+  await expect(tools.locator('#drawing-width')).toBeDisabled();
+  await expect(tools.locator('#drawing-color')).toBeInViewport({ ratio: 1 });
+
+  await tap(x, y);
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Ghi chú đỏ');
+  await tools.locator('#drawing-color').fill('#e11d48');
+  await expect(field).toHaveCSS('color', 'rgb(225, 29, 72)');
+  await tap(x, y - 90);
+  await expect(field).toHaveCount(0);
+  await expect(texts).toHaveText('Ghi chú đỏ');
+  await expect(texts).toHaveAttribute('fill', '#e11d48');
+  expect(await saved()).toHaveLength(1);
+
+  // A tap opens the same box again; a drag moves it without opening it.
+  await tap(x + 10, y);
+  await expect(field).toHaveValue('Ghi chú đỏ');
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await page.keyboard.press('Escape');
+  await expect(texts).toHaveText('Ghi chú đỏ!');
+  await expect(tools).toBeVisible();
+  const before = (await saved())[0].points[0];
+  await drawGesture(page, touch, [{ x: x + 10, y }, { x: x + 20, y: y - 20 }, { x: x + 30, y: y - 40 }]);
+  await expect(field).toHaveCount(0);
+  const scale = await page.evaluate(() => window.app.canvas.scale);
+  const after = (await saved())[0].points[0];
+  expect(after[0] - before[0]).toBeCloseTo(20 / scale, 0);
+  expect(after[1] - before[1]).toBeCloseTo(-40 / scale, 0);
+
+  await activate(tools.locator('#btn-close-drawing'), hasTouch);
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  await page.reload();
+  await expect(texts).toHaveText('Ghi chú đỏ!');
+
+  // The eraser takes a touched box away as a whole.
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await activate(tools.locator('[data-drawing-tool="eraser"]'), hasTouch);
+  const box = await texts.boundingBox();
+  const middle = box.y + box.height / 2;
+  await drawGesture(page, touch, [{ x: box.x + 12, y: middle }, { x: box.x + 16, y: middle }]);
+  await expect(texts).toHaveCount(0);
+  expect(await saved()).toEqual([]);
+
+  // An empty box leaves nothing behind.
+  await activate(textTool, hasTouch);
+  await tap(x, y);
+  await expect(field).toBeFocused();
+  await activate(textTool, hasTouch);
+  await expect(field).toHaveCount(0);
+  expect(await saved()).toEqual([]);
+});
+
+test('drawn text wraps as it was typed and shows in node pictures and exports', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { makeDrawingImage, imageDrawing } = await import('/js/drawing_svg.js');
+    const { textLines } = await import('/js/drawing_geometry.js');
+    const { renderMapToCanvas, createMapSVG } = await import('/js/map_snapshot.js');
+    const canvasEl = document.querySelector('#canvas-transform');
+    const left = Math.min(...Array.from(canvasEl.querySelectorAll('.mindmap-node'), el => parseFloat(el.style.left))) - 400;
+    const text = { id: 'note', tool: 'text', color: '#ff0000', width: 150, points: [[left, 0]],
+      text: 'Một câu tiếng Việt đủ dài để xuống dòng <b>&\n\nWWWWWWWWWWWWWWWWWWWWWW' };
+    const reds = canvas => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60 && data[i + 3] > 200) count++;
+      return count;
+    };
+    const image = makeDrawingImage([text]);
+    await image.decode();
+    const picture = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight });
+    picture.getContext('2d').drawImage(image, 0, 0);
+    window.app.mindmap.setDrawings([text]);
+    await new Promise(requestAnimationFrame);
+    const options = { canvasEl, svgEl: document.querySelector('#svg-connectors'), scale: 1, background: '#ffffff' };
+    const { bounds } = await createMapSVG(options);
+    const drawing = window.app.drawing;
+    drawing.setActive(true);
+    drawing.selectTool('text');
+    drawing.text.open(drawing.strokes[0]);
+    const typedLines = drawing.text.box.field.scrollHeight / 26;
+    drawing.setActive(false);
+    return { kept: imageDrawing(image)[0].text === text.text, picture: reds(picture), left: bounds.x <= left,
+      map: reds(await renderMapToCanvas(options)), typedLines, lines: textLines(text).length };
+  });
+  expect(result.kept).toBe(true);
+  expect(result.left).toBe(true);
+  expect(result.picture).toBeGreaterThan(100);
+  expect(result.map).toBeGreaterThan(100);
+  expect(result.lines).toBeGreaterThan(5);
+  expect(result.typedLines).toBe(result.lines);
+});
+
 test('pasting a branch on the opposite side preserves its internal layout after reload', async ({ page, hasTouch }) => {
   const ids = await page.evaluate(() => {
     const map = window.app.mindmap;

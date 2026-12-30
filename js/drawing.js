@@ -1,16 +1,18 @@
-import { bindTouchTap, clamp, generateId } from './utils.js';
+import { bindTouchTap, generateId } from './utils.js';
 import {
-  MAX_COORDINATE, MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, MAX_ERASER_WIDTH,
-  drawingIntersects, drawingPath, fullyCovered, getDrawingBounds
+  MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, MAX_ERASER_WIDTH,
+  clampPoint, drawingIntersects, drawingPath, fullyCovered, getDrawingBounds, isInk, textIntersects
 } from './drawing_geometry.js';
 import { createDrawingPath, createEraseMask, renderDrawingLayer } from './drawing_svg.js';
+import { DrawingText } from './drawing_text.js';
 
 export class Drawing {
-  constructor({ canvas, layer, surface, panel, toggle, close, undo, redo, onToggle, onCommit, onLimit, onUndo, onRedo }) {
+  constructor({ canvas, layer, surface, panel, toggle, close, undo, redo, onToggle, onCommit, onLimit, onUndo, onRedo, textLabel }) {
     this.canvas = canvas;
     this.onToggle = onToggle;
     this.onCommit = onCommit;
     this.onLimit = onLimit;
+    this.textLabel = textLabel;
     this.layer = layer;
     this.surface = surface;
     this.panel = panel;
@@ -21,7 +23,8 @@ export class Drawing {
     this.brushes = {
       pen: { color: '#4f7ffd', width: 4 },
       highlighter: { color: '#facc15', width: 22 },
-      eraser: { color: '#000000', width: 22 }
+      eraser: { color: '#000000', width: 22 },
+      text: { color: '#4f7ffd' }
     };
     this.tool = 'pen';
     this.active = false;
@@ -53,6 +56,7 @@ export class Drawing {
       if (brush) brush.width = Number(this.width.value);
     });
 
+    this.text = new DrawingText(this);
     this.ring = document.createElement('span');
     this.ring.className = 'eraser-ring';
     this.ring.hidden = true;
@@ -89,6 +93,7 @@ export class Drawing {
 
   setActive(active, restoreFocus = false) {
     if (active === this.active) return;
+    this.text.finish();
     this.cancelGesture();
     this.active = active;
     this.surface.hidden = !active;
@@ -104,9 +109,12 @@ export class Drawing {
   }
 
   selectTool(tool) {
+    this.text.finish();
     this.cancelGesture();
     this.tool = tool;
     this.surface.classList.toggle('pan-tool', tool === 'pan');
+    this.surface.classList.toggle('text-tool', tool === 'text');
+    this.surface.classList.remove('over-text');
     for (const button of this.toolButtons) {
       const selected = button.dataset.drawingTool === tool;
       button.setAttribute('aria-pressed', String(selected));
@@ -116,14 +124,17 @@ export class Drawing {
     this.ring.hidden = true;
     this.surface.classList.toggle('erasing', tool === 'eraser');
     this.color.disabled = !brush || tool === 'eraser';
-    this.width.disabled = !brush;
+    this.width.disabled = !brush?.width;
     if (!brush) return;
     if (tool !== 'eraser') this.color.value = brush.color;
-    this.width.value = brush.width;
+    if (brush.width) this.width.value = brush.width;
+    // On a narrow phone the color may lie outside the scrolling toolbar.
+    if (tool === 'text') this.color.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   render(strokes) {
     if (strokes === this.strokes) return;
+    this.text.finish(false);
     this.cancelGesture();
     this.strokes = strokes;
     this.bounds = renderDrawingLayer(this.layer, strokes);
@@ -140,6 +151,20 @@ export class Drawing {
     };
   }
 
+  hasRoom() {
+    if (this.strokes.length < MAX_DRAWING_STROKES && this.pointCount < MAX_DRAWING_POINTS) return true;
+    this.onLimit();
+    return false;
+  }
+
+  /** The place on the map under the pointer. */
+  pointAt(event) {
+    const matrix = this.layer.getScreenCTM();
+    if (!matrix || !Math.hypot(matrix.a, matrix.b)) return null;
+    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    return clampPoint(x, y);
+  }
+
   beginGesture(event) {
     if (!this.active) return;
     if (event.pointerType === 'touch' && !event.isPrimary) {
@@ -154,13 +179,15 @@ export class Drawing {
       return;
     }
     if (event.pointerType !== 'touch') event.preventDefault();
+    if (this.tool === 'text') {
+      this.gesture = this.text.begin(event);
+      if (this.gesture) this.surface.setPointerCapture(event.pointerId);
+      return;
+    }
     const remaining = MAX_DRAWING_POINTS - this.pointCount;
     const erasing = this.tool === 'eraser';
     if (erasing && !this.bounds) return;
-    if (this.strokes.length >= MAX_DRAWING_STROKES || remaining <= 0) {
-      this.onLimit();
-      return;
-    }
+    if (!this.hasRoom()) return;
     const transform = erasing && this.layer.getScreenCTM();
     if (erasing && (!transform || !Math.hypot(transform.a, transform.b))) return;
     const stroke = { id: generateId(), tool: this.tool, ...this.brushes[this.tool], points: [] };
@@ -193,7 +220,12 @@ export class Drawing {
         (event.clientY - rect.top - size / 2) + 'px)';
       this.ring.hidden = false;
     }
+    if (this.active && this.tool === 'text' && !gesture) this.text.hover(event);
     if (event.pointerId !== gesture?.pointerId) return;
+    if (gesture.start) {
+      this.text.update(gesture, event);
+      return;
+    }
     if (gesture.pan) {
       this.canvas.translateX += event.clientX - gesture.pan.x;
       this.canvas.translateY += event.clientY - gesture.pan.y;
@@ -203,17 +235,12 @@ export class Drawing {
     }
     const transform = this.layer.getScreenCTM();
     if (!transform) return;
-    const matrix = transform.inverse();
     const scale = Math.hypot(transform.a, transform.b);
     if (!scale) return;
     const coalesced = event.getCoalescedEvents?.();
     const samples = coalesced?.length ? coalesced : [event];
     for (const sample of samples) {
-      const { x, y } = new DOMPoint(sample.clientX, sample.clientY).matrixTransform(matrix);
-      const point = [
-        clamp(Math.round(x * 10) / 10, -MAX_COORDINATE, MAX_COORDINATE),
-        clamp(Math.round(y * 10) / 10, -MAX_COORDINATE, MAX_COORDINATE)
-      ];
+      const point = this.pointAt(sample);
       const previous = gesture.lastPoint;
       if (previous) {
         const distance = Math.hypot(point[0] - previous[0], point[1] - previous[1]);
@@ -241,7 +268,12 @@ export class Drawing {
     for (const { stroke, bounds } of this.ink) {
       if (gesture.covered.has(stroke.id)) continue;
       if (!bounds || bounds.maxX < minX || bounds.minX > maxX || bounds.maxY < minY || bounds.minY > maxY) continue;
-      if (fullyCovered(stroke, from, to, radius)) gesture.covered.add(stroke.id);
+      if (stroke.tool === 'text') {
+        // A touched text box goes as a whole.
+        if (!textIntersects(stroke, from, to, radius)) continue;
+        gesture.covered.add(stroke.id);
+        this.text.element(stroke).style.visibility = 'hidden';
+      } else if (fullyCovered(stroke, from, to, radius)) gesture.covered.add(stroke.id);
       else if (!gesture.hit && drawingIntersects(stroke, from, to, radius)) gesture.hit = true;
     }
   }
@@ -253,16 +285,19 @@ export class Drawing {
     if (this.surface.hasPointerCapture(gesture.pointerId)) this.surface.releasePointerCapture(gesture.pointerId);
     if (gesture.frame) cancelAnimationFrame(gesture.frame);
     gesture.preview?.remove();
-    if (gesture.mask) {
+    if (gesture.start) {
+      this.text.end(gesture, commit);
+    } else if (gesture.mask) {
       if (!commit || gesture.pointerType !== 'mouse') this.ring.hidden = true;
       gesture.ink.removeAttribute('mask');
       gesture.mask.remove();
+      for (const text of this.layer.querySelectorAll('text')) text.style.visibility = '';
       if (!commit || (!gesture.hit && !gesture.covered.size)) return;
       const remaining = this.strokes.filter(s => !gesture.covered.has(s.id));
-      const firstInk = remaining.findIndex(s => s.tool !== 'eraser');
-      if (firstInk < 0) return this.onCommit([]);
       if (gesture.hit) remaining.push(gesture.stroke);
-      this.onCommit(remaining.slice(firstInk));
+      // An eraser stroke with no ink before it has nothing left to erase.
+      const firstInk = remaining.findIndex(isInk);
+      this.onCommit(remaining.filter((s, index) => s.tool !== 'eraser' || (firstInk >= 0 && index > firstInk)));
     } else if (commit && gesture.stroke?.points.length) {
       this.onCommit([...this.strokes, gesture.stroke]);
     }

@@ -86,3 +86,20 @@ test('erasers keep their exact sweep, zoomed width and place in the drawing orde
   assert.deepEqual(reopened.drawings, ops);
   assert.deepEqual(reopened.root.drawing, ops);
 });
+
+test('text boxes keep their words and color, and never carry unsafe or empty text', async () => {
+  const { normalizeDrawings } = await import(new URL('drawing_geometry.js', source));
+  const text = { id: 'note', tool: 'text', color: '#e11d48', width: 240, points: [[10, 20]], text: 'Ghi chú\nhai dòng' };
+  const cut = { ...stroke, id: 'cut', tool: 'eraser', color: '#000000' };
+  assert.deepEqual(normalizeDrawings([text, stroke, cut]), [text, stroke, cut]);
+  // An eraser stroke needs ink before it. Text is not ink.
+  assert.deepEqual(normalizeDrawings([text, cut]), [text]);
+  assert.deepEqual(normalizeDrawings([{ ...text, text: ' \n' }, { ...text, text: 5 }, { ...text, width: 5000 }]), []);
+  assert.equal(normalizeDrawings([{ ...text, text: 'a\u0000\r\nb\tc ' }])[0].text, 'a\nb    c');
+  const map = new MindMap();
+  map.createDefault();
+  map.setDrawings([text]);
+  const reopened = new MindMap();
+  reopened.fromJSON(JSON.parse(JSON.stringify(map.toJSON())));
+  assert.deepEqual(reopened.drawings, [text]);
+});

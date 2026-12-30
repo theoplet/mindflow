@@ -1164,6 +1164,32 @@
 :is(#drawing-surface, #node-drawing-surface).pan-tool:active { cursor: grabbing; }
 
 :is(#drawing-surface, #node-drawing-surface).erasing { cursor: none; }
+:is(#drawing-surface, #node-drawing-surface).text-tool { cursor: text; }
+:is(#drawing-surface, #node-drawing-surface).over-text { cursor: move; }
+.drawing-text-preview {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed var(--color-primary);
+}
+.drawing-text-field {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: content-box;
+  min-width: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: 1px solid var(--color-primary);
+  outline-offset: 6px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  resize: horizontal;
+}
 .eraser-ring {
   position: absolute;
   left: 0;

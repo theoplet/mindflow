@@ -5,18 +5,41 @@ export const MAX_COORDINATE = 1_000_000;
 const MAX_STROKE_WIDTH = 128;
 // At minimum zoom a 32 px eraser spans 3,200 map units.
 export const MAX_ERASER_WIDTH = 4096;
+export const MAX_TEXT_LENGTH = 5_000;
+export const MIN_TEXT_WIDTH = 40;
+export const MAX_TEXT_WIDTH = 4096;
+// A drawing inside a node is a picture, which only sees fonts of the device.
+export const TEXT_FONT = 'Arial, Helvetica, sans-serif';
+export const TEXT_SIZE = 20;
+export const TEXT_LINE = 26;
+
+const MAX_WIDTHS = { pen: MAX_STROKE_WIDTH, highlighter: MAX_STROKE_WIDTH, eraser: MAX_ERASER_WIDTH, text: MAX_TEXT_WIDTH };
+
+export function clampPoint(x, y) {
+  return [x, y].map(value => Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, Math.round(value * 10) / 10)));
+}
+
+export const isInk = stroke => stroke.tool !== 'eraser' && stroke.tool !== 'text';
+
+function cleanText(text) {
+  if (typeof text !== 'string') return '';
+  // Control characters would make the drawing invalid as an SVG picture.
+  return text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ')
+    .replace(/[\u0000-\u0009\u000b-\u001f\ufffe\uffff]/g, '').slice(0, MAX_TEXT_LENGTH).trimEnd();
+}
 
 export function normalizeDrawings(input) {
   if (!Array.isArray(input)) return [];
   const drawings = [];
   const ids = new Set();
   let pointsLeft = MAX_DRAWING_POINTS;
+  let hasInk = false;
   for (const stroke of input.slice(0, MAX_DRAWING_STROKES)) {
     if (!pointsLeft) break;
     const { id, tool, color, width, points } = stroke ?? {};
     if (typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id) || ids.has(id) ||
-        !['pen', 'highlighter', 'eraser'].includes(tool) || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color) ||
-        !Number.isFinite(width) || width <= 0 || width > (tool === 'eraser' ? MAX_ERASER_WIDTH : MAX_STROKE_WIDTH) || !Array.isArray(points)) continue;
+        !Object.hasOwn(MAX_WIDTHS, tool) || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color) ||
+        !Number.isFinite(width) || width <= 0 || width > MAX_WIDTHS[tool] || !Array.isArray(points)) continue;
 
     const clean = [];
     for (const point of points.slice(0, Math.min(MAX_STROKE_POINTS, pointsLeft))) {
@@ -30,11 +53,16 @@ export function normalizeDrawings(input) {
       const previous = clean.at(-1);
       if (!previous || x !== previous[0] || y !== previous[1]) clean.push([x, y]);
     }
-    if (!clean.length || (tool === 'eraser' && !drawings.length)) continue;
+    if (!clean.length || (tool === 'eraser' && !hasInk)) continue;
+    const text = tool === 'text' ? cleanText(stroke.text) : null;
+    if (text !== null && !text.trim()) continue;
+    if (text) clean.length = 1;
+    hasInk ||= isInk(stroke);
 
     ids.add(id);
     pointsLeft -= clean.length;
-    drawings.push({ id, tool, color: tool === 'eraser' ? '#000000' : color.toLowerCase(), width, points: clean });
+    drawings.push({ id, tool, color: tool === 'eraser' ? '#000000' : color.toLowerCase(), width, points: clean,
+      ...(text ? { text } : {}) });
   }
   return drawings;
 }
@@ -61,8 +89,67 @@ export function drawingOpacity(tool) {
   return tool === 'highlighter' ? 0.32 : 1;
 }
 
+let ruler;
+function measure(text) {
+  if (!ruler) {
+    ruler = document.createElement('canvas').getContext('2d');
+    ruler.font = `${TEXT_SIZE}px ${TEXT_FONT}`;
+  }
+  return ruler.measureText(text).width;
+}
+
+const wrapped = new WeakMap();
+
+/** The lines of a text box, wrapped at its width as the browser wraps them while typing. */
+export function textLines(stroke) {
+  let lines = wrapped.get(stroke);
+  if (lines) return lines;
+  lines = [];
+  for (const paragraph of stroke.text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.match(/\s*(?:-*[^\s-]+-*|-+)/g) || []) {
+      if (measure(line + word) <= stroke.width) {
+        line += word;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = line ? word.trimStart() : word;
+      if (measure(line) <= stroke.width) continue;
+      // A word wider than the box breaks between its letters.
+      const letters = Array.from(line);
+      line = '';
+      for (const letter of letters) {
+        if (line && measure(line + letter) > stroke.width) {
+          lines.push(line);
+          line = '';
+        }
+        line += letter;
+      }
+    }
+    lines.push(line);
+  }
+  wrapped.set(stroke, lines);
+  return lines;
+}
+
+/** Whether an eraser moving between two points touches the letters of a text box. */
+export function textIntersects(stroke, from, to, radius) {
+  const [x, y] = stroke.points[0];
+  return textLines(stroke).some((line, index) => {
+    if (!line.trim()) return false;
+    const middle = y + (index + 0.5) * TEXT_LINE;
+    const reach = TEXT_SIZE * 0.35;
+    return drawingIntersects({ width: reach * 2, points: [[x + reach, middle],
+      [x + Math.max(reach, measure(line) - reach), middle]] }, from, to, radius);
+  });
+}
+
 export function getDrawingBounds(stroke) {
   if (!stroke.points.length) return null;
+  if (stroke.tool === 'text') {
+    const [x, y] = stroke.points[0];
+    return { minX: x, minY: y, maxX: x + stroke.width, maxY: y + textLines(stroke).length * TEXT_LINE };
+  }
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
