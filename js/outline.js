@@ -4,6 +4,7 @@ import { formulaMarkup, loadFormulaFonts, restoreFormulas } from './formula_clip
 import { makeDrawingImage } from './drawing_svg.js';
 import { branchPictureHTML, branchPictures } from './editor_image_clipboard.js';
 import { listPrefix } from './list_lines.js';
+import { shareBranch, sharedBranch } from './branch_clipboard.js';
 import { escapeNodeText, generateId, paperColor, showToast } from './utils.js';
 
 const BULLET = /^(?:[\u2022\u25cf\u25cb\u25aa\u25e6\uf0b7\uf0a7\u00b7*-]|\(?\d+(?:\.\d+)*[.)]|[a-zA-Z][.)])\s+/;
@@ -354,7 +355,8 @@ export function initOutline(app) {
     const rows=items.map(item=>branchRow(item,copying));
     const token=generateId();
     const data=outlineFormats(rows,token);
-    last={token,plain:normalizeLines(data['text/plain']),branch:app.clipboard};
+    last={token,plain:normalizeLines(data['text/plain']),branch:app.clipboard,copiedAt:Date.now()};
+    shareBranch({token,branch:last.branch,copiedAt:last.copiedAt});
     const remember = () => app.clipboardActions.remember({plain:data['text/plain'],html:data['text/html']});
     const branches = items.filter(item=>!item.depth).length;
     const copied = () => showToast(branches>1 ? app.i18n.t('toast.copiedGroup').replace('{count}',branches) : app.i18n.t('toast.copied'),'success',2000);
@@ -378,6 +380,32 @@ export function initOutline(app) {
       app.pasteBranch();
       return true;
     }
+    if (!external && /data-mf-branch="/.test(html)) {
+      pasteShared(target,plain,html);
+      return true;
+    }
+    return pasteText(target,plain,html);
+  }
+  // A branch copied in another tab. The clipboard only holds its version for documents.
+  async function pasteShared(target,plain,html) {
+    const map=app.mindmap, mapId=app.currentMapId;
+    const shared=await sharedBranch();
+    if (app.mindmap!==map || app.currentMapId!==mapId || map.findNode(target.id)!==target) return;
+    if (shared && html.includes('data-mf-branch="'+shared.token+'"')) app.pasteCopiedBranch(target,shared.branch);
+    else if (pasteText(target,plain,html)) showToast(t('textOnly'),'info',9000);
+  }
+  // The menu pastes the last copied branch, whichever tab it was copied in.
+  async function pasteLast(target) {
+    if (app.pendingBranchCut) return app.pasteBranch();
+    const map=app.mindmap, mapId=app.currentMapId;
+    const shared=await sharedBranch();
+    if (app.mindmap!==map || app.currentMapId!==mapId || !target || map.findNode(target.id)!==target) return;
+    const mine=app.clipboard && last?.branch===app.clipboard ? last.copiedAt : 0;
+    const branch=shared && shared.copiedAt>mine ? shared.branch : app.clipboard;
+    if (branch) app.pasteCopiedBranch(target,branch);
+    else showToast(app.i18n.t('clipboard.empty'),'info',2500);
+  }
+  function pasteText(target,plain,html) {
     try {
       const rows=parseOutline(plain,html);
       if (!rows.length) return false;
@@ -405,5 +433,5 @@ export function initOutline(app) {
     } catch { return showToast(t('manual'),'info'); }
     if (app.mindmap===map && map.findNode(target.id)===target && !paste(target,plain,html,true)) showToast(t('manual'),'info');
   }
-  return {copy,paste,read};
+  return {copy,paste,pasteLast,read};
 }

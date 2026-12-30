@@ -60,6 +60,29 @@ test('pasted branches retain styled edges, internal links and surviving same-map
   assert.deepEqual(reopened.getConnectionsForNode(other.children[0].id).map(link => link.toId), [other.id]);
 });
 
+test('a branch pasted into another map keeps its text format and the look of its lines', () => {
+  const map = new MindMap();
+  map.createDefault();
+  map.setGlobalLineStyle({ width: 5, dash: 'dashed', color: '#ff0000', arrowLength: 30 });
+  const branch = map.root.children[0];
+  const child = map.addChild(branch.id, 'Child');
+  const format = { textAlign: 'center', fontWeight: 'bold', fontStyle: 'italic', textDecoration: 'underline' };
+  map.updateNode(child.id, { ...format, lineWidth: 1 });
+  map.addConnection(branch.id, child.id);
+  // Another tab gets a structured clone.
+  const snapshot = structuredClone(map.copySubtree(branch.id, [], 'one'));
+
+  const other = new MindMap();
+  other.createDefault();
+  const pasted = other.pasteSubtree(other.root.id, snapshot, 'two');
+  const look = { lineDash: 'dashed', lineColor: '#ff0000', arrowLength: 30 };
+  assert.partialDeepStrictEqual(pasted, { ...look, lineWidth: 5 });
+  assert.partialDeepStrictEqual(pasted.children[0], { ...look, ...format, lineWidth: 1 });
+  assert.equal(other.connections[0].arrowLength, 30);
+  // In its own map the branch keeps following the defaults.
+  assert.equal(map.pasteSubtree(map.root.id, snapshot, 'one').lineWidth, null);
+});
+
 test('new free links default to 1 px, dashed and forward; saved styles survive a round trip', () => {
   const map = new MindMap();
   map.createDefault();

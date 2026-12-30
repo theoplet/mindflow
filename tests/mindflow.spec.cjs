@@ -2316,6 +2316,71 @@ test('bubble paste reads what another program copied and explains a refusal', as
   await expect(editor).toHaveText(text);
 });
 
+test('a branch copied in one tab is pasted whole into the map of another tab', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can grant clipboard access to a test.');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await other.evaluate(() => window.app.createNewMap());
+  const style = { lineWidth: 5, lineDash: 'dashed', lineColor: '#ff5555', lineArrow: 'end', lineText: 'nhãn' };
+  await page.bringToFront();
+  const source = await page.evaluate(style => {
+    const { mindmap, currentMapId } = window.app;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 20;
+    const picture = canvas.toDataURL();
+    const branch = mindmap.root.children[0];
+    const child = mindmap.addChild(branch.id, 'x');
+    mindmap.updateNode(child.id, { ...style, textAlign: 'center', notes: 'ghi chú',
+      text: `Chữ<img src="${picture}" style="width:20px"><table><tbody><tr><td>a</td><td>b</td></tr></tbody></table>`,
+      drawing: [{ id: 'ink-1', tool: 'highlighter', color: '#3b82f6', width: 3, points: [[0, 0], [40, 30]] }] });
+    mindmap.addConnection(branch.id, child.id, { lineColor: '#00ff00' });
+    mindmap.selectNode(branch.id);
+    const { text, drawing } = child;
+    return { currentMapId, text, drawing };
+  }, style);
+  expect(source.drawing).toHaveLength(1);
+  await page.keyboard.press('Control+c');
+  await expect(page.locator('#toast-container .toast.show')).toHaveCount(1);
+
+  await other.bringToFront();
+  const pasted = () => other.evaluate(() => {
+    const { mindmap, currentMapId } = window.app;
+    return { currentMapId, count: mindmap.root.children.length, branch: mindmap.root.children.at(-1), links: mindmap.connections };
+  });
+  const { count } = await pasted();
+  const ways = [
+    () => other.keyboard.press('Control+v'),
+    () => other.locator('#btn-paste-branch').evaluate(button => button.click()),
+    () => other.locator('#context-menu [data-action="paste"]').evaluate(item => item.click()),
+  ];
+  for (const [i, paste] of ways.entries()) {
+    await other.evaluate(() => window.app.mindmap.selectNode(window.app.mindmap.root.id));
+    await paste();
+    await expect.poll(async () => (await pasted()).count).toBe(count + i + 1);
+    const { currentMapId, branch, links } = await pasted();
+    expect(currentMapId).not.toBe(source.currentMapId);
+    expect(branch.children).toHaveLength(1);
+    expect(branch.children[0]).toMatchObject({ ...style, textAlign: 'center', notes: 'ghi chú', text: source.text, drawing: source.drawing });
+    expect(links.at(-1)).toMatchObject({ fromId: branch.id, toId: branch.children[0].id, lineColor: '#00ff00' });
+  }
+
+  // Without the shared copy the text is still pasted, and the person learns why the rest is missing.
+  await other.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('mindflow_clipboard');
+    open.onsuccess = () => {
+      const tx = open.result.transaction('branch', 'readwrite');
+      tx.objectStore('branch').clear();
+      tx.oncomplete = resolve;
+      tx.onabort = reject;
+    };
+  }));
+  await other.evaluate(() => window.app.mindmap.selectNode(window.app.mindmap.root.id));
+  await other.keyboard.press('Control+v');
+  await expect(other.locator('#toast-container .toast-info.show')).toBeVisible();
+  expect((await pasted()).count).toBe(count + 4);
+});
+
 test('bubble size scales its buttons, survives a reload and can be cancelled', async ({ page, hasTouch }) => {
   const bubble = page.locator('#btn-action-bubble');
   const copy = page.locator('#btn-copy-branch');

@@ -1,4 +1,4 @@
-import { initOutline } from './outline.js?v=150.0';
+import { initOutline } from './outline.js?v=193.0';
 import { initFind } from './map_find.js';
 import { initCitedBy } from './cited_by.js?v=182.0';
 import { bindEditorMoves } from './editor_move.js';
@@ -34,7 +34,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
-import { I18n } from './i18n.js?v=190.0';
+import { I18n } from './i18n.js?v=193.0';
 import { AI } from './ai.js';
 import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=186.0';
 import { DRIVE_CLIENT_ID } from './drive_config.js?v=144.0';
@@ -1599,10 +1599,12 @@ export class App {
       if (!this.mindmap.batch(() => nodeIds.filter(id => this.mindmap.moveNode(id, selected.id)).length)) return;
       this.clearPendingBranchCut();
       this.updateCanvasClipboard();
-    } else {
-      if (!this.mindmap.pasteSubtree(selected.id, this.clipboard, this.currentMapId)) return;
-    }
-    showToast(this.i18n.t('toast.pasted'), 'success', 2000);
+      showToast(this.i18n.t('toast.pasted'), 'success', 2000);
+    } else this.pasteCopiedBranch(selected, this.clipboard);
+  }
+
+  pasteCopiedBranch(target, branch) {
+    if (this.mindmap.pasteSubtree(target.id, branch, this.currentMapId)) showToast(this.i18n.t('toast.pasted'), 'success', 2000);
   }
 
   // A parent's children in the order they stand on the map, from top to bottom.
@@ -2709,7 +2711,7 @@ export class App {
             this.outline.read(selected);
             break;
           case 'paste':
-            this.pasteBranch();
+            this.outline.pasteLast(selected);
             break;
           case 'aiExpand':
             this.handleAIExpand(selected);

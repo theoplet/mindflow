@@ -20,6 +20,12 @@ export function resolveArrowSize(style, fallback) {
   };
 }
 
+// How a branch line and its map-wide default name the same property.
+const LINE_DEFAULTS = {
+  lineWidth: 'width', lineOpacity: 'opacity', lineDash: 'dash', lineColor: 'color', lineArrow: 'arrow',
+  arrowLength: 'arrowLength', arrowWidth: 'arrowWidth'
+};
+
 export function getVisibleChildren(node) {
   return !node || node.collapsed ? [] : (node.children || []).filter(child => !child.hidden);
 }
@@ -814,6 +820,10 @@ export class MindMap {
       underline: node.underline,
       strikethrough: node.strikethrough,
       align: node.align,
+      textAlign: node.textAlign,
+      fontWeight: node.fontWeight,
+      fontStyle: node.fontStyle,
+      textDecoration: node.textDecoration,
       highlightColor: node.highlightColor,
       icon: node.icon,
       notes: node.notes,
@@ -875,6 +885,7 @@ export class MindMap {
     branches.forEach(branch => remapCitations(branch,nodeIds));
     const snapshot = branches.length > 1 ? { branches } : branches[0];
     snapshot.sourceMapId = mapId;
+    snapshot.lineDefaults = { ...this.globalLineStyle };
     snapshot.connections = cloneBranchConnections(this.connections, nodeIds, this.nodeMap);
     return snapshot;
   }
@@ -899,6 +910,17 @@ export class MindMap {
     return node;
   }
 
+  /** Lines that follow the defaults of the map they come from keep that look in a map with others. */
+  _keepLineLook(lines, defaults) {
+    for (const [property, name] of Object.entries(LINE_DEFAULTS)) {
+      const value = defaults[name];
+      if (value == null || value === this.globalLineStyle[name]) continue;
+      for (const line of lines) {
+        if (line[property] == null || line[property] === false) line[property] = value;
+      }
+    }
+  }
+
   pasteSubtree(parentId, subtreeData, mapId) {
     if (!subtreeData) return null;
     const nodeIds = new Map();
@@ -907,6 +929,15 @@ export class MindMap {
     clones.forEach(clone => remapCitations(clone,nodeIds));
     const externalNodes = mapId && mapId === subtreeData.sourceMapId ? this.nodeMap : null;
     const links = cloneBranchConnections(subtreeData.connections ?? [], nodeIds, externalNodes);
+
+    if (subtreeData.lineDefaults && mapId !== subtreeData.sourceMapId) {
+      const nodes = [];
+      clones.forEach(clone => this._traverseTree(clone, node => nodes.push(node)));
+      this._keepLineLook(nodes, subtreeData.lineDefaults);
+      // A free line has a look of its own, except for the size of its arrow.
+      const { arrowLength, arrowWidth } = subtreeData.lineDefaults;
+      this._keepLineLook(links, { arrowLength, arrowWidth });
+    }
 
     const parent = parentId ? this.findNode(parentId) : null;
     if (parent) {
