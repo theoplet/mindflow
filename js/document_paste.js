@@ -4,7 +4,7 @@
 import { closeMathElements, mathToLatex } from './math_to_latex.js';
 import { checkSize } from './table_clipboard.js';
 import { webURL } from './rich_content.js';
-import { imageDrawing, makeDrawingImage } from './drawing_svg.js';
+import { drawingFrame, imageDrawing, makeDrawingImage } from './drawing_svg.js';
 import { restoreFormulas } from './formula_clipboard.js';
 import { copiedVideo, selectionMarker, storedImageSource, copiedInversion } from './editor_image_clipboard.js';
 import { setInverted } from './image_invert.js';
@@ -188,7 +188,7 @@ export function readDocument(html, rtf = '') {
     function picture(image) {
       const drawing = imageDrawing(image);
       if (drawing.length) {
-        const element = makeDrawingImage(drawing);
+        const element = makeDrawingImage(drawing, drawingFrame(image));
         element.style.width = imageWidth(image) + 'px';
         if (image.alt) element.alt = image.alt;
         if (copiedInversion(image)) setInverted(element, true);

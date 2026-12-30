@@ -24,7 +24,7 @@ import { initFreeze } from './freeze.js';
 import { initStatusBar } from './status_bar.js';
 import { initClipboardActions } from './clipboard_actions.js';
 import { Drawing } from './drawing.js';
-import { makeDrawingImage, imageDrawing } from './drawing_svg.js';
+import { makeDrawingImage, imageDrawing, keepInkSize } from './drawing_svg.js';
 import { NodeDrawingEditor } from './node_drawing_editor.js';
 import { Keyboard } from './keyboard.js?v=179.0';
 import { History } from './history.js';
@@ -4583,7 +4583,7 @@ export class App {
           replacement = makeDrawingImage(strokes);
           replacement.alt = this.i18n.t('drawing.inNode');
           if (image) {
-            replacement.style.width = image.style.width;
+            keepInkSize(replacement, image);
             if (isInverted(image)) setInverted(replacement, true);
             image.replaceWith(replacement);
           } else {

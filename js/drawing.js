@@ -1,10 +1,13 @@
 import { bindTouchTap, generateId } from './utils.js';
 import {
   MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, MAX_ERASER_WIDTH,
-  TEXT_SIZE, clampPoint, drawingIntersects, drawingPath, fullyCovered, getDrawingBounds, isInk, textIntersects
+  TEXT_SIZE, clampPoint, drawingIntersects, drawingPath, dropErased, fullyCovered, getDrawingBounds, getFullBounds, textIntersects
 } from './drawing_geometry.js';
 import { createDrawingPath, createEraseMask, renderDrawingLayer } from './drawing_svg.js';
 import { DrawingText } from './drawing_text.js';
+
+// Only the eraser gets wider than the widths listed for every brush.
+const ERASER_WIDTHS = [64, 128, 256, 512];
 
 export class Drawing {
   constructor({ canvas, layer, surface, panel, toggle, close, undo, redo, onToggle, onCommit, onLimit, onUndo, onRedo, textLabel }) {
@@ -21,6 +24,7 @@ export class Drawing {
     this.width = panel.querySelector('[id$="drawing-width"]');
     this.size = panel.querySelector('[id$="drawing-text-size"]');
     this.border = panel.querySelector('[id$="drawing-text-border"]');
+    this.eraserWidths = ERASER_WIDTHS.map(width => new Option(width + ' px', width));
     this.toolButtons = this.panel.querySelectorAll('[data-drawing-tool]');
     this.brushes = {
       pen: { color: '#4f7ffd', width: 4 },
@@ -136,6 +140,11 @@ export class Drawing {
     this.color.disabled = !brush || tool === 'eraser';
     this.width.disabled = !brush;
     this.width.hidden = tool === 'text';
+    // Taken out rather than hidden, as Safari still lists hidden options.
+    for (const option of this.eraserWidths) {
+      if (tool === 'eraser') this.width.append(option);
+      else option.remove();
+    }
     this.size.hidden = this.border.hidden = tool !== 'text';
     if (!brush) return;
     if (tool !== 'eraser') this.color.value = brush.color;
@@ -211,7 +220,7 @@ export class Drawing {
       stroke.width = Math.min(MAX_ERASER_WIDTH, stroke.width / Math.hypot(transform.a, transform.b));
       gesture.pointerType = event.pointerType;
       gesture.covered = new Set();
-      gesture.mask = createEraseMask('mf-live-' + stroke.id, this.bounds);
+      gesture.mask = createEraseMask('mf-live-' + stroke.id, getFullBounds(this.strokes));
       gesture.ink = this.layer.querySelector(':scope > g');
       gesture.ink.setAttribute('mask', 'url(#' + gesture.mask.id + ')');
       this.layer.append(gesture.mask);
@@ -308,9 +317,7 @@ export class Drawing {
       if (!commit || (!gesture.hit && !gesture.covered.size)) return;
       const remaining = this.strokes.filter(s => !gesture.covered.has(s.id));
       if (gesture.hit) remaining.push(gesture.stroke);
-      // An eraser stroke with no ink before it has nothing left to erase.
-      const firstInk = remaining.findIndex(isInk);
-      this.onCommit(remaining.filter((s, index) => s.tool !== 'eraser' || (firstInk >= 0 && index > firstInk)));
+      this.onCommit(dropErased(remaining));
     } else if (commit && gesture.stroke?.points.length) {
       this.onCommit([...this.strokes, gesture.stroke]);
     }

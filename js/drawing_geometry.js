@@ -3,8 +3,8 @@ export const MAX_STROKE_POINTS = 16_000;
 export const MAX_DRAWING_POINTS = 100_000;
 export const MAX_COORDINATE = 1_000_000;
 const MAX_STROKE_WIDTH = 128;
-// At minimum zoom a 32 px eraser spans 3,200 map units.
-export const MAX_ERASER_WIDTH = 4096;
+// At minimum zoom a 512 px eraser spans 51,200 map units.
+export const MAX_ERASER_WIDTH = 51_200;
 export const MAX_TEXT_LENGTH = 5_000;
 export const MIN_TEXT_WIDTH = 40;
 export const MAX_TEXT_WIDTH = 4096;
@@ -83,7 +83,7 @@ export function normalizeDrawings(input) {
         // Boxes made before there were frames have none.
         border: TEXT_BORDERS.includes(stroke.border) ? stroke.border : 'none' } : {}) });
   }
-  return drawings;
+  return dropErased(drawings);
 }
 
 function midpoint(a, b) {
@@ -257,4 +257,184 @@ export function drawingIntersects(stroke, from, to, radius) {
 export function fullyCovered(stroke, from, to, radius) {
   const margin = radius - stroke.width / 2;
   return margin >= 0 && stroke.points.every(p => pointSegmentDistanceSquared(p, from, to) <= margin ** 2);
+}
+
+const CHUNK = 16;
+const MAX_SAMPLES = 50_000;
+
+const cutRuns = new WeakMap();
+
+/** An erasure in short runs that are quick to rule out. */
+function runsOf(cut) {
+  let runs = cutRuns.get(cut);
+  if (runs) return runs;
+  runs = [];
+  for (let start = 0; start === 0 || start < cut.points.length - 1; start += CHUNK) {
+    const run = { points: cut.points.slice(start, start + CHUNK + 1), width: cut.width };
+    runs.push({ ...run, ...getDrawingBounds(run) });
+  }
+  runs.area = getDrawingBounds(cut);
+  cutRuns.set(cut, runs);
+  return runs;
+}
+
+const overlaps = (a, b) => a.maxX >= b.minX && a.minX <= b.maxX && a.maxY >= b.minY && a.minY <= b.maxY;
+const contains = (a, b) => b.minX >= a.minX && b.maxX <= a.maxX && b.minY >= a.minY && b.maxY <= a.maxY;
+
+/** The parts of later erasures that may reach a stroke. */
+function cutsOver(stroke, cuts) {
+  const area = getDrawingBounds(stroke);
+  return cuts.flatMap(cut => {
+    const runs = runsOf(cut);
+    return overlaps(runs.area, area) ? runs.filter(run => overlaps(run, area)) : [];
+  });
+}
+
+/** Points spread over a round pen tip, its rim included. */
+function tipPoints(radius, spacing) {
+  const tip = [[0, 0]];
+  const rings = Math.ceil(radius / spacing);
+  for (let ring = 1; ring <= rings; ring++) {
+    const reach = radius * ring / rings;
+    const count = Math.max(8, 4 * Math.ceil(Math.PI * reach / spacing / 2));
+    for (let i = 0; i < count; i++) {
+      const angle = 2 * Math.PI * i / count;
+      tip.push([reach * Math.cos(angle), reach * Math.sin(angle)]);
+    }
+  }
+  return tip;
+}
+
+/**
+ * Walks along a stroke and reports points of it that no erasure covers, until onPoint returns true.
+ * skip(area) may leave out a part of it. Returns false if the stroke was too long to look closely.
+ */
+function walkVisible(stroke, runs, skip, onPoint) {
+  const { points } = stroke;
+  const radius = stroke.width / 2;
+  const spacing = Math.min(radius / 4, 4);
+  const tip = tipPoints(radius, spacing);
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  const step = Math.max(spacing, length / MAX_SAMPLES);
+
+  const around = (a, b = a, c = a) => ({ minX: Math.min(a[0], b[0], c[0]) - radius, minY: Math.min(a[1], b[1], c[1]) - radius,
+    maxX: Math.max(a[0], b[0], c[0]) + radius, maxY: Math.max(a[1], b[1], c[1]) + radius });
+  let last = null;
+  const covers = (run, point, inner) => {
+    // Coordinates are rounded, so a sliver thinner than this is not ink that was left.
+    const reach = run.width / 2 - inner + 0.05;
+    if (reach < 0) return false;
+    if (run.points.length === 1) return pointSegmentDistanceSquared(point, run.points[0], run.points[0]) <= reach * reach;
+    for (let i = 1; i < run.points.length; i++) {
+      if (pointSegmentDistanceSquared(point, run.points[i - 1], run.points[i]) <= reach * reach) return true;
+    }
+    return false;
+  };
+  const erased = (point, inner) => {
+    // Neighboring places are mostly erased by the same movement.
+    if (last && covers(last, point, inner)) return true;
+    for (const run of runs) {
+      if (run === last || point[0] < run.minX - 1 || point[0] > run.maxX + 1 || point[1] < run.minY - 1 || point[1] > run.maxY + 1) continue;
+      if (covers(run, point, inner)) {
+        last = run;
+        return true;
+      }
+    }
+    return false;
+  };
+  const visit = (x, y) => {
+    if (skip(around([x, y])) || erased([x, y], radius)) return false;
+    for (const [dx, dy] of tip) {
+      const point = [x + dx, y + dy];
+      if (skip({ minX: point[0], minY: point[1], maxX: point[0], maxY: point[1] })) continue;
+      if (!erased(point, 0) && onPoint(point)) return true;
+    }
+    return false;
+  };
+
+  let start = points[0];
+  if (visit(...start)) return true;
+  for (let index = 1; index < points.length; index++) {
+    // The same curve as drawingPath. The last piece is straight.
+    const control = points[index];
+    const end = index < points.length - 1 ? midpoint(control, points[index + 1]) : control;
+    if (skip(around(start, control, end))) {
+      start = end;
+      continue;
+    }
+    const size = Math.hypot(control[0] - start[0], control[1] - start[1]) + Math.hypot(end[0] - control[0], end[1] - control[1]);
+    const count = Math.max(1, Math.ceil(size / step));
+    for (let i = 1; i <= count; i++) {
+      const t = i / count;
+      const [a, b, c] = end === control ? [1 - t, 0, t] : [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+      if (visit(a * start[0] + b * control[0] + c * end[0], a * start[1] + b * control[1] + c * end[1])) return true;
+    }
+    start = end;
+  }
+  return step <= radius;
+}
+
+/** Leaves out ink that was erased bit by bit until nothing of it shows, and erasures with no ink before them. */
+export function dropErased(strokes) {
+  const cuts = [];
+  const kept = [];
+  for (const stroke of [...strokes].reverse()) {
+    if (stroke.tool === 'eraser') cuts.push(stroke);
+    else if (cuts.length && isInk(stroke)) {
+      const runs = cutsOver(stroke, cuts);
+      let shows = !runs.length;
+      if (!shows) {
+        const closely = walkVisible(stroke, runs, () => false, () => (shows = true));
+        shows ||= !closely;
+      }
+      if (!shows) continue;
+    }
+    kept.push(stroke);
+  }
+  kept.reverse();
+  const firstInk = kept.findIndex(isInk);
+  return kept.filter((stroke, index) => stroke.tool !== 'eraser' || (firstInk >= 0 && index > firstInk));
+}
+
+/** The area of everything drawn, erased parts included. */
+export function getFullBounds(strokes) {
+  let bounds = null;
+  for (const stroke of strokes) {
+    const area = stroke.tool !== 'eraser' && getDrawingBounds(stroke);
+    if (area) bounds = bounds ? joinBounds(bounds, area) : area;
+  }
+  return bounds;
+}
+
+function joinBounds(a, b) {
+  return { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY),
+    maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) };
+}
+
+/** The area of what still shows after erasing. */
+export function getVisibleBounds(strokes) {
+  const cuts = [];
+  const cutStrokes = [];
+  let bounds = null;
+  const add = area => { bounds = bounds ? joinBounds(bounds, area) : area; };
+  for (const stroke of [...strokes].reverse()) {
+    if (stroke.tool === 'eraser') {
+      cuts.push(stroke);
+      continue;
+    }
+    const area = getDrawingBounds(stroke);
+    if (!area) continue;
+    const runs = isInk(stroke) ? cutsOver(stroke, cuts) : [];
+    if (runs.length) cutStrokes.push({ stroke, runs, area });
+    else add(area);
+  }
+  // Whole strokes come first, so that only ink outside of them needs a closer look.
+  for (const { stroke, runs, area } of cutStrokes) {
+    if (bounds && contains(bounds, area)) continue;
+    walkVisible(stroke, runs,
+      part => bounds && contains(bounds, part),
+      ([x, y]) => { add({ minX: x, minY: y, maxX: x, maxY: y }); });
+  }
+  return bounds;
 }

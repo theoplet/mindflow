@@ -72,10 +72,10 @@ test('only a fully contained stroke may be removed without an area mask', async 
 
 test('erasers keep their exact sweep, zoomed width and place in the drawing order', async () => {
   const { normalizeDrawings } = await import(new URL('drawing_geometry.js', source));
-  const cut = { ...stroke, id: 'cut', tool: 'eraser', width: 2200, color: '#000000', points: [[0,0],[10,10],[10,20]] };
+  const cut = { ...stroke, id: 'cut', tool: 'eraser', width: 2200, color: '#000000', points: [[1120,0],[1130,10],[1130,20]] };
   const newer = { ...stroke, id: 'new-ink' };
-  assert.equal(drawingPath(cut.points, cut.tool), 'M 0 0 L 10 10 L 10 20');
-  assert.deepEqual(normalizeDrawings([cut, stroke, { ...cut, width: Infinity }, { ...cut, width: 5000 }, newer]), [stroke, newer]);
+  assert.equal(drawingPath(cut.points, cut.tool), 'M 1120 0 L 1130 10 L 1130 20');
+  assert.deepEqual(normalizeDrawings([cut, stroke, { ...cut, width: Infinity }, { ...cut, width: 60000 }, newer]), [stroke, newer]);
   const map = new MindMap();
   map.createDefault();
   const ops = [stroke, cut, newer];
@@ -106,4 +106,43 @@ test('text boxes keep their words and color, and never carry unsafe or empty tex
   const reopened = new MindMap();
   reopened.fromJSON(JSON.parse(JSON.stringify(map.toJSON())));
   assert.deepEqual(reopened.drawings, [text]);
+});
+
+test('erased ink no longer takes up room, however it was erased', async () => {
+  const { dropErased, getVisibleBounds, normalizeDrawings } = await import(new URL('drawing_geometry.js', source));
+  const line = { ...stroke, id: 'line', tool: 'pen', width: 4, points: [[0, 0], [100, 0]] };
+  const far = { ...line, id: 'far', points: [[500, 0], [500, 80]] };
+  const cut = (id, width, points) => ({ ...line, id, tool: 'eraser', color: '#000000', width, points });
+  const near = (actual, expected) => Object.values(expected).forEach((value, i) =>
+    assert.ok(Math.abs(Object.values(actual)[i] - value) <= 1, JSON.stringify(actual)));
+
+  assert.deepEqual(getVisibleBounds([line, far]), { minX: -2, minY: -2, maxX: 502, maxY: 82 });
+  // The right half of a line goes.
+  near(getVisibleBounds([line, cut('half', 40, [[70, 0], [110, 0]])]), { minX: -2, minY: -2, maxX: 50, maxY: 2 });
+  // A cut in the middle changes nothing.
+  near(getVisibleBounds([line, cut('gap', 20, [[50, -20], [50, 20]])]), { minX: -2, minY: -2, maxX: 102, maxY: 2 });
+  // Rubbed out by two movements, neither of which covers all of it.
+  const rubbed = [line, far, cut('top', 20, [[490, 0], [510, 40]]), cut('low', 30, [[500, 0], [500, 40]]), cut('rest', 30, [[500, 40], [500, 90]])];
+  near(getVisibleBounds(rubbed), { minX: -2, minY: -2, maxX: 102, maxY: 2 });
+  assert.deepEqual(dropErased(rubbed).filter(s => s.tool !== 'eraser'), [line]);
+  assert.deepEqual(normalizeDrawings(rubbed.slice(1)), []);
+  // Ink drawn after the erasure stays.
+  assert.equal(getVisibleBounds([line, cut('all', 40, [[0, 0], [100, 0]]), far]).minX, 498);
+  assert.deepEqual(dropErased([line, cut('left', 40, [[0, 0], [70, 0]])]).length, 2);
+  const wide = cut('zoomed-out', 51200, [[0, 0]]);
+  assert.deepEqual(normalizeDrawings([line, wide, far]), [far]);
+});
+
+test('finding the erased room stays quick in a large drawing', async () => {
+  const { normalizeDrawings, getVisibleBounds } = await import(new URL('drawing_geometry.js', source));
+  const strokes = [];
+  for (let i = 0; i < 400; i++) {
+    const wave = (step, shift) => Array.from({ length: 120 }, (_, j) => [j * step, i * 9 + shift + 6 * Math.sin(j / 3)]);
+    strokes.push({ ...stroke, id: 'pen' + i, tool: 'pen', width: 4, points: wave(12, 0) });
+    if (i % 2) strokes.push({ ...stroke, id: 'cut' + i, tool: 'eraser', color: '#000000', width: 22, points: wave(11, 2) });
+  }
+  const start = performance.now();
+  getVisibleBounds(normalizeDrawings(strokes));
+  const time = performance.now() - start;
+  assert.ok(time < 1500, `took ${time} ms`);
 });
