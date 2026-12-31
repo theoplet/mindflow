@@ -209,6 +209,7 @@ export class App {
         if (this.lastNodeBounds) this.lastBounds = this.drawing.includeInBounds(this.lastNodeBounds);
       },
       onLimit: () => showToast(this.i18n.t('drawing.limit'), 'info', 3000),
+      notify: key => showToast(this.i18n.t(key), 'info', 5000),
       onUndo: () => this.undo(),
       onRedo: () => this.redo(),
       textLabel: () => this.i18n.t('drawing.text')

@@ -12,7 +12,7 @@ function isTextField(el) {
 }
 
 /** Everything the browser lets a button read. A paste event can hold more. */
-async function readSystem() {
+export async function readSystem() {
   const data = { html: '', plain: '', files: [] };
   if (!navigator.clipboard?.read) {
     data.plain = await navigator.clipboard.readText();

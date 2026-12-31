@@ -1094,6 +1094,12 @@
 
 .drawing-brush-controls select[hidden] { display: none; }
 .drawing-brush-controls select[id*='drawing-text'] { flex-shrink: 0; }
+.drawing-image-controls:not([hidden]) {
+  display: flex;
+  flex-shrink: 0;
+  gap: 3px;
+  align-items: center;
+}
 
 .drawing-brush-controls input[type='color'] {
   width: 36px;
@@ -1170,6 +1176,31 @@
 :is(#drawing-surface, #node-drawing-surface).erasing { cursor: none; }
 :is(#drawing-surface, #node-drawing-surface).text-tool { cursor: text; }
 :is(#drawing-surface, #node-drawing-surface).over-text { cursor: move; }
+:is(#drawing-surface, #node-drawing-surface).image-tool { cursor: default; }
+:is(#drawing-surface, #node-drawing-surface).over-image { cursor: move; }
+.drawing-image-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  outline: 1.5px solid var(--color-primary);
+}
+.drawing-image-frame > span {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 1.5px solid var(--color-primary);
+  border-radius: 3px;
+  background: var(--color-surface);
+  pointer-events: auto;
+}
+/* A larger area for fingers than the corner itself. */
+.drawing-image-frame > span::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
 .drawing-text-preview {
   position: absolute;
   pointer-events: none;

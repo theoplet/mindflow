@@ -35,6 +35,7 @@ export class NodeDrawingEditor {
         this.drawing.render(strokes);
       },
       onLimit: () => showToast(i18n.t('drawing.limit'), 'info', 3000),
+      notify: key => showToast(i18n.t(key), 'info', 5000),
       onUndo: undoStroke,
       onRedo: redoStroke,
       textLabel: () => i18n.t('drawing.text')

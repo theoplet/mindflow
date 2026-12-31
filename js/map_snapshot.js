@@ -242,12 +242,12 @@ export async function createMapSVG({canvasEl, svgEl, background, backgroundPhoto
   // Keep the committed mask tree intact. Ignore a live pen or eraser preview.
   const committed = Array.from(layer?.querySelectorAll(':scope > g') || [], group => group.cloneNode(true));
   if (committed.length) {
-    committed[0].removeAttribute('mask');
-    // Text being edited or moved is drawn as it was last kept.
+    // Text being edited and what is being moved is drawn as it was last kept.
     for (const group of committed) {
-      for (const text of group.querySelectorAll('g[data-drawing-id]')) {
-        text.style.visibility = '';
-        text.removeAttribute('transform');
+      group.removeAttribute('mask');
+      for (const item of group.querySelectorAll(':is(g, image)[data-drawing-id]')) {
+        item.style.visibility = '';
+        item.removeAttribute('transform');
       }
     }
     ink.append(layer.querySelector('defs').cloneNode(true), ...committed);

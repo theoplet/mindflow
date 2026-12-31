@@ -108,6 +108,29 @@ test('text boxes keep their words and color, and never carry unsafe or empty tex
   assert.deepEqual(reopened.drawings, [text]);
 });
 
+test('pictures keep their place, size and level, and only stored pixels are accepted', async () => {
+  const { normalizeDrawings, imagesByLevel, getVisibleBounds } = await import(new URL('drawing_geometry.js', source));
+  const image = { id: 'pic', tool: 'image', color: '#000000', width: 80, points: [[10, 20]], height: 40, src: 'data:image/png;base64,AAAA', level: 5 };
+  const cut = { ...stroke, id: 'cut', tool: 'eraser', color: '#000000' };
+  assert.deepEqual(normalizeDrawings([image, stroke, cut]), [image, stroke, cut]);
+  // An eraser stroke needs ink before it. A picture is not ink.
+  assert.deepEqual(normalizeDrawings([image, cut]), [image]);
+  assert.deepEqual(normalizeDrawings(['https://example.com/a.png', 'data:image/svg+xml;base64,AAAA', 'javascript:1', undefined]
+    .map(src => ({ ...image, src })).concat({ ...image, height: 0 }, { ...image, height: '9' }, { ...image, width: 1e9 })), []);
+  assert.deepEqual([1, 0, 6, 2.5, '4', undefined].map(level => normalizeDrawings([{ ...image, level }])[0].level), [1, 3, 3, 3, 3, 3]);
+  const order = [[5, 'a'], [1, 'b'], [3, 'c'], [3, 'd'], [2, 'e']].map(([level, id]) => ({ ...image, level, id }));
+  assert.equal(imagesByLevel(order).map(({ id }) => id).join(''), 'becda');
+  assert.deepEqual(getVisibleBounds([image]), { minX: 10, minY: 20, maxX: 90, maxY: 60 });
+  const map = new MindMap();
+  map.createDefault();
+  map.setDrawings([image]);
+  map.updateNode(map.root.id, { drawing: [image] });
+  const reopened = new MindMap();
+  reopened.fromJSON(JSON.parse(JSON.stringify(map.toJSON())));
+  assert.deepEqual(reopened.drawings, [image]);
+  assert.deepEqual(reopened.root.drawing, [image]);
+});
+
 test('erased ink no longer takes up room, however it was erased', async () => {
   const { dropErased, getVisibleBounds, normalizeDrawings } = await import(new URL('drawing_geometry.js', source));
   const line = { ...stroke, id: 'line', tool: 'pen', width: 4, points: [[0, 0], [100, 0]] };

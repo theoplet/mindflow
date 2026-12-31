@@ -91,7 +91,7 @@ export class DrawingText {
     if (event === this.closedBy) return null;
     const point = this.drawing.pointAt(event);
     if (!point) return null;
-    const gesture = { pointerId: event.pointerId, text: this.at(point), start: point, end: point,
+    const gesture = { pointerId: event.pointerId, owner: this, text: this.at(point), start: point, end: point,
       press: [event.clientX, event.clientY] };
     if (!gesture.text) {
       if (!this.drawing.hasRoom()) return null;

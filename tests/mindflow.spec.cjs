@@ -2955,6 +2955,168 @@ test('drawn text wraps as it was typed and shows in node pictures and exports', 
   expect(result.typedLines).toBeCloseTo(result.lines, 0);
 });
 
+// Paste plain pictures of one color each, as Ctrl+V does.
+async function pastePictures(page, ...pictures) {
+  await page.evaluate(async pictures => {
+    const clipboardData = new DataTransfer();
+    for (const [color, width, height] of pictures) {
+      const canvas = Object.assign(document.createElement('canvas'), { width, height });
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, width, height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      clipboardData.items.add(new File([blob], 'picture.png', { type: 'image/png' }));
+    }
+    document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+  }, pictures);
+}
+
+test('pictures pasted while drawing are moved, resized, given a level and deleted', async ({ page, hasTouch, browserName }) => {
+  const touch = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const tools = page.locator('#drawing-tools');
+  const images = page.locator('#svg-drawings image');
+  const frame = page.locator('#drawing-surface .drawing-image-frame');
+  const level = tools.locator('#drawing-image-level');
+  const saved = () => page.evaluate(() => window.app.mindmap.drawings.filter(stroke => stroke.tool === 'image'));
+  const nodeCount = await page.locator('.mindmap-node').count();
+  const middle = async locator => {
+    const box = await locator.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await expect(level).toBeHidden();
+  await pastePictures(page, ['#ff0000', 120, 80]);
+  await expect(images).toHaveCount(1);
+  await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
+  await expect(tools.locator('[data-drawing-tool="image"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(level).toHaveValue('3');
+  await expect(level).toBeInViewport();
+  await expect(frame).toBeVisible();
+  await activate(page.locator('#drawing-tools [data-drawing-tool="image"]'), hasTouch);
+
+  // Drag it, then pull its lower right corner. The shape and the upper left corner stay.
+  const from = await middle(images);
+  await drawGesture(page, touch, [from, { x: from.x + 10, y: from.y + 20 }, { x: from.x + 20, y: from.y + 60 }]);
+  const moved = await middle(images);
+  expect(Math.abs(moved.x - from.x - 20)).toBeLessThan(1.5);
+  expect(Math.abs(moved.y - from.y - 60)).toBeLessThan(1.5);
+  const before = await images.boundingBox();
+  const corner = await middle(frame.locator('[data-corner="2"]'));
+  await drawGesture(page, touch, [corner, { x: corner.x + 10, y: corner.y + 5 }, { x: corner.x + 30, y: corner.y + 20 }]);
+  const after = await images.boundingBox();
+  expect(after.width).toBeGreaterThan(before.width + 20);
+  expect(after.width / after.height).toBeCloseTo(1.5, 1);
+  expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+
+  // A second picture lies on top until its level is lowered.
+  await pastePictures(page, ['#0000ff', 60, 60]);
+  await expect(images).toHaveCount(2);
+  const fills = () => images.evaluateAll(all => all.map(image => Math.round(image.width.baseVal.value / image.height.baseVal.value * 10)));
+  expect(await fills()).toEqual([15, 10]);
+  await level.selectOption('1');
+  await expect.poll(fills).toEqual([10, 15]);
+  await level.selectOption('5');
+  await expect.poll(fills).toEqual([15, 10]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(fills).toEqual([10, 15]);
+  await page.keyboard.press('Control+y');
+  await expect.poll(fills).toEqual([15, 10]);
+  expect((await saved()).map(image => image.level)).toEqual([3, 5]);
+
+  // Ink goes over the pictures and the eraser leaves them whole.
+  const place = await middle(images.first());
+  await activate(tools.locator('[data-drawing-tool="pen"]'), hasTouch);
+  await expect(frame).toBeHidden();
+  await drawGesture(page, touch, [{ x: place.x - 20, y: place.y }, place, { x: place.x + 20, y: place.y }]);
+  expect(await page.locator('#svg-drawings').evaluate(svg => {
+    const image = [...svg.querySelectorAll('image')].at(-1);
+    return Boolean(image.compareDocumentPosition(svg.querySelector('path[data-drawing-id]')) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
+  await activate(tools.locator('[data-drawing-tool="eraser"]'), hasTouch);
+  await drawGesture(page, touch, [{ x: place.x - 30, y: place.y }, place, { x: place.x + 30, y: place.y }]);
+  await expect(page.locator('#svg-drawings path[data-drawing-id]')).toHaveCount(0);
+  await expect(images).toHaveCount(2);
+
+  // Delete takes the selected picture, and never a node, however often it is pressed.
+  await activate(tools.locator('[data-drawing-tool="image"]'), hasTouch);
+  const top = await middle(images.last());
+  if (touch) await page.touchscreen.tap(top.x, top.y);
+  else await page.mouse.click(top.x, top.y);
+  await expect(level).toHaveValue('5');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Delete');
+  await expect(images).toHaveCount(1);
+  await expect(page.locator('.mindmap-node')).toHaveCount(nodeCount);
+
+  await activate(tools.locator('#btn-close-drawing'), hasTouch);
+  await expect(frame).toBeHidden();
+  await activate(page.locator('#btn-save-map'), hasTouch);
+  const kept = await saved();
+  await page.reload();
+  await expect(images).toHaveCount(1);
+  expect(await saved()).toEqual(kept);
+});
+
+test('pressing one place again reaches the picture below', async ({ page, hasTouch }) => {
+  const level = page.locator('#drawing-image-level');
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await pastePictures(page, ['#ff0000', 120, 80]);
+  await expect(page.locator('#svg-drawings image')).toHaveCount(1);
+  await level.selectOption('2');
+  await pastePictures(page, ['#0000ff', 60, 60]);
+  await expect(page.locator('#svg-drawings image')).toHaveCount(2);
+  await level.selectOption('4');
+  const box = await page.locator('#svg-drawings image').last().boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  for (const value of ['2', '4', '2']) {
+    if (hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    await expect(level).toHaveValue(value);
+  }
+});
+
+test('pictures in a drawing show under text and ink in node pictures and exports', async ({ page, hasTouch }) => {
+  await openRootEditor(page, hasTouch);
+  await revealEditorFormatting(page);
+  await activate(page.locator('#right-fmt-drawing-btn'), hasTouch);
+  await pastePictures(page, ['#ff0000', 200, 100]);
+  await expect(page.locator('#svg-node-drawing image')).toHaveCount(1);
+  await expect(page.locator('#node-drawing-image-level')).toBeVisible();
+  await expect(page.locator('#svg-drawings image')).toHaveCount(0);
+  const colors = await page.evaluate(async () => {
+    const { makeDrawingImage, imageDrawing } = await import('/js/drawing_svg.js');
+    const { renderMapToCanvas } = await import('/js/map_snapshot.js');
+    const canvasEl = document.querySelector('#canvas-transform');
+    const left = Math.min(...Array.from(canvasEl.querySelectorAll('.mindmap-node'), el => parseFloat(el.style.left))) - 500;
+    const red = document.querySelector('#svg-node-drawing image').getAttribute('href');
+    const image = { id: 'pic', tool: 'image', color: '#000000', width: 200, height: 100, level: 5, src: red, points: [[left, 0]] };
+    const line = { id: 'line', tool: 'pen', color: '#00ff00', width: 20, points: [[left + 40, 50], [left + 160, 50]] };
+    const text = { id: 'text', tool: 'text', color: '#0000ff', width: 180, size: 32, points: [[left + 5, 5]], text: 'MMMM' };
+    const count = canvas => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      const found = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4) for (const c of [0, 1, 2]) {
+        if (data[i + c] > 200 && data[i + (c + 1) % 3] < 60 && data[i + (c + 2) % 3] < 60 && data[i + 3] > 200) found[c]++;
+      }
+      return found;
+    };
+    const picture = makeDrawingImage([line, text, image]);
+    await picture.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: picture.naturalWidth, height: picture.naturalHeight });
+    canvas.getContext('2d').drawImage(picture, 0, 0);
+    window.app.mindmap.setDrawings([line, text, image]);
+    await new Promise(requestAnimationFrame);
+    const map = await renderMapToCanvas({ canvasEl, svgEl: document.querySelector('#svg-connectors'), scale: 1, background: '#ffffff' });
+    return { kept: imageDrawing(picture).length, picture: count(canvas), map: count(map) };
+  });
+  expect(colors.kept).toBe(3);
+  for (const found of [...colors.picture, ...colors.map]) expect(found).toBeGreaterThan(200);
+
+  await activate(page.locator('#btn-apply-node-drawing'), hasTouch);
+  await expect(page.locator('#right-editor-content img[data-mindflow-drawing]')).toHaveCount(1);
+});
+
 test('pasting a branch on the opposite side preserves its internal layout after reload', async ({ page, hasTouch }) => {
   const ids = await page.evaluate(() => {
     const map = window.app.mindmap;

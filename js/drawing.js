@@ -5,16 +5,20 @@ import {
 } from './drawing_geometry.js';
 import { createDrawingPath, createEraseMask, renderDrawingLayer } from './drawing_svg.js';
 import { DrawingText } from './drawing_text.js';
+import { DrawingImages } from './drawing_images.js';
 
 // Only the eraser gets wider than the widths listed for every brush.
 const ERASER_WIDTHS = [64, 128, 256, 512];
 
 export class Drawing {
-  constructor({ canvas, layer, surface, panel, toggle, close, undo, redo, onToggle, onCommit, onLimit, onUndo, onRedo, textLabel }) {
+  constructor({ canvas, layer, surface, panel, toggle, close, undo, redo, onToggle, onCommit, onLimit, onUndo, onRedo, notify, textLabel }) {
     this.canvas = canvas;
     this.onToggle = onToggle;
     this.onCommit = onCommit;
     this.onLimit = onLimit;
+    this.onUndo = onUndo;
+    this.onRedo = onRedo;
+    this.notify = notify;
     this.textLabel = textLabel;
     this.layer = layer;
     this.surface = surface;
@@ -34,6 +38,8 @@ export class Drawing {
     };
     this.tool = 'pen';
     this.active = false;
+    // Counts the times drawing was started or ended, so that late work can tell.
+    this.visit = 0;
     this.strokes = [];
     this.ink = [];
     this.gesture = null;
@@ -71,6 +77,7 @@ export class Drawing {
     });
 
     this.text = new DrawingText(this);
+    this.images = new DrawingImages(this);
     this.ring = document.createElement('span');
     this.ring.className = 'eraser-ring';
     this.ring.hidden = true;
@@ -110,6 +117,7 @@ export class Drawing {
     this.text.finish();
     this.cancelGesture();
     this.active = active;
+    this.visit++;
     this.surface.hidden = !active;
     this.panel.hidden = !active;
     this.toggle?.classList.toggle('active', active);
@@ -117,6 +125,8 @@ export class Drawing {
     if (active) {
       const reuse = this.tool === 'highlighter' || (this.tool === 'eraser' && this.bounds);
       this.selectTool(reuse ? this.tool : 'pen');
+    } else {
+      this.images.refresh();
     }
     this.onToggle?.(active);
     if (restoreFocus) this.toggle?.focus({ preventScroll: true });
@@ -128,7 +138,8 @@ export class Drawing {
     this.tool = tool;
     this.surface.classList.toggle('pan-tool', tool === 'pan');
     this.surface.classList.toggle('text-tool', tool === 'text');
-    this.surface.classList.remove('over-text');
+    this.surface.classList.toggle('image-tool', tool === 'image');
+    this.surface.classList.remove('over-text', 'over-image');
     for (const button of this.toolButtons) {
       const selected = button.dataset.drawingTool === tool;
       button.setAttribute('aria-pressed', String(selected));
@@ -139,13 +150,15 @@ export class Drawing {
     this.surface.classList.toggle('erasing', tool === 'eraser');
     this.color.disabled = !brush || tool === 'eraser';
     this.width.disabled = !brush;
-    this.width.hidden = tool === 'text';
+    this.width.hidden = tool === 'text' || tool === 'image';
     // Taken out rather than hidden, as Safari still lists hidden options.
     for (const option of this.eraserWidths) {
       if (tool === 'eraser') this.width.append(option);
       else option.remove();
     }
     this.size.hidden = this.border.hidden = tool !== 'text';
+    this.images.refresh();
+    if (tool === 'image') this.images.controls.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!brush) return;
     if (tool !== 'eraser') this.color.value = brush.color;
     if (brush.width) this.width.value = brush.width;
@@ -159,8 +172,9 @@ export class Drawing {
     this.cancelGesture();
     this.strokes = strokes;
     this.bounds = renderDrawingLayer(this.layer, strokes);
-    this.ink = strokes.filter(s => s.tool !== 'eraser').map(stroke => ({ stroke, bounds: getDrawingBounds(stroke) }));
+    this.ink = strokes.filter(s => s.tool !== 'eraser' && s.tool !== 'image').map(stroke => ({ stroke, bounds: getDrawingBounds(stroke) }));
     this.pointCount = strokes.reduce((sum, stroke) => sum + stroke.points.length, 0);
+    this.images.refresh();
   }
 
   includeInBounds(bounds) {
@@ -201,8 +215,8 @@ export class Drawing {
       return;
     }
     if (event.pointerType !== 'touch') event.preventDefault();
-    if (this.tool === 'text') {
-      this.gesture = this.text.begin(event);
+    if (this.tool === 'text' || this.tool === 'image') {
+      this.gesture = (this.tool === 'text' ? this.text : this.images).begin(event);
       if (this.gesture) this.surface.setPointerCapture(event.pointerId);
       return;
     }
@@ -221,7 +235,7 @@ export class Drawing {
       gesture.pointerType = event.pointerType;
       gesture.covered = new Set();
       gesture.mask = createEraseMask('mf-live-' + stroke.id, getFullBounds(this.strokes));
-      gesture.ink = this.layer.querySelector(':scope > g');
+      gesture.ink = this.layer.querySelector(':scope > g[data-drawing-ink]');
       gesture.ink.setAttribute('mask', 'url(#' + gesture.mask.id + ')');
       this.layer.append(gesture.mask);
     }
@@ -243,9 +257,10 @@ export class Drawing {
       this.ring.hidden = false;
     }
     if (this.active && this.tool === 'text' && !gesture) this.text.hover(event);
+    if (this.active && !gesture) this.images.hover(event);
     if (event.pointerId !== gesture?.pointerId) return;
-    if (gesture.start) {
-      this.text.update(gesture, event);
+    if (gesture.owner) {
+      gesture.owner.update(gesture, event);
       return;
     }
     if (gesture.pan) {
@@ -307,8 +322,8 @@ export class Drawing {
     if (this.surface.hasPointerCapture(gesture.pointerId)) this.surface.releasePointerCapture(gesture.pointerId);
     if (gesture.frame) cancelAnimationFrame(gesture.frame);
     gesture.preview?.remove();
-    if (gesture.start) {
-      this.text.end(gesture, commit);
+    if (gesture.owner) {
+      gesture.owner.end(gesture, commit);
     } else if (gesture.mask) {
       if (!commit || gesture.pointerType !== 'mouse') this.ring.hidden = true;
       gesture.ink.removeAttribute('mask');
