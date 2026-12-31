@@ -17,6 +17,19 @@ const MAX_TEXT_SIZE = 200;
 export const textSize = stroke => stroke.size ?? TEXT_SIZE;
 export const lineHeight = size => size * 1.3;
 
+// Pictures lie under all ink and text. Among them, level 1 is on top.
+const IMAGE_LEVELS = 10;
+export const IMAGE_LEVEL = 5;
+export const MAX_IMAGE_SIZE = 20_000;
+const MAX_PICTURE_LENGTH = 20_000_000;
+
+/** Whether this is a picture that is kept inside the map, and of a kind that cannot carry code. */
+export const isStoredPicture = src => typeof src === 'string' && src.length <= MAX_PICTURE_LENGTH &&
+  /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,/i.test(src);
+
+/** The pictures of a drawing from the lowest to the uppermost. In one level, the later one is above. */
+export const imagesByLevel = strokes => strokes.filter(stroke => stroke.tool === 'image').sort((a, b) => b.level - a.level);
+
 const TEXT_BORDERS = ['none', 'solid', 'dashed', 'dotted'];
 
 /** The frame of a text box, or null. It is as thick as the strokes of the letters. */
@@ -26,13 +39,13 @@ export function textFrame(stroke) {
   return { width: size * 0.08, gap: size * 0.4, corner: size * 0.3 };
 }
 
-const MAX_WIDTHS = { pen: MAX_STROKE_WIDTH, highlighter: MAX_STROKE_WIDTH, eraser: MAX_ERASER_WIDTH, text: MAX_TEXT_WIDTH };
+const MAX_WIDTHS = { pen: MAX_STROKE_WIDTH, highlighter: MAX_STROKE_WIDTH, eraser: MAX_ERASER_WIDTH, text: MAX_TEXT_WIDTH, image: MAX_IMAGE_SIZE };
 
 export function clampPoint(x, y, steps = 10) {
   return [x, y].map(value => Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, Math.round(value * steps) / steps)));
 }
 
-export const isInk = stroke => stroke.tool !== 'eraser' && stroke.tool !== 'text';
+export const isInk = stroke => stroke.tool === 'pen' || stroke.tool === 'highlighter';
 
 function cleanSize(size) {
   return Number.isFinite(size) ? Math.max(MIN_TEXT_SIZE, Math.min(MAX_TEXT_SIZE, size)) : TEXT_SIZE;
@@ -73,7 +86,9 @@ export function normalizeDrawings(input) {
     if (!clean.length || (tool === 'eraser' && !hasInk)) continue;
     const text = tool === 'text' ? cleanText(stroke.text) : null;
     if (text !== null && !text.trim()) continue;
-    if (text) clean.length = 1;
+    const isImage = tool === 'image';
+    if (isImage && (!isStoredPicture(stroke.src) || !Number.isFinite(stroke.height) || stroke.height <= 0 || stroke.height > MAX_IMAGE_SIZE)) continue;
+    if (text || isImage) clean.length = 1;
     hasInk ||= isInk(stroke);
 
     ids.add(id);
@@ -81,7 +96,9 @@ export function normalizeDrawings(input) {
     drawings.push({ id, tool, color: tool === 'eraser' ? '#000000' : color.toLowerCase(), width, points: clean,
       ...(text ? { text, size: cleanSize(stroke.size),
         // Boxes made before there were frames have none.
-        border: TEXT_BORDERS.includes(stroke.border) ? stroke.border : 'none' } : {}) });
+        border: TEXT_BORDERS.includes(stroke.border) ? stroke.border : 'none' } : {}),
+      ...(isImage ? { height: stroke.height, src: stroke.src,
+        level: Number.isInteger(stroke.level) && stroke.level >= 1 && stroke.level <= IMAGE_LEVELS ? stroke.level : IMAGE_LEVEL } : {}) });
   }
   return dropErased(drawings);
 }
@@ -179,6 +196,10 @@ export function getDrawingBounds(stroke) {
     const spare = frame ? frame.gap + frame.width / 2 : 0;
     return { minX: x - spare, minY: y - spare, maxX: x + stroke.width + spare,
       maxY: y + textLines(stroke).length * lineHeight(textSize(stroke)) + spare };
+  }
+  if (stroke.tool === 'image') {
+    const [x, y] = stroke.points[0];
+    return { minX: x, minY: y, maxX: x + stroke.width, maxY: y + stroke.height };
   }
   let minX = Infinity;
   let minY = Infinity;

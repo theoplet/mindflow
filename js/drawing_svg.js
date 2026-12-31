@@ -1,4 +1,4 @@
-import { TEXT_FONT, drawingOpacity, drawingPath, getDrawingBounds, getFullBounds, getVisibleBounds, lineHeight, normalizeDrawings, textFrame, textLines, textSize } from './drawing_geometry.js';
+import { TEXT_FONT, drawingOpacity, drawingPath, getDrawingBounds, getFullBounds, getVisibleBounds, imagesByLevel, lineHeight, normalizeDrawings, textFrame, textLines, textSize } from './drawing_geometry.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -109,6 +109,38 @@ function createDrawingText(stroke) {
   return group;
 }
 
+/**
+ * The pictures under the ink. A picture that is already on the page is used again,
+ * so that it does not flash each time something is drawn.
+ */
+function renderImages(svg, strokes) {
+  const images = imagesByLevel(strokes);
+  const old = svg.querySelector(':scope > g[data-drawing-images]');
+  if (!images.length) return null;
+  const group = old || document.createElementNS(SVG_NS, 'g');
+  group.dataset.drawingImages = '';
+  const before = [...group.children];
+  const elements = images.map(stroke => {
+    const element = before.find(image => image.dataset.drawingId === stroke.id && image.getAttribute('href') === stroke.src) ||
+      document.createElementNS(SVG_NS, 'image');
+    if (!element.hasAttribute('href')) element.setAttribute('href', stroke.src);
+    const [x, y] = stroke.points[0];
+    const place = { x, y, width: stroke.width, height: stroke.height, preserveAspectRatio: 'none' };
+    for (const [key, value] of Object.entries(place)) element.setAttribute(key, value);
+    if (svg.id) element.dataset.drawingId = stroke.id;
+    return element;
+  });
+  if (elements.length !== before.length || elements.some((element, index) => element !== before[index])) group.replaceChildren(...elements);
+  return group;
+}
+
+/** Replaces the content of a layer without taking out the pictures that stay. */
+function fillLayer(svg, images, others) {
+  for (const child of [...svg.childNodes]) if (child !== images) child.remove();
+  if (images && !images.parentNode) svg.append(images);
+  svg.append(...others);
+}
+
 let nextLayer = 0;
 
 export function createEraseMask(id, bounds) {
@@ -141,7 +173,7 @@ export function renderDrawingLayer(svg, strokes, prefix = 'mf-ink-' + ++nextLaye
       runs.at(-1).cuts.push(stroke);
       continue;
     }
-    if (!getDrawingBounds(stroke)) continue;
+    if (stroke.tool === 'image' || !getDrawingBounds(stroke)) continue;
     const isText = stroke.tool === 'text';
     const element = isText ? createDrawingText(stroke) : createDrawingPath(stroke);
     if (svg.id) element.dataset.drawingId = stroke.id;
@@ -174,8 +206,8 @@ export function renderDrawingLayer(svg, strokes, prefix = 'mf-ink-' + ++nextLaye
     return group;
   }
   const ink = compose(0, runs.length);
-  svg.replaceChildren(defs, ink);
-  if (texts.childElementCount) svg.append(texts);
+  ink.dataset.drawingInk = '';
+  fillLayer(svg, renderImages(svg, strokes), texts.childElementCount ? [defs, ink, texts] : [defs, ink]);
   const visible = getVisibleBounds(strokes) || bounds;
   // Exports of the map read this.
   if (svg.id) svg.dataset.bounds = JSON.stringify(visible);
