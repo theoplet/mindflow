@@ -2989,7 +2989,8 @@ test('pictures pasted while drawing are moved, resized, given a level and delete
   await expect(images).toHaveCount(1);
   await expect(page.locator('#right-editor-panel')).not.toHaveClass(/\bopen\b/);
   await expect(tools.locator('[data-drawing-tool="image"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(level).toHaveValue('3');
+  await expect(level).toHaveValue('5');
+  await expect(level.locator('option')).toHaveCount(10);
   await expect(level).toBeInViewport();
   await expect(frame).toBeVisible();
   await activate(page.locator('#drawing-tools [data-drawing-tool="image"]'), hasTouch);
@@ -3014,15 +3015,15 @@ test('pictures pasted while drawing are moved, resized, given a level and delete
   await expect(images).toHaveCount(2);
   const fills = () => images.evaluateAll(all => all.map(image => Math.round(image.width.baseVal.value / image.height.baseVal.value * 10)));
   expect(await fills()).toEqual([15, 10]);
-  await level.selectOption('1');
+  await level.selectOption('10');
   await expect.poll(fills).toEqual([10, 15]);
-  await level.selectOption('5');
+  await level.selectOption('1');
   await expect.poll(fills).toEqual([15, 10]);
   await page.keyboard.press('Control+z');
   await expect.poll(fills).toEqual([10, 15]);
   await page.keyboard.press('Control+y');
   await expect.poll(fills).toEqual([15, 10]);
-  expect((await saved()).map(image => image.level)).toEqual([3, 5]);
+  expect((await saved()).map(image => image.level)).toEqual([5, 1]);
 
   // Ink goes over the pictures and the eraser leaves them whole.
   const place = await middle(images.first());
@@ -3043,7 +3044,7 @@ test('pictures pasted while drawing are moved, resized, given a level and delete
   const top = await middle(images.last());
   if (touch) await page.touchscreen.tap(top.x, top.y);
   else await page.mouse.click(top.x, top.y);
-  await expect(level).toHaveValue('5');
+  await expect(level).toHaveValue('1');
   await page.keyboard.press('Delete');
   await page.keyboard.press('Delete');
   await expect(images).toHaveCount(1);
@@ -3063,13 +3064,13 @@ test('pressing one place again reaches the picture below', async ({ page, hasTou
   await activate(page.locator('#btn-drawing'), hasTouch);
   await pastePictures(page, ['#ff0000', 120, 80]);
   await expect(page.locator('#svg-drawings image')).toHaveCount(1);
-  await level.selectOption('2');
+  await level.selectOption('4');
   await pastePictures(page, ['#0000ff', 60, 60]);
   await expect(page.locator('#svg-drawings image')).toHaveCount(2);
-  await level.selectOption('4');
+  await level.selectOption('2');
   const box = await page.locator('#svg-drawings image').last().boundingBox();
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  for (const value of ['2', '4', '2']) {
+  for (const value of ['4', '2', '4']) {
     if (hasTouch) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
     await expect(level).toHaveValue(value);

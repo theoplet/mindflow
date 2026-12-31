@@ -17,9 +17,9 @@ const MAX_TEXT_SIZE = 200;
 export const textSize = stroke => stroke.size ?? TEXT_SIZE;
 export const lineHeight = size => size * 1.3;
 
-// Pictures lie under all ink and text. Among them, level 5 is on top.
-const IMAGE_LEVELS = 5;
-export const IMAGE_LEVEL = 3;
+// Pictures lie under all ink and text. Among them, level 1 is on top.
+const IMAGE_LEVELS = 10;
+export const IMAGE_LEVEL = 5;
 export const MAX_IMAGE_SIZE = 20_000;
 const MAX_PICTURE_LENGTH = 20_000_000;
 
@@ -28,7 +28,7 @@ export const isStoredPicture = src => typeof src === 'string' && src.length <= M
   /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,/i.test(src);
 
 /** The pictures of a drawing from the lowest to the uppermost. In one level, the later one is above. */
-export const imagesByLevel = strokes => strokes.filter(stroke => stroke.tool === 'image').sort((a, b) => a.level - b.level);
+export const imagesByLevel = strokes => strokes.filter(stroke => stroke.tool === 'image').sort((a, b) => b.level - a.level);
 
 const TEXT_BORDERS = ['none', 'solid', 'dashed', 'dotted'];
 

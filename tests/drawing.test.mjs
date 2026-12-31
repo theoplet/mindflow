@@ -117,9 +117,9 @@ test('pictures keep their place, size and level, and only stored pixels are acce
   assert.deepEqual(normalizeDrawings([image, cut]), [image]);
   assert.deepEqual(normalizeDrawings(['https://example.com/a.png', 'data:image/svg+xml;base64,AAAA', 'javascript:1', undefined]
     .map(src => ({ ...image, src })).concat({ ...image, height: 0 }, { ...image, height: '9' }, { ...image, width: 1e9 })), []);
-  assert.deepEqual([1, 0, 6, 2.5, '4', undefined].map(level => normalizeDrawings([{ ...image, level }])[0].level), [1, 3, 3, 3, 3, 3]);
-  const order = [[5, 'a'], [1, 'b'], [3, 'c'], [3, 'd'], [2, 'e']].map(([level, id]) => ({ ...image, level, id }));
-  assert.equal(imagesByLevel(order).map(({ id }) => id).join(''), 'becda');
+  assert.deepEqual([1, 10, 0, 11, 2.5, '4', undefined].map(level => normalizeDrawings([{ ...image, level }])[0].level), [1, 10, 5, 5, 5, 5, 5]);
+  const order = [[10, 'a'], [1, 'b'], [3, 'c'], [3, 'd'], [2, 'e']].map(([level, id]) => ({ ...image, level, id }));
+  assert.equal(imagesByLevel(order).map(({ id }) => id).join(''), 'acdeb');
   assert.deepEqual(getVisibleBounds([image]), { minX: 10, minY: 20, maxX: 90, maxY: 60 });
   const map = new MindMap();
   map.createDefault();
