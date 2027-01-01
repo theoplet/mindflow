@@ -5,12 +5,17 @@ import { encodePicture } from './image_invert.js';
 import { clamp, compressImageFile, generateId } from './utils.js';
 
 const MIN_IMAGE_SIZE = 8;
+// What one press of the + and - buttons adds to the width or takes from it.
+const SIZE_STEP = 10;
 // Screen pixels a press may wander and still count as a tap.
 const TAP_REACH = 6;
 // The least width and height, in screen pixels, at which a picture is easy to press.
 const PRESS_SIZE = 24;
 // A new picture takes at most this part of the visible drawing area.
 const NEW_SHARE = 0.5;
+/** The scale nearest to the wanted one that keeps both sides within the limits. */
+const limitScale = ({ width, height }, scale) => clamp(scale,
+  Math.min(1, MIN_IMAGE_SIZE / Math.min(width, height)), MAX_IMAGE_SIZE / Math.max(width, height));
 const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const TEXT_FIELD = 'textarea, [contenteditable="true"], input:not([type="color"], [type="range"], [type="checkbox"], [type="button"])';
 
@@ -28,8 +33,12 @@ export class DrawingImages {
     const { panel, surface } = drawing;
     this.controls = panel.querySelector('.drawing-image-controls');
     this.level = panel.querySelector('[id$="drawing-image-level"]');
-    this.remover = panel.querySelector('[data-drawing-action="delete-image"]');
-    this.selectedId = null;
+    this.size = panel.querySelector('.drawing-image-size');
+    this.resizers = ['shrink-image', 'enlarge-image'].map((action, index) => {
+      const button = panel.querySelector(`[data-drawing-action="${action}"]`);
+      drawing.bindToolButton(button, () => this.resize(index ? SIZE_STEP : -SIZE_STEP));
+      return button;
+    });
     this.live = null;
     this.pointer = null;
 
@@ -46,8 +55,10 @@ export class DrawingImages {
     });
     surface.append(this.frame);
 
-    this.level.addEventListener('change', () => this.change({ level: Number(this.level.value) }));
-    drawing.bindToolButton(this.remover, () => this.remove());
+    this.level.addEventListener('change', () => {
+      const level = Number(this.level.value);
+      drawing.selection.change(item => item.tool === 'image' && { level });
+    });
     drawing.bindToolButton(panel.querySelector('[data-drawing-action="paste-image"]'), () => this.pasteFromSystem());
     surface.addEventListener('pointerleave', () => { this.pointer = null; });
     // These come before the map's own handlers, which would act on the selected node.
@@ -55,8 +66,10 @@ export class DrawingImages {
     document.addEventListener('keydown', event => this.keydown(event), true);
   }
 
+  /** The selected picture, if nothing else is selected with it. */
   get selected() {
-    return this.selectedId && this.drawing.strokes.find(stroke => stroke.id === this.selectedId && stroke.tool === 'image');
+    const { tool, selection } = this.drawing;
+    return tool === 'image' && selection.ids.size === 1 && selection.pictures[0];
   }
 
   /** Whether this drawing is what the person is working on, with no dialog over it. */
@@ -68,10 +81,11 @@ export class DrawingImages {
 
   keydown(event) {
     const { target } = event;
-    if (this.drawing.tool !== 'image' || event.isComposing || !this.inUse(target) || target.closest?.(TEXT_FIELD)) return;
+    const { tool, selection } = this.drawing;
+    if ((tool !== 'image' && !selection.ids.size) || event.isComposing || !this.inUse(target) || target.closest?.(TEXT_FIELD)) return;
     const key = event.key.toLowerCase();
     if (key === 'delete' || key === 'backspace') {
-      if (!event.repeat) this.remove();
+      if (!event.repeat) selection.remove();
     } else if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
       // Also right after a level was picked, while the list still has the focus.
       if (key === 'y' || event.shiftKey) this.drawing.onRedo();
@@ -156,35 +170,40 @@ export class DrawingImages {
       return { id: generateId(), tool: 'image', color: '#000000', ...size, src, level: IMAGE_LEVEL,
         points: [clampPoint(x - size.width / 2 + shift, y - size.height / 2 + shift)] };
     });
-    this.selectedId = added.at(-1).id;
     this.drawing.onCommit([...this.drawing.strokes, ...added]);
-    this.refresh();
+    this.select(added.at(-1));
   }
 
-  change(fields) {
-    const { selected } = this;
-    if (!selected) return;
-    this.drawing.onCommit(this.drawing.strokes.map(stroke => stroke === selected ? { ...stroke, ...fields } : stroke));
-  }
-
-  remove() {
-    const { selected } = this;
-    if (selected) this.drawing.onCommit(this.drawing.strokes.filter(stroke => stroke !== selected));
+  /** Make each selected picture wider or narrower around its middle, in its own shape. */
+  resize(step) {
+    this.drawing.selection.change(item => {
+      if (item.tool !== 'image') return null;
+      const { width, height, points: [[x, y]] } = item;
+      const scale = limitScale(item, (Math.round(width) + step) / width);
+      if (Math.abs(scale - 1) < 1e-9) return null;
+      return { width: width * scale, height: height * scale,
+        // Finer than usual, so that many presses do not add up to a shift.
+        points: [clampPoint(x + width * (1 - scale) / 2, y + height * (1 - scale) / 2, 100)] };
+    });
   }
 
   select(stroke) {
-    this.selectedId = stroke?.id || null;
-    this.refresh();
+    this.drawing.selection.set(stroke ? [stroke.id] : []);
   }
 
   /** Bring the frame and the choices in line with the selected picture. */
   refresh() {
     const shown = this.drawing.active && this.drawing.tool === 'image';
     const selected = shown && this.selected;
-    if (!selected) this.selectedId = null;
     this.controls.hidden = !shown;
-    this.level.disabled = this.remover.disabled = !selected;
-    this.level.value = selected ? selected.level : IMAGE_LEVEL;
+    const { pictures } = this.drawing.selection;
+    const widths = new Set(pictures.map(picture => Math.round(picture.width)));
+    this.size.textContent = widths.size === 1 ? [...widths][0] + ' px' : '';
+    for (const button of this.resizers) button.disabled = !pictures.length;
+    const levels = new Set(pictures.map(picture => picture.level));
+    this.level.disabled = !levels.size;
+    // An empty choice stands for pictures on different levels.
+    this.level.value = levels.size > 1 ? '' : [...levels][0] ?? IMAGE_LEVEL;
     this.frame.hidden = !selected;
     cancelAnimationFrame(this.request);
     if (selected) this.follow();
@@ -254,8 +273,7 @@ export class DrawingImages {
     if (corner) {
       // The opposite corner stays where it is, and the shape is kept.
       const across = corner[0] ? width : -width, down = corner[1] ? height : -height;
-      scale = clamp(1 + (dx * across + dy * down) / (across ** 2 + down ** 2),
-        Math.min(1, MIN_IMAGE_SIZE / Math.min(width, height)), MAX_IMAGE_SIZE / Math.max(width, height));
+      scale = limitScale(image, 1 + (dx * across + dy * down) / (across ** 2 + down ** 2));
       if (!corner[0]) x += width * (1 - scale);
       if (!corner[1]) y += height * (1 - scale);
     } else {
@@ -272,7 +290,7 @@ export class DrawingImages {
     this.live = null;
     this.element(image)?.removeAttribute('transform');
     if (!commit) return;
-    if (live) this.change({ points: [clampPoint(live.x, live.y)], width: live.width, height: live.height });
+    if (live) this.drawing.selection.change(() => ({ points: [clampPoint(live.x, live.y)], width: live.width, height: live.height }));
     else if (next) this.select(next);
   }
 }
