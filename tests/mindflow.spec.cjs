@@ -3131,6 +3131,26 @@ test('holding Ctrl selects several pictures and text boxes, by mouse or finger',
   expect(moves(before, await saved())).toBe('');
   expect(await picked()).toBe('A B');
 
+  // Each press of + or - changes the width of every selected picture by 10 px, around its middle.
+  const grow = tools.locator('[data-drawing-action="enlarge-image"]');
+  const shrink = tools.locator('[data-drawing-action="shrink-image"]');
+  const sizes = async () => Object.values(await saved()).filter(s => s.tool === 'image').map(s => [s.id, ...[s.width, s.height].map(side => Math.round(side * 10) / 10)].join(' '));
+  await activate(grow, hasTouch);
+  await activate(grow, hasTouch);
+  expect(await sizes()).toEqual(['A 80 53.3', 'B 80 53.3', 'C 60 40']);
+  await expect(tools.locator('.drawing-image-size')).toHaveText('80 px');
+  const [left, top] = (await saved()).A.points[0];
+  expect(left).toBeCloseTo(-140, 1);
+  expect(top).toBeCloseTo(60 - 20 / 3, 1);
+  await activate(shrink, hasTouch);
+  expect(await sizes()).toEqual(['A 70 46.7', 'B 70 46.7', 'C 60 40']);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+  expect(await sizes()).toEqual(['A 60 40', 'B 60 40', 'C 60 40']);
+  for (let i = 0; i < 9; i++) await activate(shrink, hasTouch);
+  expect(await sizes()).toEqual(['A 12 8', 'B 12 8', 'C 60 40']);
+  await page.evaluate(strokes => window.app.drawing.onCommit(strokes), Object.values(before));
+  expect(await picked()).toBe('A B');
+
   // A text box may join them. Delete takes what is selected and nothing else.
   await press('T3');
   expect(await picked()).toBe('A B T3');

@@ -5,12 +5,17 @@ import { encodePicture } from './image_invert.js';
 import { clamp, compressImageFile, generateId } from './utils.js';
 
 const MIN_IMAGE_SIZE = 8;
+// What one press of the + and - buttons adds to the width or takes from it.
+const SIZE_STEP = 10;
 // Screen pixels a press may wander and still count as a tap.
 const TAP_REACH = 6;
 // The least width and height, in screen pixels, at which a picture is easy to press.
 const PRESS_SIZE = 24;
 // A new picture takes at most this part of the visible drawing area.
 const NEW_SHARE = 0.5;
+/** The scale nearest to the wanted one that keeps both sides within the limits. */
+const limitScale = ({ width, height }, scale) => clamp(scale,
+  Math.min(1, MIN_IMAGE_SIZE / Math.min(width, height)), MAX_IMAGE_SIZE / Math.max(width, height));
 const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const TEXT_FIELD = 'textarea, [contenteditable="true"], input:not([type="color"], [type="range"], [type="checkbox"], [type="button"])';
 
@@ -28,6 +33,12 @@ export class DrawingImages {
     const { panel, surface } = drawing;
     this.controls = panel.querySelector('.drawing-image-controls');
     this.level = panel.querySelector('[id$="drawing-image-level"]');
+    this.size = panel.querySelector('.drawing-image-size');
+    this.resizers = ['shrink-image', 'enlarge-image'].map((action, index) => {
+      const button = panel.querySelector(`[data-drawing-action="${action}"]`);
+      drawing.bindToolButton(button, () => this.resize(index ? SIZE_STEP : -SIZE_STEP));
+      return button;
+    });
     this.live = null;
     this.pointer = null;
 
@@ -163,6 +174,19 @@ export class DrawingImages {
     this.select(added.at(-1));
   }
 
+  /** Make each selected picture wider or narrower around its middle, in its own shape. */
+  resize(step) {
+    this.drawing.selection.change(item => {
+      if (item.tool !== 'image') return null;
+      const { width, height, points: [[x, y]] } = item;
+      const scale = limitScale(item, (Math.round(width) + step) / width);
+      if (Math.abs(scale - 1) < 1e-9) return null;
+      return { width: width * scale, height: height * scale,
+        // Finer than usual, so that many presses do not add up to a shift.
+        points: [clampPoint(x + width * (1 - scale) / 2, y + height * (1 - scale) / 2, 100)] };
+    });
+  }
+
   select(stroke) {
     this.drawing.selection.set(stroke ? [stroke.id] : []);
   }
@@ -172,7 +196,11 @@ export class DrawingImages {
     const shown = this.drawing.active && this.drawing.tool === 'image';
     const selected = shown && this.selected;
     this.controls.hidden = !shown;
-    const levels = new Set(this.drawing.selection.pictures.map(picture => picture.level));
+    const { pictures } = this.drawing.selection;
+    const widths = new Set(pictures.map(picture => Math.round(picture.width)));
+    this.size.textContent = widths.size === 1 ? [...widths][0] + ' px' : '';
+    for (const button of this.resizers) button.disabled = !pictures.length;
+    const levels = new Set(pictures.map(picture => picture.level));
     this.level.disabled = !levels.size;
     // An empty choice stands for pictures on different levels.
     this.level.value = levels.size > 1 ? '' : [...levels][0] ?? IMAGE_LEVEL;
@@ -245,8 +273,7 @@ export class DrawingImages {
     if (corner) {
       // The opposite corner stays where it is, and the shape is kept.
       const across = corner[0] ? width : -width, down = corner[1] ? height : -height;
-      scale = clamp(1 + (dx * across + dy * down) / (across ** 2 + down ** 2),
-        Math.min(1, MIN_IMAGE_SIZE / Math.min(width, height)), MAX_IMAGE_SIZE / Math.max(width, height));
+      scale = limitScale(image, 1 + (dx * across + dy * down) / (across ** 2 + down ** 2));
       if (!corner[0]) x += width * (1 - scale);
       if (!corner[1]) y += height * (1 - scale);
     } else {

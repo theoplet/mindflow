@@ -1095,6 +1095,7 @@
 .drawing-brush-controls select[hidden] { display: none; }
 .drawing-brush-controls select[id*='drawing-text'] { flex-shrink: 0; }
 [data-drawing-action='delete-selected'][hidden] { display: none; }
+.drawing-image-size { min-width: 52px; font-size: 13px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .drawing-image-controls:not([hidden]) {
   display: flex;
   flex-shrink: 0;
