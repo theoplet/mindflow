@@ -6,6 +6,7 @@ import {
 import { createDrawingPath, createEraseMask, renderDrawingLayer } from './drawing_svg.js';
 import { DrawingText } from './drawing_text.js';
 import { DrawingImages } from './drawing_images.js';
+import { DrawingSelection } from './drawing_selection.js';
 
 // Only the eraser gets wider than the widths listed for every brush.
 const ERASER_WIDTHS = [64, 128, 256, 512];
@@ -64,12 +65,14 @@ export class Drawing {
       if (brush) brush.color = this.color.value;
     });
     this.size.addEventListener('change', () => {
-      this.brushes.text.size = Number(this.size.value);
+      const size = this.brushes.text.size = Number(this.size.value);
       this.text.restyle();
+      this.selection.styleTexts({ size });
     });
     this.border.addEventListener('change', () => {
-      this.brushes.text.border = this.border.value;
+      const border = this.brushes.text.border = this.border.value;
       this.text.restyle();
+      this.selection.styleTexts({ border });
     });
     this.width.addEventListener('change', () => {
       const brush = this.brushes[this.tool];
@@ -78,6 +81,7 @@ export class Drawing {
 
     this.text = new DrawingText(this);
     this.images = new DrawingImages(this);
+    this.selection = new DrawingSelection(this);
     this.ring = document.createElement('span');
     this.ring.className = 'eraser-ring';
     this.ring.hidden = true;
@@ -126,7 +130,7 @@ export class Drawing {
       const reuse = this.tool === 'highlighter' || (this.tool === 'eraser' && this.bounds);
       this.selectTool(reuse ? this.tool : 'pen');
     } else {
-      this.images.refresh();
+      this.selection.refresh();
     }
     this.onToggle?.(active);
     if (restoreFocus) this.toggle?.focus({ preventScroll: true });
@@ -157,7 +161,7 @@ export class Drawing {
       else option.remove();
     }
     this.size.hidden = this.border.hidden = tool !== 'text';
-    this.images.refresh();
+    this.selection.set([]);
     if (tool === 'image') this.images.controls.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!brush) return;
     if (tool !== 'eraser') this.color.value = brush.color;
@@ -174,7 +178,7 @@ export class Drawing {
     this.bounds = renderDrawingLayer(this.layer, strokes);
     this.ink = strokes.filter(s => s.tool !== 'eraser' && s.tool !== 'image').map(stroke => ({ stroke, bounds: getDrawingBounds(stroke) }));
     this.pointCount = strokes.reduce((sum, stroke) => sum + stroke.points.length, 0);
-    this.images.refresh();
+    this.selection.refresh();
   }
 
   includeInBounds(bounds) {
@@ -216,7 +220,8 @@ export class Drawing {
     }
     if (event.pointerType !== 'touch') event.preventDefault();
     if (this.tool === 'text' || this.tool === 'image') {
-      this.gesture = (this.tool === 'text' ? this.text : this.images).begin(event);
+      this.gesture = this.selection.begin(event);
+      if (this.gesture === undefined) this.gesture = (this.tool === 'text' ? this.text : this.images).begin(event);
       if (this.gesture) this.surface.setPointerCapture(event.pointerId);
       return;
     }

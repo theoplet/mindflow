@@ -3059,6 +3059,119 @@ test('pictures pasted while drawing are moved, resized, given a level and delete
   expect(await saved()).toEqual(kept);
 });
 
+test('holding Ctrl selects several pictures and text boxes, by mouse or finger', async ({ page, hasTouch, browserName }) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Uses the Chromium touchscreen input session.');
+  const touch = hasTouch ? await page.context().newCDPSession(page) : null;
+  const tools = page.locator('#drawing-tools');
+  const field = page.locator('.drawing-text-field');
+  const frames = page.locator('.drawing-selected-frame');
+  const bin = tools.locator('[data-drawing-action="delete-selected"]');
+  const nodeCount = await page.locator('.mindmap-node').count();
+  const text = (id, x, y, more) => ({ id, tool: 'text', color: '#112233', size: 20, border: 'none', text: id, width: 90, points: [[x, y]], ...more });
+  const image = (id, x, y, level) => ({ id, tool: 'image', color: '#000000', width: 60, height: 40, level, points: [[x, y]] });
+  await activate(page.locator('#btn-drawing'), hasTouch);
+  await page.evaluate(strokes => {
+    const { canvas, drawing } = window.app;
+    const src = Object.assign(document.createElement('canvas'), { width: 60, height: 40 }).toDataURL('image/png');
+    drawing.onCommit(strokes.map(stroke => stroke.tool === 'image' ? { ...stroke, src } : stroke));
+    canvas.scale = 1;
+    canvas.centerOnPoint(0, 0);
+  }, [image('A', -130, 60, 5), image('B', -30, 60, 5), image('C', 70, 60, 7),
+    text('T1', -130, 130), text('T2', -20, 130, { size: 24 }), text('T3', -130, 175)]);
+  await expect(page.locator('#svg-drawings image')).toHaveCount(3);
+
+  const middle = async id => {
+    const box = await page.locator(`#svg-drawings [data-drawing-id="${id}"]`).boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const press = async (id, { ctrl = true, move = [0, 0] } = {}) => {
+    const from = await middle(id);
+    const to = { x: from.x + move[0], y: from.y + move[1] };
+    if (touch) {
+      const modifiers = ctrl ? 2 : 0;
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from], modifiers });
+      if (move.some(Boolean)) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to], modifiers });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], modifiers });
+      // The browser may send mouse events after the tap. They must not undo the choice.
+      await page.waitForTimeout(350);
+      return;
+    }
+    if (ctrl) await page.keyboard.down('Control');
+    await drawGesture(page, null, [from, to]);
+    if (ctrl) await page.keyboard.up('Control');
+  };
+  const picked = () => page.evaluate(() => [...window.app.drawing.selection.ids].sort().join(' '));
+  const saved = () => page.evaluate(() => Object.fromEntries(window.app.mindmap.drawings.map(stroke => [stroke.id, stroke])));
+  const moves = (before, after) => Object.keys(before).filter(id => String(before[id].points) !== String(after[id].points)).join(' ');
+
+  // Pictures: add, take out, set the level of all, and move them together as one undo step.
+  await activate(tools.locator('[data-drawing-tool="image"]'), hasTouch);
+  await press('A', { ctrl: false });
+  await expect(page.locator('#drawing-surface .drawing-image-frame')).toBeVisible();
+  await press('B');
+  await press('C');
+  expect(await picked()).toBe('A B C');
+  await expect(frames).toHaveCount(3);
+  await expect(page.locator('#drawing-surface .drawing-image-frame')).toBeHidden();
+  await expect(tools.locator('#drawing-image-level')).toHaveValue('');
+  await press('C');
+  expect(await picked()).toBe('A B');
+  await tools.locator('#drawing-image-level').selectOption('2');
+  let now = await saved();
+  expect([now.A.level, now.B.level, now.C.level]).toEqual([2, 2, 7]);
+  const before = now;
+  await press('B', { ctrl: false, move: [15, -20] });
+  now = await saved();
+  expect(moves(before, now)).toBe('A B');
+  for (const id of ['A', 'B']) {
+    expect(now[id].points[0][0] - before[id].points[0][0]).toBeCloseTo(15, 0);
+    expect(now[id].points[0][1] - before[id].points[0][1]).toBeCloseTo(-20, 0);
+  }
+  await page.keyboard.press('Control+z');
+  expect(moves(before, await saved())).toBe('');
+  expect(await picked()).toBe('A B');
+
+  // A text box may join them. Delete takes what is selected and nothing else.
+  await press('T3');
+  expect(await picked()).toBe('A B T3');
+  await page.keyboard.press('Delete');
+  expect(Object.keys(await saved()).sort()).toEqual(['C', 'T1', 'T2']);
+  await page.keyboard.press('Control+z');
+  expect(Object.keys(await saved())).toHaveLength(6);
+
+  // Text: the box being typed in counts as selected once another is added.
+  await activate(tools.locator('[data-drawing-tool="text"]'), hasTouch);
+  await expect(bin).toBeHidden();
+  await press('T1', { ctrl: false });
+  await expect(field).toHaveValue('T1');
+  await press('T2');
+  await expect(field).toHaveCount(0);
+  expect(await picked()).toBe('T1 T2');
+  await expect(tools.locator('#drawing-text-size')).toHaveValue('');
+  await tools.locator('#drawing-text-size').selectOption('32');
+  await tools.locator('#drawing-color').fill('#e11d48');
+  await expect.poll(async () => Object.values(await saved()).filter(s => s.tool === 'text').map(s => s.id + s.size + s.color).sort())
+    .toEqual(['T132#e11d48', 'T232#e11d48', 'T320#112233']);
+  expect(await picked()).toBe('T1 T2');
+  const placed = await saved();
+  await press('T3', { move: [20, 20] });
+  expect(await picked()).toBe('T1 T2 T3');
+  expect(moves(placed, await saved())).toBe('T1 T2 T3');
+
+  // A press on an empty place ends the selection and opens no box.
+  const empty = await middle('A');
+  await drawGesture(page, touch, [{ x: empty.x, y: empty.y - 50 }]);
+  expect(await picked()).toBe('');
+  await expect(frames).toHaveCount(0);
+  await expect(field).toHaveCount(0);
+  await press('T1');
+  await press('T2');
+  await activate(bin, hasTouch);
+  expect(Object.keys(await saved()).sort()).toEqual(['A', 'B', 'C', 'T3']);
+  await expect(bin).toBeHidden();
+  await expect(page.locator('.mindmap-node')).toHaveCount(nodeCount);
+});
+
 test('pressing one place again reaches the picture below', async ({ page, hasTouch }) => {
   const level = page.locator('#drawing-image-level');
   await activate(page.locator('#btn-drawing'), hasTouch);

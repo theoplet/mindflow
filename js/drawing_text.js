@@ -22,6 +22,7 @@ export class DrawingText {
     document.addEventListener('pointerdown', event => {
       if (!this.box || event.target === this.box.field || event.target === this.box.handle || this.controls.includes(event.target)) return;
       this.closedBy = event;
+      this.closedId = this.box.stroke.id;
       this.finish();
     }, true);
     // Touch sends a late mousedown that would take the focus from the new box.

@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
   <link rel="stylesheet" href="css/canvas.css?v=188.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=192.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=200.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -473,10 +473,10 @@
           <option value="9" data-i18n="drawing.level9">Level 9</option>
           <option value="10" data-i18n="drawing.level10">Level 10 (bottom)</option>
         </select>
-        <button type="button" class="toolbar-btn" data-drawing-action="delete-image" data-i18n-title="drawing.deleteImage" data-i18n-aria-label="drawing.deleteImage" title="Delete picture">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 11v6m4-6v6M7 7l1 13h8l1-13M9 7V4h6v3"/></svg>
-        </button>
       </span>
+      <button type="button" class="toolbar-btn" data-drawing-action="delete-selected" hidden data-i18n-title="drawing.deleteSelected" data-i18n-aria-label="drawing.deleteSelected" title="Delete what is selected">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 11v6m4-6v6M7 7l1 13h8l1-13M9 7V4h6v3"/></svg>
+      </button>
     </div>
     <button id="btn-close-drawing" type="button" class="toolbar-btn" data-i18n-title="drawing.exit" data-i18n-aria-label="drawing.exit" title="Exit drawing mode (Esc)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -1641,7 +1641,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=199.0"></script>
+  <script type="module" src="js/app.js?v=200.0"></script>
 </body>
 </html>
 
