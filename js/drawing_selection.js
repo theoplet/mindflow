@@ -92,7 +92,7 @@ export class DrawingSelection {
       // An empty choice stands for boxes that differ.
       const common = get => texts.every(text => get(text) === get(texts[0])) ? get(texts[0]) : '';
       drawing.color.value = texts.length ? texts.at(-1).color : brushes.text.color;
-      drawing.size.value = texts.length ? common(textSize) : brushes.text.size;
+      drawing.showTextSize(texts.length ? common(textSize) : brushes.text.size);
       drawing.border.value = texts.length ? common(text => text.border) : brushes.text.border;
     }
 

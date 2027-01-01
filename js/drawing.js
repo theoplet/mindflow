@@ -1,7 +1,7 @@
-import { bindTouchTap, generateId } from './utils.js';
+import { bindTouchTap, clamp, generateId } from './utils.js';
 import {
   MAX_DRAWING_POINTS, MAX_DRAWING_STROKES, MAX_STROKE_POINTS, MAX_ERASER_WIDTH,
-  TEXT_SIZE, clampPoint, drawingIntersects, drawingPath, dropErased, fullyCovered, getDrawingBounds, getFullBounds, textIntersects
+  MAX_TEXT_SIZE, MIN_TEXT_SIZE, TEXT_SIZE, clampPoint, drawingIntersects, drawingPath, dropErased, fullyCovered, getDrawingBounds, getFullBounds, textIntersects, textSize
 } from './drawing_geometry.js';
 import { createDrawingPath, createEraseMask, renderDrawingLayer } from './drawing_svg.js';
 import { DrawingText } from './drawing_text.js';
@@ -10,6 +10,8 @@ import { DrawingSelection } from './drawing_selection.js';
 
 // Only the eraser gets wider than the widths listed for every brush.
 const ERASER_WIDTHS = [64, 128, 256, 512];
+// What one press of the + and - buttons adds to the text size or takes from it.
+const TEXT_STEP = 2;
 
 export class Drawing {
   constructor({ canvas, layer, surface, panel, toggle, close, undo, redo, onToggle, onCommit, onLimit, onUndo, onRedo, notify, textLabel }) {
@@ -29,6 +31,15 @@ export class Drawing {
     this.width = panel.querySelector('[id$="drawing-width"]');
     this.size = panel.querySelector('[id$="drawing-text-size"]');
     this.border = panel.querySelector('[id$="drawing-text-border"]');
+    // Holds a size that is not in the list, such as 22 px.
+    this.otherSize = new Option('', '');
+    this.textSteps = ['shrink-text', 'enlarge-text'].map((action, index) => {
+      const button = panel.querySelector(`[data-drawing-action="${action}"]`);
+      // The focus stays in an open text box.
+      button.addEventListener('mousedown', event => event.preventDefault());
+      this.bindToolButton(button, () => this.stepTextSize(index ? TEXT_STEP : -TEXT_STEP));
+      return button;
+    });
     this.eraserWidths = ERASER_WIDTHS.map(width => new Option(width + ' px', width));
     this.toolButtons = this.panel.querySelectorAll('[data-drawing-tool]');
     this.brushes = {
@@ -160,7 +171,7 @@ export class Drawing {
       if (tool === 'eraser') this.width.append(option);
       else option.remove();
     }
-    this.size.hidden = this.border.hidden = tool !== 'text';
+    for (const control of [this.size, this.border, ...this.textSteps]) control.hidden = tool !== 'text';
     this.selection.set([]);
     if (tool === 'image') this.images.controls.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!brush) return;
@@ -168,6 +179,30 @@ export class Drawing {
     if (brush.width) this.width.value = brush.width;
     // On a narrow phone the text choices may lie outside the scrolling toolbar.
     if (tool === 'text') this.border.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /** Change the size of the selected text boxes, or else of the open or next one. */
+  stepTextSize(step) {
+    const next = size => clamp(size + step, MIN_TEXT_SIZE, MAX_TEXT_SIZE);
+    if (this.selection.texts.length) {
+      this.selection.change(item => item.tool === 'text' && { size: next(textSize(item)) });
+      return;
+    }
+    this.brushes.text.size = next(this.brushes.text.size);
+    this.showTextSize(this.brushes.text.size);
+    this.text.restyle();
+  }
+
+  /** Show a text size in the list, or an empty choice for ''. */
+  showTextSize(size) {
+    this.otherSize.remove();
+    const listed = [...this.size.options];
+    if (size && !listed.some(option => Number(option.value) === size)) {
+      this.otherSize.value = size;
+      this.otherSize.text = size + ' px';
+      this.size.add(this.otherSize, listed.find(option => Number(option.value) > size) || null);
+    }
+    this.size.value = size;
   }
 
   render(strokes) {

@@ -13,14 +13,15 @@ const PRESS_HEIGHT = 20;
 export class DrawingText {
   constructor(drawing) {
     this.drawing = drawing;
-    const { surface, color, size, border } = drawing;
+    const { surface, color, size, border, textSteps } = drawing;
     // Using these leaves the box open.
-    this.controls = [color, size, border];
+    this.controls = [color, size, border, ...textSteps];
     this.box = null;
 
     // A press anywhere else finishes the box. Its color, size and border may be picked meanwhile.
     document.addEventListener('pointerdown', event => {
-      if (!this.box || event.target === this.box.field || event.target === this.box.handle || this.controls.includes(event.target)) return;
+      if (!this.box || event.target === this.box.field || event.target === this.box.handle ||
+        this.controls.some(control => control.contains(event.target))) return;
       this.closedBy = event;
       this.closedId = this.box.stroke.id;
       this.finish();
@@ -145,7 +146,7 @@ export class DrawingText {
   }
 
   open(stroke, tapped = false) {
-    const { surface, color, size, border, brushes } = this.drawing;
+    const { surface, color, border, brushes } = this.drawing;
     const field = document.createElement('textarea');
     field.className = 'drawing-text-field';
     field.value = stroke.text;
@@ -155,7 +156,7 @@ export class DrawingText {
     field.setAttribute('aria-label', this.drawing.textLabel());
     Object.assign(field.style, { width: stroke.width + 'px', color: stroke.color });
     color.value = brushes.text.color = stroke.color;
-    size.value = brushes.text.size = textSize(stroke);
+    this.drawing.showTextSize(brushes.text.size = textSize(stroke));
     border.value = brushes.text.border = stroke.border;
 
     // Keep the map, its shortcuts and the drawing surface out of the typing.

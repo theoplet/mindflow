@@ -1094,7 +1094,7 @@
 
 .drawing-brush-controls select[hidden] { display: none; }
 .drawing-brush-controls select[id*='drawing-text'] { flex-shrink: 0; }
-[data-drawing-action='delete-selected'][hidden] { display: none; }
+[data-drawing-action='delete-selected'][hidden], .drawing-text-step[hidden] { display: none; }
 .drawing-image-size { min-width: 52px; font-size: 13px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .drawing-image-controls:not([hidden]) {
   display: flex;
@@ -1123,6 +1123,12 @@
     min-width: 44px;
     height: 44px;
   }
+}
+
+/* On the narrowest phones the color, size and border of text stay in view together. */
+@media (max-width: 400px) {
+  #drawing-tools .toolbar-btn.drawing-text-step { width: 32px; min-width: 32px; padding: 0; }
+  #drawing-tools #drawing-text-border { width: 68px; }
 }
 
 .node-drawing-modal-content {

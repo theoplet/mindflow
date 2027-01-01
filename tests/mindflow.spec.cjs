@@ -2787,6 +2787,18 @@ test('text boxes are typed, recolored, moved, erased and kept with the map', asy
   await expect(field).toHaveCSS('font-size', '32px');
   await expect(field).toHaveCSS('width', '384px');
   await expect(field).toBeFocused();
+
+  // + and - change the size by 2 px while the box stays open, also to sizes that are not in the list.
+  const size = tools.locator('#drawing-text-size');
+  await activate(tools.locator('[data-drawing-action="enlarge-text"]'), hasTouch);
+  await expect(field).toHaveCSS('font-size', '34px');
+  await expect(size).toHaveValue('34');
+  await expect(size.locator('option:checked')).toHaveText('34 px');
+  await expect(field).toBeFocused();
+  await activate(tools.locator('[data-drawing-action="shrink-text"]'), hasTouch);
+  await expect(size).toHaveValue('32');
+  await expect(size.locator('option')).toHaveCount(16);
+  await expect(field).toHaveCSS('width', '384px');
   await tap(x, y - 90);
   await expect(field).toHaveCount(0);
   await expect(texts).toHaveText('Ghi chú đỏ');
@@ -3172,6 +3184,17 @@ test('holding Ctrl selects several pictures and text boxes, by mouse or finger',
   await tools.locator('#drawing-color').fill('#e11d48');
   await expect.poll(async () => Object.values(await saved()).filter(s => s.tool === 'text').map(s => s.id + s.size + s.color).sort())
     .toEqual(['T132#e11d48', 'T232#e11d48', 'T320#112233']);
+  expect(await picked()).toBe('T1 T2');
+  // + and - keep the difference between boxes of different sizes.
+  const fontSizes = async () => Object.values(await saved()).filter(s => s.tool === 'text').map(s => s.id + ' ' + s.size);
+  await press('T3');
+  await activate(tools.locator('[data-drawing-action="enlarge-text"]'), hasTouch);
+  expect(await fontSizes()).toEqual(['T1 34', 'T2 34', 'T3 22']);
+  for (let i = 0; i < 2; i++) await activate(tools.locator('[data-drawing-action="shrink-text"]'), hasTouch);
+  expect(await fontSizes()).toEqual(['T1 30', 'T2 30', 'T3 18']);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+  expect(await fontSizes()).toEqual(['T1 32', 'T2 32', 'T3 20']);
+  await press('T3');
   expect(await picked()).toBe('T1 T2');
   const placed = await saved();
   await press('T3', { move: [20, 20] });

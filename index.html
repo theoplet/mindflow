@@ -21,7 +21,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
   <link rel="stylesheet" href="css/canvas.css?v=188.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=201.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=202.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -433,6 +433,9 @@
         <option value="22">22 px</option>
         <option value="32">32 px</option>
       </select>
+      <button type="button" class="toolbar-btn drawing-text-step" data-drawing-action="shrink-text" hidden data-i18n-title="drawing.shrinkText" data-i18n-aria-label="drawing.shrinkText" title="Make the text 2 px smaller">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>
+      </button>
       <select id="drawing-text-size" aria-label="Text size" title="Text size" data-i18n-title="drawing.textSize" data-i18n-aria-label="drawing.textSize" hidden>
         <option value="2">2 px</option>
         <option value="3">3 px</option>
@@ -451,6 +454,9 @@
         <option value="64">64 px</option>
         <option value="96">96 px</option>
       </select>
+      <button type="button" class="toolbar-btn drawing-text-step" data-drawing-action="enlarge-text" hidden data-i18n-title="drawing.enlargeText" data-i18n-aria-label="drawing.enlargeText" title="Make the text 2 px larger">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
+      </button>
       <select id="drawing-text-border" aria-label="Text box border" title="Text box border" data-i18n-title="drawing.border" data-i18n-aria-label="drawing.border" hidden>
         <option value="none" data-i18n="drawing.borderNone">No border</option>
         <option value="solid" data-i18n="drawing.borderSolid">Solid</option>
@@ -1648,7 +1654,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=201.0"></script>
+  <script type="module" src="js/app.js?v=202.0"></script>
 </body>
 </html>
 
