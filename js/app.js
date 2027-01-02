@@ -2580,9 +2580,9 @@ export class App {
         this.hideContextMenu();
         const selected = this.mindmap.getSelectedNode();
         if (!selected) return;
-        // Picking the border the node already has brings back the default look.
+        // The first button, or picking the border the node already has, brings back the default look.
         const { border } = option.dataset;
-        this.updateSelectedNodes({ borderStyle: selected.borderStyle === border ? null : border });
+        this.updateSelectedNodes({ borderStyle: selected.borderStyle === border ? null : border || null });
       });
     });
 

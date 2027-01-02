@@ -4911,10 +4911,10 @@ test('the node menu sets a solid, dashed or dotted border under the colors', asy
     return [offsetWidth, offsetHeight];
   }), ids);
 
-  // The three borders come between the colors and the icons.
+  // The default look and the three borders come between the colors and the icons.
   expect(await menu.locator('.context-colors > [role="group"]').evaluateAll(all => all.map(el => el.id)))
     .toEqual(['context-color-picker', 'context-border-picker', 'context-icon-picker']);
-  expect(await menu.locator('.border-option').evaluateAll(all => all.map(el => el.dataset.border))).toEqual(['solid', 'dashed', 'dotted']);
+  expect(await menu.locator('.border-option').evaluateAll(all => all.map(el => el.dataset.border))).toEqual(['', 'solid', 'dashed', 'dotted']);
 
   const before = await sizes();
   await page.evaluate(id => window.app.mindmap.updateNode(id, { color: '#3B82F6' }), ids[2]);
@@ -4926,6 +4926,15 @@ test('the node menu sets a solid, dashed or dotted border under the colors', asy
   await page.waitForTimeout(400);
   const after = await sizes();
   expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
+
+  // The first button restores the default look and is marked while the node has it.
+  await pick(ids[0], '');
+  await expect.poll(() => look(ids[0])).toBeNull();
+  await card(ids[0]).dispatchEvent('contextmenu', { clientX: 20, clientY: 20 });
+  await expect(option('')).toHaveAttribute('aria-pressed', 'true');
+  await activate(option(''), hasTouch);
+  await expect.poll(() => look(ids[0])).toBeNull();
+  await pick(ids[0], 'solid');
 
   // Picking the same border again restores the default look, and undo brings it back.
   await card(ids[1]).dispatchEvent('contextmenu', { clientX: 20, clientY: 20 });

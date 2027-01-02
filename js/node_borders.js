@@ -9,8 +9,9 @@ export function showNodeBorder(element, border) {
 
 /** Mark the node's current border in the right-click menu. */
 export function markNodeBorder(border) {
+  const current = NODE_BORDERS.includes(border) ? border : '';
   for (const option of document.querySelectorAll('#context-border-picker .border-option')) {
-    const active = option.dataset.border === border;
+    const active = option.dataset.border === current;
     option.classList.toggle('active', active);
     option.setAttribute('aria-pressed', String(active));
   }
