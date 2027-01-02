@@ -4903,8 +4903,15 @@ test('the node menu sets a solid, dashed or dotted border under the colors', asy
     await expect(menu).not.toHaveClass(/\bopen\b/);
   };
   const look = id => card(id).evaluate(el => {
-    const { content, borderTopStyle, borderTopWidth } = getComputedStyle(el, '::before');
-    return content === 'none' ? null : `${borderTopWidth} ${borderTopStyle}`;
+    const line = el.querySelector(':scope > .node-border rect');
+    if (!line) return null;
+    // Dashes of 6 px with gaps of about 8 px, or dots with gaps of about 4 px.
+    const { strokeDasharray, strokeWidth } = getComputedStyle(line);
+    const [dash, gap] = strokeDasharray.split(/,? /).map(parseFloat);
+    const whole = gap && Math.abs(line.getTotalLength() / (dash + gap) % 1 - .5) > .45;
+    const style = strokeDasharray === 'none' ? 'solid' : whole && Math.abs(gap - 8) < 1 && dash === 6 ? 'dashed' :
+      whole && Math.abs(gap - 6) < 1 && dash === 0 ? 'dotted' : strokeDasharray;
+    return `${strokeWidth} ${style}`;
   });
   const sizes = () => page.evaluate(ids => ids.map(id => {
     const { offsetWidth, offsetHeight } = window.app.renderer.nodeElements.get(id);
@@ -4952,7 +4959,7 @@ test('the node menu sets a solid, dashed or dotted border under the colors', asy
       canvasEl: document.querySelector('#canvas-transform'), svgEl: document.querySelector('#svg-connectors') });
     const copy = mindmap.copySubtree(ids[1]);
     const exported = [...svg.querySelectorAll('[data-node-border]')].map(el => el.dataset.nodeBorder).sort();
-    const css = svg.querySelector('style').textContent.includes('[data-node-border]::before');
+    const css = svg.querySelector('style').textContent.includes('.node-border rect');
     mindmap.fromJSON(JSON.parse(JSON.stringify(mindmap.toJSON())));
     const reopened = ids.map(id => mindmap.findNode(id).borderStyle);
     mindmap.updateNode(ids[1], { borderStyle: 'url(x)' });

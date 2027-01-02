@@ -367,8 +367,9 @@
 }
 
 .border-option span { flex: 1; border-top: 2px solid; }
-.border-option[data-border='dashed'] span { border-top-style: dashed; }
-.border-option[data-border='dotted'] span { border-top-style: dotted; }
+.border-option:is([data-border='dashed'], [data-border='dotted']) span { height: 2px; border: 0; }
+.border-option[data-border='dashed'] span { background: repeating-linear-gradient(to right, currentColor 0 6px, transparent 6px 14px); }
+.border-option[data-border='dotted'] span { background: radial-gradient(circle, currentColor 1px, transparent 1.2px) 0 0 / 6px 2px; }
 .border-option:hover, .border-option.active { background-color: var(--color-surface-hover); }
 /* A slash, as on the swatch that removes the color. */
 .border-option[data-border=''] { background-image: linear-gradient(to top right, transparent 46%, #EF4444 46% 54%, transparent 54%); }
