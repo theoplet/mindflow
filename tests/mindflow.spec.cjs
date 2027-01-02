@@ -4887,6 +4887,72 @@ test('the node menu starts with the colors and applies the picked one', async ({
   await expect(page.locator('#icon-picker [data-icon="🐞"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the node menu sets a solid, dashed or dotted border under the colors', async ({ page, hasTouch }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.app?.renderer?.connectorElements.size);
+  const ids = await page.evaluate(() => {
+    const { root } = window.app.mindmap;
+    return [root.id, root.children[0].id, root.children[1].id];
+  });
+  const menu = page.locator('#context-menu');
+  const card = id => page.locator(`.mindmap-node[data-node-id="${id}"]`);
+  const option = border => menu.locator(`[data-border="${border}"]`);
+  const pick = async (id, border) => {
+    await card(id).dispatchEvent('contextmenu', { clientX: 20, clientY: 20 });
+    await activate(option(border), hasTouch);
+    await expect(menu).not.toHaveClass(/\bopen\b/);
+  };
+  const look = id => card(id).evaluate(el => {
+    const { content, borderTopStyle, borderTopWidth } = getComputedStyle(el, '::before');
+    return content === 'none' ? null : `${borderTopWidth} ${borderTopStyle}`;
+  });
+  const sizes = () => page.evaluate(ids => ids.map(id => {
+    const { offsetWidth, offsetHeight } = window.app.renderer.nodeElements.get(id);
+    return [offsetWidth, offsetHeight];
+  }), ids);
+
+  // The three borders come between the colors and the icons.
+  expect(await menu.locator('.context-colors > [role="group"]').evaluateAll(all => all.map(el => el.id)))
+    .toEqual(['context-color-picker', 'context-border-picker', 'context-icon-picker']);
+  expect(await menu.locator('.border-option').evaluateAll(all => all.map(el => el.dataset.border))).toEqual(['solid', 'dashed', 'dotted']);
+
+  const before = await sizes();
+  await page.evaluate(id => window.app.mindmap.updateNode(id, { color: '#3B82F6' }), ids[2]);
+  for (const [i, border] of ['solid', 'dashed', 'dotted'].entries()) {
+    await pick(ids[i], border);
+    await expect.poll(() => look(ids[i])).toBe(`2px ${border}`);
+  }
+  // A border changes no node's size, so nothing on the map moves.
+  await page.waitForTimeout(400);
+  const after = await sizes();
+  expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
+
+  // Picking the same border again restores the default look, and undo brings it back.
+  await card(ids[1]).dispatchEvent('contextmenu', { clientX: 20, clientY: 20 });
+  await expect(option('dashed')).toHaveAttribute('aria-pressed', 'true');
+  await activate(option('dashed'), hasTouch);
+  await expect.poll(() => look(ids[1])).toBeNull();
+  await page.evaluate(() => window.app.undo());
+  await expect.poll(() => look(ids[1])).toBe('2px dashed');
+
+  // Saving, exporting and copying the branch keep the border. Unknown values are ignored.
+  const kept = await page.evaluate(async ids => {
+    const { mindmap } = window.app;
+    const { createMapSVG } = await import('/js/map_snapshot.js');
+    const { svg } = await createMapSVG({
+      canvasEl: document.querySelector('#canvas-transform'), svgEl: document.querySelector('#svg-connectors') });
+    const copy = mindmap.copySubtree(ids[1]);
+    const exported = [...svg.querySelectorAll('[data-node-border]')].map(el => el.dataset.nodeBorder).sort();
+    const css = svg.querySelector('style').textContent.includes('[data-node-border]::before');
+    mindmap.fromJSON(JSON.parse(JSON.stringify(mindmap.toJSON())));
+    const reopened = ids.map(id => mindmap.findNode(id).borderStyle);
+    mindmap.updateNode(ids[1], { borderStyle: 'url(x)' });
+    return { exported, css, copied: copy.borderStyle, reopened };
+  }, ids);
+  expect(kept).toEqual({ exported: ['dashed', 'dotted', 'solid'], css: true, copied: 'dashed', reopened: ['solid', 'dashed', 'dotted'] });
+  await expect.poll(() => look(ids[1])).toBeNull();
+});
+
 test('each Drive connection guide sits next to its own input', async ({ page, hasTouch }) => {
   await page.goto('/');
   await activate(page.locator('#btn-gdrive'), hasTouch);

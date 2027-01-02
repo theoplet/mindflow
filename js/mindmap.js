@@ -231,6 +231,7 @@ export class MindMap {
       text,
       children: [],
       color: color || null,
+      borderStyle: null,        // 'solid' | 'dashed' | 'dotted', null for the default look
       icon,
       collapsed: false,
       notes: '',
@@ -812,6 +813,7 @@ export class MindMap {
       id: generateId(),
       text: this._stripKaTeXHTML(node.text || ''),
       color: node.color,
+      borderStyle: node.borderStyle,
       textColor: node.textColor,
       fontSize: node.fontSize,
       fontFamily: node.fontFamily,

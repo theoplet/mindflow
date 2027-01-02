@@ -347,6 +347,31 @@
   margin-top: 8px;
 }
 
+.border-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.border-option {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.border-option span { flex: 1; border-top: 2px solid; }
+.border-option[data-border='dashed'] span { border-top-style: dashed; }
+.border-option[data-border='dotted'] span { border-top-style: dotted; }
+.border-option:hover, .border-option.active { background: var(--color-surface-hover); }
+.border-option.active { border-color: var(--color-primary); }
+
 #context-group:not([hidden]) {
   display: grid;
   gap: 2px;

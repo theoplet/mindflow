@@ -229,6 +229,28 @@
   background: #fff;
 }
 
+/* A picked border is drawn over the edge, so it never changes the size of the node
+   or how its text wraps. It follows the text color to stand out on any node color. */
+.mindmap-node[data-node-border] {
+  border-color: transparent !important;
+}
+
+.mindmap-node[data-node-border]::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid color-mix(in srgb, var(--node-text-base-color) 70%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.mindmap-node[data-node-border='dashed']::before { border-style: dashed; }
+.mindmap-node[data-node-border='dotted']::before { border-style: dotted; }
+
+/* These nodes have no edge of their own on these sides. */
+.mindmap-node[data-node-border][data-node-color]::before { left: 0; }
+.mindmap-node.root-node[data-node-border]:not([data-basic-node-style])::before { inset: 0; }
+
 .node-header {
   display: flex;
   align-items: center;

@@ -10,6 +10,7 @@ import { resolveArrowSize } from './mindmap.js';
 import { renderDrawingPreview } from './drawing_svg.js';
 import { LineLayers, orderLines } from './line_layers.js';
 import { showNodeIcon } from './node_icons.js';
+import { showNodeBorder } from './node_borders.js';
 import { formulaLines } from './latex_parts.js';
 
 let gapId = 0;
@@ -730,7 +731,8 @@ export class Renderer {
     this.updateNodeAppearance(element, node);
   }
 
-  updateNodeAppearance(element, { color, basicStyle }) {
+  updateNodeAppearance(element, { color, basicStyle, borderStyle }) {
+    showNodeBorder(element, borderStyle);
     element.toggleAttribute('data-basic-node-style', basicStyle === true);
     if (typeof color === 'string' && color.trim()) {
       element.dataset.nodeColor = color.trim().toLowerCase();
