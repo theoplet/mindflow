@@ -17,7 +17,7 @@ function fitPattern(line) {
   line.firstChild.style.strokeDasharray = `${dash}px ${(step - dash).toFixed(3)}px`;
 }
 
-const sizes = new ResizeObserver(entries => entries.forEach(({ target }) => fitPattern(target)));
+let sizes; // Made when first needed: the Node tests load this file without a browser.
 
 /** Show a node's picked border on its card. Values that a map file may not hold are ignored. */
 export function showNodeBorder(element, border) {
@@ -35,6 +35,7 @@ export function showNodeBorder(element, border) {
     line.setAttribute('class', 'node-border');
     line.append(document.createElementNS(SVG, 'rect'));
     element.prepend(line);
+    sizes ??= new ResizeObserver(entries => entries.forEach(({ target }) => fitPattern(target)));
     sizes.observe(line);
   } else if (changed) fitPattern(line);
 }
