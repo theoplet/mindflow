@@ -146,7 +146,7 @@ function copyCard(node, width, height) {
           (attr.name === 'maskUnits' && attr.value === 'userSpaceOnUse'))) continue;
       if (el.localName === 'g' && attr.name === 'mask' && /^url\(#mf-ink-\d+-\d+\)$/.test(attr.value)) continue;
       if (attr.name === 'src' && el.localName === 'img') continue;
-      if (!/^(class|style|data-node-color|data-basic-node-style|width|height|color|size|face|align|dir|viewBox|preserveAspectRatio|d|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-opacity|x|y|x1|x2|y1|y2|points|transform)$/.test(attr.name)
+      if (!/^(class|style|data-node-color|data-node-border|data-basic-node-style|width|height|color|size|face|align|dir|viewBox|preserveAspectRatio|d|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-opacity|x|y|x1|x2|y1|y2|points|transform)$/.test(attr.name)
           || /url\s*\(/i.test(attr.value)) el.removeAttribute(attr.name);
     }
   }

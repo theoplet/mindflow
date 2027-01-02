@@ -20,8 +20,8 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/index.css?v=170.0">
-  <link rel="stylesheet" href="css/canvas.css?v=188.0">
-  <link rel="stylesheet" href="css/toolbar.css?v=202.0">
+  <link rel="stylesheet" href="css/canvas.css?v=190.0">
+  <link rel="stylesheet" href="css/toolbar.css?v=205.0">
   <link rel="stylesheet" href="css/animations.css?v=95.0">
 
   <style>
@@ -583,6 +583,12 @@
       <div id="context-group" hidden><strong></strong><span data-i18n="context.groupHelp"></span></div>
       <span id="context-color-title" data-i18n="context.color">Node color</span>
       <div class="color-picker" id="context-color-picker" role="group" aria-labelledby="context-color-title"></div>
+      <div class="border-picker" id="context-border-picker" role="group" data-i18n-aria-label="context.border" aria-label="Node border">
+        <button type="button" class="border-option" aria-pressed="false" data-border="" data-i18n-title="context.borderDefault" data-i18n-aria-label="context.borderDefault" title="Default border" aria-label="Default border"></button>
+        <button type="button" class="border-option" aria-pressed="false" data-border="solid" data-i18n-title="drawing.borderSolid" data-i18n-aria-label="drawing.borderSolid" title="Solid" aria-label="Solid"><span aria-hidden="true"></span></button>
+        <button type="button" class="border-option" aria-pressed="false" data-border="dashed" data-i18n-title="drawing.borderDashed" data-i18n-aria-label="drawing.borderDashed" title="Dashed" aria-label="Dashed"><span aria-hidden="true"></span></button>
+        <button type="button" class="border-option" aria-pressed="false" data-border="dotted" data-i18n-title="drawing.borderDotted" data-i18n-aria-label="drawing.borderDotted" title="Dotted" aria-label="Dotted"><span aria-hidden="true"></span></button>
+      </div>
       <div class="icon-picker" id="context-icon-picker" role="group" data-i18n-aria-label="props.icon" aria-label="Icon">
         <button type="button" class="icon-option" aria-pressed="false" data-icon="🦋">🦋</button>
         <button type="button" class="icon-option" aria-pressed="false" data-icon="🧠">🧠</button>
@@ -1654,7 +1660,7 @@
   <script src="vendor/katex.min.js"></script>
 
   <!-- ==================== APP SCRIPT ==================== -->
-  <script type="module" src="js/app.js?v=202.0"></script>
+  <script type="module" src="js/app.js?v=205.0"></script>
 </body>
 </html>
 

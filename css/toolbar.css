@@ -347,6 +347,34 @@
   margin-top: 8px;
 }
 
+.border-picker {
+  display: grid;
+  grid-template-columns: 28px repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.border-option {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.border-option span { flex: 1; border-top: 2px solid; }
+.border-option:is([data-border='dashed'], [data-border='dotted']) span { height: 2px; border: 0; }
+.border-option[data-border='dashed'] span { background: repeating-linear-gradient(to right, currentColor 0 6px, transparent 6px 14px); }
+.border-option[data-border='dotted'] span { background: radial-gradient(circle, currentColor 1px, transparent 1.2px) 0 0 / 6px 2px; }
+.border-option:hover, .border-option.active { background-color: var(--color-surface-hover); }
+/* A slash, as on the swatch that removes the color. */
+.border-option[data-border=''] { background-image: linear-gradient(to top right, transparent 46%, #EF4444 46% 54%, transparent 54%); }
+.border-option.active { border-color: var(--color-primary); }
+
 #context-group:not([hidden]) {
   display: grid;
   gap: 2px;

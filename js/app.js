@@ -34,6 +34,7 @@ import { Importer } from './import.js';
 import { Theme } from './theme.js';
 import { buildColorPickers, markNodeColor } from './node_colors.js';
 import { showNodeIcon } from './node_icons.js';
+import { markNodeBorder } from './node_borders.js';
 import { I18n } from './i18n.js?v=202.0';
 import { AI } from './ai.js';
 import { GDrive, findAccessToken, mapTitle } from './gdrive.js?v=186.0';
@@ -1230,6 +1231,7 @@ export class App {
     group.querySelector('strong').textContent = this.i18n.t('context.groupSelected').replace('{count}', selectedIds.size);
     const node = this.mindmap.findNode(nodeId);
     markNodeColor(node?.color);
+    markNodeBorder(node?.borderStyle);
     this.markNodeIcon(node?.icon);
     const menu = $('#context-menu');
     $('#context-cited-count').textContent = this.citedBy.count(nodeId);
@@ -2570,6 +2572,17 @@ export class App {
           this.updateSelectedNodes({ color });
           this.updatePropertiesPanel(selected.id);
         }
+      });
+    });
+
+    document.querySelectorAll('#context-border-picker .border-option').forEach(option => {
+      option.addEventListener('click', () => {
+        this.hideContextMenu();
+        const selected = this.mindmap.getSelectedNode();
+        if (!selected) return;
+        // The first button, or picking the border the node already has, brings back the default look.
+        const { border } = option.dataset;
+        this.updateSelectedNodes({ borderStyle: selected.borderStyle === border ? null : border || null });
       });
     });
 
